@@ -316,6 +316,26 @@ class StavDna(unittest.TestCase):
         self.assertEqual(kp.otazka_pred_razenim(r, "WORK", "IN", "2026-11-03T06:33:11"), "OPAKOVANE")
         self.assertEqual(kp.otazka_pred_razenim(r, "WORK", "IN", "2026-11-03T06:33:12"), "")
 
+    def test_ochrana_pred_dvojklikom(self):
+        """OverBlokovanie (N5: po posune hodín dozadu sa razenie nesmie potichu zahodiť) proti klient_protokol.koniec_blokovania."""
+        v = volania(self.samotest, "OverBlokovanie")
+        self.assertGreaterEqual(len(v), 6)
+        self.assertTrue(any(x[3] == "" for x in v), "chýba vektor, kde sa ochrana ruší")
+        self.assertTrue(any(x[3] != "" for x in v), "chýba vektor, kde ochrana ostáva")
+        self.assertIn("Public Const BLOKOVANIE_SEK As Long = %d" % kp.BLOKOVANIE_SEK, self.razenie)
+        for meno, blokovane_do, teraz, ocakavane in v:
+            with self.subTest(vektor=meno):
+                self.assertEqual(kp.koniec_blokovania(blokovane_do, teraz), ocakavane)
+
+    def test_blokovanie_vo_vba_pouziva_kontrolu(self):
+        """ZapisRazenie a BlokovaneDo idú cez ZrusNeplatneBlokovanie; holé porovnanie Now < mBlokovaneDo je až po ňom."""
+        kod = self.razenie.replace("\r\n", "\n")
+        m = re.search(r"Public Function ZapisRazenie\(.*?\n(.*?)\nKoniec:", kod, re.S)
+        self.assertIsNotNone(m)
+        telo = m.group(1)
+        self.assertLess(telo.index("Call ZrusNeplatneBlokovanie"), telo.index("If Now < mBlokovaneDo Then Exit Function"))
+        self.assertRegex(kod, r"Public Function BlokovaneDo\(\) As Date\n    Call ZrusNeplatneBlokovanie\n")
+
     def test_texty_stavu_vo_vba(self):
         for text in ("Dnes ešte bez razenia", "V práci od ", "Mimo práce od ", "Prerušenie: "):
             self.assertIn('"' + text + '"', self.razenie)

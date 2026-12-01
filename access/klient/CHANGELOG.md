@@ -1,5 +1,36 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.3
+
+Opravy z testov agenta vo VM `win_access` (26. 11. 2026, klient 1.0.2; nálezy N2, N4, N5, N6, N9). **Nič z toho sa tu nedalo spustiť v Accesse ani v `cmd`** (je tu len Python): platí „neoverené“, skúšobný postup je nižšie.
+
+### Čo sa zmenilo
+
+- **N5: razenie sa po posune hodín dozadu už nezahodí potichu.** Ochrana pred dvojklikom sa nastavovala na „teraz + 5 s“ v miestnom čase; po posune hodín dozadu (ručná oprava času, zmena pásma na západ) trvala o celý posun dlhšie (pri −9 h až 9 hodín) a `ZapisRazenie` ju kontroloval pred kontrolou pásma, takže razenie skončilo bez správy a bez záznamu. Teraz nová čistá funkcia `KoniecBlokovania` zruší ochranu, ak je jej koniec ďalej než okno ochrany (5 s + 1 s rezerva); razenie potom prejde kontrolou pásma a dostane správu a záznam v logu (`WARN` „Hodiny počítača sa posunuli dozadu, ochrana pred dvojklikom sa zrušila“, potom `ERROR` o pásme). Tlačidlá v okne sa odblokujú rovnako (`BlokovaneDo()` vracia upravenú hodnotu). Skutočný dvojklik do 5 s po zapísanom razení ostáva zablokovaný. `kl_05_Razenie` (1.0.1).
+- **N4: klient sa otvára priamo cez `MSACCESS.EXE`.** `Spusti-Dochadzku.cmd` namiesto `start "" súbor.accdb` (asociácia súboru, DDE; pri inom bežiacom Accesse na tej istej ploche zlyhal) spúšťa `MSACCESS.EXE /NOSTARTUP "<accdb>"`. Cesta sa berie z hodnoty `Path` v `HKLM\SOFTWARE\Microsoft\Office\<16.0|15.0|14.0>\Access\InstallRoot` (aj `WOW6432Node`) a skontroluje sa, že `MSACCESS.EXE` tam je; inak sa použije pôvodné `start` ako záloha. Do `spustac.log` sa zapíše, ktorý spôsob sa použil. Príčina N4 nie je potvrdená (pozri `claude/kontrola-dokazov-b7-t-26-11-2026.md`): priame spustenie agentovi fungovalo vždy, ale podmienka vzniku chyby sa nepotvrdila. **Zmenený spúšťač sa k zamestnancom dostane opätovným spustením `Vytvor-Odkaz.cmd`.**
+- **N6: `Vytvor-Odkaz.cmd /tiho`.** S argumentom `/tiho` skript nečaká na kláves (`pause`) ani pri chybe; návratový kód ostáva 0 alebo 1. Bez argumentu sa správa ako doteraz.
+- **N9: poznámka o `zaklad.txt`.** `Spusti-Dochadzku.cmd <základ>` zapíše argument trvalo do `zaklad.txt`, takže odkaz potom mieri na tento základ. Správanie sa nezmenilo (je to zámer pre presun servera), len je opísané v hlavičke spúšťača a v `README.md`.
+- **N2: správa „čaká na odoslanie“ po doručení.** Keď časovač okna doručí čakajúce razenia a fronta je prázdna, správa „Zapísané 07:31, čaká na odoslanie“ sa prepíše na „Zapísané a odoslané 07:31“ (čistá funkcia `SpravaPoOdoslani`, `kl_06_Okno` 1.0.3).
+- Verzia klienta v okne a v `.rzn` je 1.0.3 (`VERZIA_KLIENTA`, `kl_00_Spolocne` 1.0.3). Samotest (`kl_08_Samotest` 1.0.2) má nové vektory: `OverBlokovanie` (7) a 2 kontroly správy po doručení; `tools/klient_protokol.py` má zrkadlo `koniec_blokovania` a `tools/test_klient_zhoda.py` ich porovnáva.
+
+### Zámerne nezmenené
+
+- **N7 (odmietnuté razenie má `Overenie = verified` v tabuľke `KlientRazenia`)** je v module HR `mod_22_KlientRazenia` (balík HR), nie v klientovi. Oprava patrí do vydania HR balíka.
+- N8 (zoznam „Dnes“ ukazuje starší názov tlačidla) je zámer.
+
+### Overené (mimo Accessu)
+
+- `tools/kontrola_vba.py --adresar access/klient/moduly`: 0 chýb. `tools/over_access_balik.py --koren access/klient`: balík 1.0.3. `tools/test_klient_zhoda.py` (vrátane nových vektorov a kontroly, že `ZapisRazenie` volá zrušenie ochrany pred holým porovnaním `Now < mBlokovaneDo`), `tools/test_klient_protokol.py`: prechádzajú.
+- Súbory `.cmd` sú ASCII s CRLF. **`cmd` sa tu nespúšťal**: nové časti `Spusti-Dochadzku.cmd` (`:NajdiAccess`, `:CitajInstallRoot`) a `/tiho` v `Vytvor-Odkaz.cmd` boli prejdené len očami.
+
+### Skúška v Accesse (zopakovať po zostavení, najlepšie agentom vo VM)
+
+1. Po zostavení samotest hlási `ZLE 0` a v `log\samotest.txt` sú riadky „ochrana pred dvojklikom …“ a „správa po doručení fronty …“.
+2. **N5 (A13):** zapísať razenie, hneď nato prepnúť pásmo na západ (napr. UTC−9) a stlačiť tlačidlo znova do 5 s: okno ukáže „Hodiny počítača nie sú v časovom pásme Bratislava, razenie sa nezapísalo.“, v `klient.log` je `WARN` o posune dozadu a `ERROR` o pásme; tlačidlá nezostanú zablokované. Pásmo vrátiť. Dvojklik v správnom pásme do 5 s ďalej nezapíše druhé razenie.
+3. **N4 (A12):** na tej istej ploche nechať bežať Access pod prvým kontom a spustiť odkaz pod druhým: klient sa otvorí; v `spustac.log` je „spustam …MSACCESS.EXE“. Vyskúšať aj počítač bez nájdenej cesty (v teste premenovať kľúč `InstallRoot`): v `spustac.log` je „MSACCESS.EXE sa nenasiel“ a klient sa otvorí cez asociáciu. Po každom `KlientKoniec` sledovať 60 s procesy `MSACCESS` a zapísať, kedy zmiznú.
+4. **N2:** pri nedostupnom serveri zapísať razenie (správa „čaká na odoslanie“), server sprístupniť; do minúty (riadny tik) sa správa zmení na „Zapísané a odoslané hh:mm“.
+5. **N6:** `Vytvor-Odkaz.cmd /tiho` sa na konci nezastaví.
+
 ## Balík 1.0.2
 
 Tri drobnosti z prvej skúšky balíka 1.0.1 v skutočnom Accesse (20. 11. 2026, súkromný počítač, testovacie dáta). Skúška potvrdila opravy D1 až D4 v rozsahu opísanom v README; tu sú len zistené drobnosti.

@@ -13,6 +13,7 @@ import { loadSettingsForMonth } from "@/lib/settings-model";
 import { AccessExport } from "@/components/AccessExport";
 import { ReportList } from "@/components/ReportList";
 import { ConnectionDiagnostics } from "@/components/ConnectionDiagnostics";
+import { CardReaderTest } from "@/components/CardReaderTest";
 import { serviceVisibility } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
@@ -215,6 +216,7 @@ function Admin() {
               </>
             )}
             {visibility.diagnostics && <ConnectionDiagnostics />}
+            {visibility.tools && <CardReaderTest />}
             {visibility.tools && <OrganizationTransfer />}
             {visibility.tools && <OrganizationImport />}
             {visibility.tools && <LatePunchesImport />}

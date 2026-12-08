@@ -12,7 +12,7 @@
 .PARAMETER Port
     Port na 127.0.0.1 (predvolene 8765; rovnaký musí byť v paneli „Čítačka kariet“ v termináli).
 .PARAMETER Povolene
-    Adresy stránok (pôvod, napr. https://offline-dochs.lovable.app), ktorým most smie posielať karty.
+    Adresy stránok (pôvod, napr. https://offline-dochs.lovable.app), ktorým most smie posielať karty. Viac adries sa oddelí čiarkou (bez medzery).
 .PARAMETER Diagnostika
     Nespustí server. Ukáže čítačky, ATR a výsledok príkazu na prečítanie UID a po -Sekundy skončí. Použite pri prvom spustení.
 .PARAMETER Sekundy
@@ -592,7 +592,8 @@ function Poll-Sim {
 $script:clients = New-Object System.Collections.ArrayList
 $script:listener = $null
 $script:pending = $null
-$allowed = @($Povolene | ForEach-Object { $_.Trim().TrimEnd('/') } | Where-Object { $_.Length -gt 0 })
+# Pri spustení cez -File (aj cez .cmd) príde zoznam ako jeden text, preto sa delí aj podľa čiarky, bodkočiarky a medzery
+$allowed = @($Povolene | ForEach-Object { $_ -split '[,; ]+' } | ForEach-Object { $_.Trim().TrimEnd('/') } | Where-Object { $_.Length -gt 0 })
 
 function Send-To($socket, [string]$text) {
     try {

@@ -23,11 +23,13 @@ Preto na počítači s čítačkou beží malý program **most** (`tools/citacka
 
 ## Postup na počítači s čítačkou (Windows 10/11)
 
-Potrebné sú tri súbory z priečinka `tools/citacka/`: `citacka-most.ps1`, `Spusti-citacku.cmd`, `Diagnostika-citacky.cmd` (do jedného priečinka). Čítačka musí byť zapojená.
+Potrebné sú súbory z priečinka `tools/citacka/`: `citacka-most.ps1`, `Spusti-citacku.cmd`, `Diagnostika-citacky.cmd` a voliteľne `Spusti-citacku-s-cislom.cmd` (do jedného priečinka). Čítačka musí byť zapojená.
 
 1. **Diagnostika** (prvé spustenie): spustite `Diagnostika-citacky.cmd` a do 60 s priložte kartu MIFARE/NFC (13,56 MHz; karty 125 kHz čítačka nečíta). Výpis má ukázať čítačku, ATR a `UID: …`. Záver „čítačka vydáva číslo karty (UID)“ znamená, že most bude fungovať. Pri inom výsledku pošlite celý výpis (obsahuje číslo skúšobnej karty).
 2. **Most:** spustite `Spusti-citacku.cmd`. Okno nechajte otvorené (neklikajte doň myšou: označenie textu most pozastaví, pomôže Enter). Bez čítačky sa dá spojenie vyskúšať príkazom `powershell -ExecutionPolicy Bypass -File citacka-most.ps1 -Simulacia`: most každé 3 s priloží a odloží skúšobnú kartu.
 3. **Terminál:** v Správe otvorte kartu Servis (adresa `/admin?servis=1`), panel **Čítačka kariet (skúška)** → „Pripojiť k mostu“. Ak prehliadač spýta povolenie na zariadenia v lokálnej sieti, povoľte ho. Priložte kartu: ukáže sa číslo v tvare `04:A1:B2:C3`.
+
+Číslo karty sa v okne mosta predvolene ukáže skrátene (`UID …1390`), aby sa celé nedostalo do výpisov, ktoré sa posielajú ďalej. Na skúšku v okne ukáže celé číslo `Spusti-citacku-s-cislom.cmd` (rovnaké ako `Spusti-citacku.cmd -UkazUid`). Číslo sa nikam neukladá ani neposiela, len sa vypíše do okna. Terminál ukazuje celé číslo vždy v paneli skúšky.
 
 Iný port: `Spusti-citacku.cmd -Port 8766` a rovnaký port v paneli.
 

@@ -19,6 +19,9 @@
     Ako dlho beží diagnostika (predvolene 60).
 .PARAMETER Simulacia
     Bez čítačky: most predstiera čítačku a každé 3 sekundy priloží a odloží skúšobnú kartu. Na skúšku spojenia s terminálom.
+.PARAMETER UkazUid
+    V okne mosta ukáže celé číslo karty (UID). Predvolene sa v okne (a v záznamoch, ktoré sa môžu posielať ďalej) zapisuje len posledné 4 znaky.
+    Číslo sa nikam neukladá ani neposiela, len sa vypíše do tohto okna.
 #>
 [CmdletBinding()]
 param(
@@ -26,7 +29,8 @@ param(
     [string[]]$Povolene = @('https://offline-dochs.lovable.app'),
     [switch]$Diagnostika,
     [ValidateRange(10, 600)] [int]$Sekundy = 60,
-    [switch]$Simulacia
+    [switch]$Simulacia,
+    [switch]$UkazUid
 )
 
 $ErrorActionPreference = 'Stop'
@@ -215,6 +219,16 @@ function Write-Log([string]$text) {
     Write-Host ('{0}  {1}' -f (Get-Date -Format 'HH:mm:ss'), $text)
 }
 
+# Text čísla karty do okna: predvolene len koniec, s -UkazUid celé číslo (po dvojiciach, ako v paneli terminálu)
+function Show-Uid([string]$uid) {
+    if ($UkazUid) {
+        $pairs = New-Object System.Collections.ArrayList
+        for ($i = 0; $i + 1 -lt $uid.Length; $i += 2) { [void]$pairs.Add($uid.Substring($i, 2)) }
+        return ('UID ' + ($pairs -join ':'))
+    }
+    return ('UID …' + $uid.Substring($uid.Length - 4))
+}
+
 function ToHex($bytes) {
     if ($null -eq $bytes -or $bytes.Length -eq 0) { return '' }
     $sb = New-Object System.Text.StringBuilder
@@ -352,7 +366,7 @@ function Invoke-Diagnostics {
                     [void][CitackaMost.PcSc]::Disconnect($c.Handle)
                     Write-Host '  Karta odložená.'
                 }
-                elseif ($c.Code -ne [CitackaMost.PcSc]::NoSmartcard) {
+                elseif ($c.Code -ne [CitackaMost.PcSc]::NoSmartcard -and $c.Code -ne [CitackaMost.PcSc]::RemovedCard) {
                     $key = $name + '|' + $c.Code
                     if (-not $seen.ContainsKey($key)) {
                         $seen[$key] = $true
@@ -510,8 +524,8 @@ function Poll-Real {
             $statusChanged = $true
             if ($u.Ok -and @(4, 7, 10) -contains ($u.Uid.Length / 2)) {
                 $script:lastCard = Msg-Card $u.Uid $atr $name
-                # do záznamu sa nezapisuje celé číslo karty, len jeho koniec
-                Write-Log ('Karta priložená (UID …{0})' -f $u.Uid.Substring($u.Uid.Length - 4))
+                # do okna sa predvolene nezapisuje celé číslo karty, len jeho koniec (celé len s -UkazUid)
+                Write-Log ('Karta priložená (' + (Show-Uid $u.Uid) + ')')
                 [void]$out.Add((Msg-Status $script:readerNames $true))
                 [void]$out.Add($script:lastCard)
                 $statusChanged = $false
@@ -527,7 +541,8 @@ function Poll-Real {
                 [void]$out.Add((Msg-Error $text))
             }
         }
-        elseif ($c.Code -eq [CitackaMost.PcSc]::NoSmartcard) {
+        elseif ($c.Code -eq [CitackaMost.PcSc]::NoSmartcard -or $c.Code -eq [CitackaMost.PcSc]::RemovedCard) {
+            # prázdna čítačka alebo karta práve odložená: nie je to chyba (Windows ju ešte chvíľu hlási ako odobratú)
             $script:connError.Remove($name)
         }
         else {
@@ -557,7 +572,7 @@ function Poll-Sim {
         $uid = '08{0:X6}' -f (0x123400 + $phase)
         $script:cardState['sim'] = @{ Handle = [IntPtr]::Zero; Uid = $uid }
         $script:lastCard = Msg-Card $uid '3B8F8001804F0CA0000003060300010000000068' $name
-        Write-Log ('Simulovaná karta priložená (UID …{0})' -f $uid.Substring($uid.Length - 4))
+        Write-Log ('Simulovaná karta priložená (' + (Show-Uid $uid) + ')')
         [void]$out.Add((Msg-Status $script:readerNames $true))
         [void]$out.Add($script:lastCard)
     }

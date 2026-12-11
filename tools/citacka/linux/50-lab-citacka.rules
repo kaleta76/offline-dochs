@@ -1,0 +1,9 @@
+// Služobný účet mosta smie hovoriť so službou kariet (pcscd) a s kartou bez prihlásenia pri počítači.
+// Predvolene to pcscd dovolí len používateľovi pri konzole (preto „Access denied“ cez SSH bez sudo).
+polkit.addRule(function (action, subject) {
+    if ((action.id === "org.debian.pcsc-lite.access_pcsc" ||
+         action.id === "org.debian.pcsc-lite.access_card") &&
+        subject.user === "citacka") {
+        return polkit.Result.YES;
+    }
+});

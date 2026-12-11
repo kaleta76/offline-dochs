@@ -1,6 +1,6 @@
 # Čítačka bezkontaktných kariet (NFC) pre terminál
 
-Stav k 8. 12. 2026: **skúška čítačky** (panel v Správe ukáže číslo priloženej karty). Razenie kartou, väzba karty na zamestnanca a režim kiosk **ešte nie sú** (pozri „Čo ďalej“).
+Stav k 11. 12. 2026: **skúška čítačky** (panel v Správe ukáže číslo priloženej karty) vo Windows aj na linuxovom kiosku. Razenie kartou, väzba karty na zamestnanca a režim kiosk **ešte nie sú** (pozri „Čo ďalej“).
 
 ## Prečo je potrebný „most“
 
@@ -9,7 +9,7 @@ Terminál je PWA v prehliadači a prehliadač čítačku PC/SC (napr. Trust Ceto
 - Web NFC funguje len na Androide, nie vo Windows ani Linuxe.
 - WebUSB a WebHID s čítačkou, ktorú už ovláda systém (ovládač CCID), nefungujú; čítačka navyše nie je klávesnica ani HID.
 
-Preto na počítači s čítačkou beží malý program **most** (`tools/citacka/citacka-most.ps1`). Číta číslo karty (UID) cez Windows a posiela ho stránke terminálu cez WebSocket na `ws://127.0.0.1:8765/` (len ten istý počítač). Stránka (`src/lib/card-reader.ts`, panel `src/components/CardReaderTest.tsx`) každú správu overí a číslo ukáže.
+Preto na počítači s čítačkou beží malý program **most** (Windows: `tools/citacka/citacka-most.ps1`, Linux: `tools/citacka/linux/citacka_most.py`). Číta číslo karty (UID) cez službu kariet systému a posiela ho stránke terminálu cez WebSocket na `ws://127.0.0.1:8765/` (len ten istý počítač). Stránka (`src/lib/card-reader.ts`, panel `src/components/CardReaderTest.tsx`) každú správu overí a číslo ukáže.
 
 Čítačka, ktorá sa správa ako klávesnica (napíše číslo karty a Enter), most nepotrebuje, ale číslo vtedy príde ako text do poľa a jeho tvar určuje čítačka (desiatkovo alebo hexadecimálne, obrátené poradie bajtov), bez správ „karta odložená“ a bez stavu čítačky.
 
@@ -33,6 +33,39 @@ Potrebné sú súbory z priečinka `tools/citacka/`: `citacka-most.ps1`, `Spusti
 
 Iný port: `Spusti-citacku.cmd -Port 8766` a rovnaký port v paneli.
 
+## Postup na linuxovom kiosku (Ubuntu 24.04)
+
+Most v Pythone (`pyscard`, služba `pcscd`) hovorí rovnakým protokolom ako windowsový, panel v termináli je ten istý. Beží ako služba `lab-citacka` pod účtom `citacka` bez prihlásenia.
+
+1. Stiahnite repozitár a nainštalujte (skript v hlavičke vypisuje, čo mení; potrebuje internet na balíky):
+
+   ```sh
+   git clone https://github.com/kaleta76/offline-dochs.git
+   cd offline-dochs/tools/citacka/linux
+   sudo bash instaluj.sh
+   ```
+
+2. Skúška s kartou (aj cez SSH): `python3 /opt/lab-citacka/skusobny_klient.py`. Priložte a odložte kartu; vypíše sa `KARTA: UID …1390`. Celé číslo len na obrazovku: `--cele-uid`.
+3. Skúška bez čítačky: v `/etc/default/lab-citacka` nastavte `CITACKA_ARGS=--simulacia` a `sudo systemctl restart lab-citacka` (po skúške vráťte späť).
+4. Iná adresa terminálu: `CITACKA_ARGS=--povolene=https://offline-dochs.lovable.app --povolene=https://iny.server` v tom istom súbore.
+
+| Čo | Príkaz |
+| --- | --- |
+| stav služby | `systemctl status lab-citacka` |
+| záznamy (značka `lab-kiosk`, syslog `local5`) | `journalctl -t lab-kiosk -f` |
+| aktualizácia | `git pull`, potom znova `sudo bash instaluj.sh` |
+| odinštalovanie | `sudo bash instaluj.sh --odinstaluj` |
+
+- Služba sa po páde reštartuje sama; ak sa zasekne volanie čítačky na viac ako 30 s, reštartuje ju systemd (watchdog).
+- Po vytiahnutí čítačky pošle terminálu hlásenie „Čítačka nie je pripojená“ a zapíše varovanie do syslogu; po zapojení pokračuje bez zásahu.
+- `pcscd` dovolí kartu predvolene len používateľovi pri konzole (cez SSH „Access denied“); pravidlo `50-lab-citacka.rules` ju povoľuje len účtu `citacka`.
+- Služba má sieťový prístup obmedzený na tento počítač (`IPAddressDeny=any`, `IPAddressAllow=localhost`).
+- Záznamy ostávajú v kiosku; preposielanie na ALIX tento skript nenastavuje.
+
+### Príprava samotného kiosku
+
+`tools/kiosk/priprav-hardver.sh` zopakuje po čistej inštalácii balíky a nastavenia hardvéru (USB bez uspávania, voliteľne kalibrácia dotyku cez `ELO_MATICA`). Sieť, heslá, SSH kľúč a BIOS nenastavuje.
+
 ## Keď to nejde
 
 | Príznak | Príčina a riešenie |
@@ -45,6 +78,9 @@ Iný port: `Spusti-citacku.cmd -Port 8766` a rovnaký port v paneli.
 | „Server sa nepodarilo spustiť na porte“ | Port používa iný program (iný `-Port`), alebo chýba oprávnenie: raz v príkazovom riadku správcu `netsh http add urlacl url=http://127.0.0.1:8765/ user=%USERNAME%`. |
 | Skript sa nespustí („spúšťanie skriptov je zakázané“) | Spúšťajte cez `Spusti-citacku.cmd` (vlastný proces s `Bypass`); politika spoločnosti to môže zakázať. |
 | Pri chybe kompilácie vložených funkcií (`Add-Type`) | Pošlite výpis; skript je písaný pre Windows PowerShell 5.1. |
+| Linux: „prístup ku karte je odmietnutý“ | Chýba alebo sa nenačítalo pravidlo polkit; spustite znova `sudo bash instaluj.sh`. |
+| Linux: „Spojenie s mostom zlyhalo“ | `systemctl status lab-citacka` a `journalctl -u lab-citacka -n 30`. |
+| Linux s ACR122U: „Čítačka nie je pripojená“ | Čítačku drží jadro: vypnite moduly `pn533` a `pn533_usb`. Trust Ceto to nepotrebuje. |
 
 ## Protokol (verzia 1)
 
@@ -63,7 +99,7 @@ Nová verzia protokolu = nové `v`; staršia stránka novú správu ticho zahod�
 
 ## Čo ďalej (zatiaľ neurobené)
 
-- **Kiosk na Linuxe** (HP 705 Mini, Chromium v režime kiosk): PowerShell most tam nejde. Pripraví sa druhý most (Python, `pyscard`, služba `pcscd`) s rovnakým protokolom a rovnakým panelom. Pri ACR122U treba na Linuxe vypnúť moduly jadra `pn533` a `pn533_usb`, inak čítačku drží jadro. Alternatíva: čítačka, ktorá sa správa ako klávesnica (netreba most, treba overiť formát čísla).
+- **Kiosk na Linuxe** (HP 705 Mini, Chromium v režime kiosk): most je hotový (vyššie). Ostáva automatický štart prehliadača na celú obrazovku a dlhá prevádzková skúška na hardvéri kiosku.
 - **Režim kiosk v termináli:** dnes má každý zamestnanec vlastný účet a zariadenie. Kiosk je spoločné zariadenie, ktoré razí za viacerých, preto treba určiť: ako sa zamestnanec identifikuje (karta a PIN), kde sa uloží väzba karta → osobné číslo SAP (nie meno, pozri pravidlá v `AGENTS.md`; číslo karty uložiť ako odtlačok), ako sa zapíše razenie za iného zamestnanca (pravidlá RLS, overenie zariadenia, fronta bez prihlásenia) a čo uvidí človek po razení. Mení to databázu (migrácia) a pravidlá, preto len po rozhodnutí vlastníčky.
 - **Zámer (8. 12. 2026):** kiosk pre zamestnancov; vedúci schvaľujú na vlastných mobiloch (PWA, NFC netreba); dáta do Accessu sťahuje samostatná stanica HR (HP 705) a skript ich posiela e-mailom (čo presne sa posiela, ešte nie je určené).
 - **Kombinácia zdrojov (8. 12. 2026):** v inej budove by razil kiosk s terminálom (4G a Tailscale), inde klient v Accesse. Do HR Accessu už dnes idú oba zdroje rovnakou cestou (`TerminalInbox`, razenia z klienta s `ExterneID` `KL-<id>`, razenia z terminálu s vlastným `client_uuid`), takže kombinácia je možná bez zmeny výpočtu. **Otvorené je len doručenie dát z terminálu do HR Accessu** (HR Access je vo vnútornej sieti, terminál mimo): stiahnutie exportu razení (`punches_RRRRMM.csv` s pätičkou SHA-256) skriptom na stanici HR a doručenie e-mailom alebo zdieľaným priečinkom. Treba rozhodnúť, kde skript beží, čím sa prihlasuje (účet len na export) a čo sa posiela e-mailom (súbor s osobnými číslami a časmi je osobný údaj). Návrh sa pripraví samostatne.
@@ -72,4 +108,5 @@ Nová verzia protokolu = nové `v`; staršia stránka novú správu ticho zahod�
 ## Čo je overené
 
 - Klient a panel: testy (`src/lib/card-reader.test.ts`, `src/components/CardReaderTest.test.tsx`) a skúška proti skutočnému WebSocket serveru v Node.
+- Linuxový most (11. 12. 2026): testy bez hardvéru (`tools/citacka/linux/test_citacka_most.py`, bežia aj v CI) a skúška v kontajneri Ubuntu 24.04 so skutočným `pcscd`, `polkitd` a virtuálnou kartou (`vsmartcard-vpcd`), vrátane reštartu `pcscd` a klienta terminálu v Chrome. **Neoverené:** služba pod skutočným systemd (obmedzenia v `.service`, watchdog), skúška s Trust Ceto cez most, vytiahnutie USB čítačky, beh dlhý hodiny až dni.
 - Skript mosta: **len kontrola syntaxe** (PowerShell a vložený C#); v prostredí vývoja sa nespúšťal (nie je Windows ani čítačka). Prvé spustenie na ntb preto začína diagnostikou. Nespustené/neoverené: kompilácia C# vo Windows PowerShell 5.1, `HttpListener` bez práv správcu na 127.0.0.1, príkaz `FF CA 00 00 00` s Trust Ceto, povolenie loopback v skutočnom Chrome/Edge.

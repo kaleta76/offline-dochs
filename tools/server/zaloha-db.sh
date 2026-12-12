@@ -8,10 +8,18 @@
 # Co robi:
 #   1. najde kontajner databazy (srv1: supabase-db, dev-linux: supabase_db_...), skontroluje volne miesto,
 #   2. vytvori pg_dump -Fc celej databazy `postgres` do <priecinok>/<stroj>-db-RRRR-MM-DD_HHMMSS[-STITOK].dump (prava 600),
-#   3. overi ju (pg_restore -l: archiv sa da precitat, su v nom udaje public.punches a auth.users), zapise subor .sha256,
-#   4. zmaze najstarsie zalohy BEZ stitku, ak je ich viac ako ZALOHA_POCET. Nova zaloha musi byt overena skor, nez sa nieco zmaze.
+#   3. overi ju (pg_restore -l: archiv sa da precitat, su v nom udaje public.punches a auth.users),
+#   4. ak je zadany verejny SSH kluc (ZALOHA_KLUC alebo ~/zaloha-kluc.pub), zasifruje ju programom age (balik age) a nesifrovany subor zmaze;
+#      vznikne <nazov>.dump.age. Server ma len verejny kluc, rozsifrovat ju vie len ten, kto ma sukromny kluc (nikdy ho sem nekopiruj),
+#   5. zapise subor .sha256 a zmaze najstarsie zalohy BEZ stitku, ak je ich viac ako ZALOHA_POCET. Nova zaloha musi byt overena skor,
+#      nez sa nieco zmaze.
 #
-# Premenne (vsetky volitelne): ZALOHA_DIR (predvolene ~/zalohy-db), ZALOHA_POCET (14), DB_CONTAINER, DB_USER.
+# Rozsifrovanie (na pocitaci so sukromnym klucom, age: winget install --id FiloSottile.age):
+#   age -d -i <sukromny kluc> subor.dump.age > subor.dump        (pg_restore -l subor.dump ukaze obsah)
+# age vie len kluce ssh-ed25519 a ssh-rsa (nie ecdsa ani sk-). Kluc sa zadava ako verejny subor .pub s jednym riadkom.
+#
+# Premenne (vsetky volitelne): ZALOHA_DIR (predvolene ~/zalohy-db), ZALOHA_POCET (14), ZALOHA_KLUC (predvolene ~/zaloha-kluc.pub,
+# ak existuje), DB_CONTAINER, DB_USER.
 # Kod ukoncenia: 0 = zaloha je hotova a overena, 1 = chyba (nic sa nezmazalo), 2 = zle pouzitie.
 #
 # Do cronu (az ked sa rozhodnes, skript sam nic neplanuje; pouzivatel musi byt v skupine docker, cron nema kto zadat heslo sudo):
@@ -27,7 +35,7 @@ STITOK=""
 for a in "$@"; do
   case "$a" in
     --tiho) TIHO=1 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     -*) echo "CHYBA: neznamy prepinac $a" >&2; exit 2 ;;
     *) STITOK=$a ;;
   esac
@@ -44,11 +52,22 @@ chyba() {
   exit 1
 }
 TMP=""
-trap 'rm -f "$TMP"' EXIT
+TMPAGE=""
+trap 'rm -f "$TMP" "$TMPAGE"' EXIT
 
 # Ak pouzivatel nie je v skupine docker, pouzije sa sudo (v cron-e to nepojde, tam treba skupinu docker).
 D=docker
 docker info >/dev/null 2>&1 || D="sudo docker"
+
+# 0. sifrovanie: verejny kluc a program age (kontrola hned, aby sa chyba neobjavila az po dumpe)
+KLUC=${ZALOHA_KLUC:-}
+[ -n "$KLUC" ] || { [ ! -e "$HOME/zaloha-kluc.pub" ] || KLUC="$HOME/zaloha-kluc.pub"; }
+if [ -n "$KLUC" ]; then
+  [ -r "$KLUC" ] || chyba "verejny kluc $KLUC sa neda citat"
+  command -v age >/dev/null 2>&1 || chyba "chyba program age (sudo apt install age) alebo zmaz $KLUC, ak sifrovat nechces"
+  printf 'x' | age -R "$KLUC" >/dev/null 2>&1 \
+    || chyba "age neprijal kluc $KLUC (moze to byt len ssh-ed25519 alebo ssh-rsa, verejna cast, subor .pub)"
+fi
 
 # 1. kontajner, pouzivatel databazy, miesto
 if [ -n "${DB_CONTAINER:-}" ]; then
@@ -89,22 +108,35 @@ TOC=$($D exec -i "$C" sh -c 'f=/tmp/zaloha-over-$$.dump; cat > "$f"; pg_restore 
 TABULIEK=$(printf '%s\n' "$TOC" | grep -c ' TABLE DATA ' || true)
 printf '%s\n' "$TOC" | grep -q ' TABLE DATA public punches ' || chyba "v zalohe chybaju udaje tabulky public.punches, subor sa zahodil"
 printf '%s\n' "$TOC" | grep -q ' TABLE DATA auth users ' || chyba "v zalohe chybaju udaje tabulky auth.users, subor sa zahodil"
+if [ -n "$KLUC" ]; then
+  CIEL="$CIEL.age"
+  TMPAGE="$DEST/.$BASE.dump.age.part"
+  age -R "$KLUC" -o "$TMPAGE" "$TMP" || chyba "sifrovanie zlyhalo, nesifrovana zaloha sa zahodila"
+  head -n 1 "$TMPAGE" | grep -aq '^age-encryption.org/v1' || chyba "sifrovany subor nema ocakavanu hlavicku, zahodil sa"
+  [ "$(wc -c < "$TMPAGE")" -gt "$(wc -c < "$TMP")" ] || chyba "sifrovany subor je kratsi nez povodny, zahodil sa"
+  shred -u "$TMP" 2>/dev/null || rm -f "$TMP"
+  TMP="$TMPAGE"
+fi
 mv "$TMP" "$CIEL"
 chmod 600 "$CIEL"
-( cd "$DEST" && sha256sum "$BASE.dump" > "$BASE.dump.sha256" )
+( cd "$DEST" && sha256sum "$(basename "$CIEL")" > "$(basename "$CIEL").sha256" )
 chmod 600 "$CIEL.sha256"
 VELKOST=$(wc -c < "$CIEL" | tr -d ' ')
 SHA=$(cut -c1-16 "$CIEL.sha256")
 
 # 4. rotacia: len zalohy bez stitku, az po uspesnej novej zalohe
-find "$DEST" -maxdepth 1 -type f -name "$HOST-db-????-??-??_??????.dump" | sort -r | tail -n +$((POCET + 1)) | while read -r stara; do
+find "$DEST" -maxdepth 1 -type f \( -name "$HOST-db-????-??-??_??????.dump" -o -name "$HOST-db-????-??-??_??????.dump.age" \) | sort -r | tail -n +$((POCET + 1)) | while read -r stara; do
   rm -f "$stara" "$stara.sha256"
   say "   zmazana stara zaloha: $(basename "$stara")"
 done || true
-POCET_TERAZ=$(find "$DEST" -maxdepth 1 -type f -name "$HOST-db-*.dump" | wc -l | tr -d ' ')
+POCET_TERAZ=$(find "$DEST" -maxdepth 1 -type f \( -name "$HOST-db-*.dump" -o -name "$HOST-db-*.dump.age" \) | wc -l | tr -d ' ')
 
-echo "$(date '+%Y-%m-%d %H:%M:%S') OK $BASE.dump $VELKOST B tabuliek_s_datami=$TABULIEK" >> "$DEST/zaloha.log"
+SIFR="nesifrovana"; [ -z "$KLUC" ] || SIFR="sifrovana klucom z $KLUC"
+echo "$(date '+%Y-%m-%d %H:%M:%S') OK $(basename "$CIEL") $VELKOST B tabuliek_s_datami=$TABULIEK $SIFR" >> "$DEST/zaloha.log"
 say "OK: $CIEL"
-say "    velkost $VELKOST B, tabuliek s udajmi $TABULIEK, sha256 $SHA... (cely v .sha256)"
+say "    velkost $VELKOST B, tabuliek s udajmi $TABULIEK, $SIFR, sha256 $SHA... (cely v .sha256)"
 say "    zaloh v priecinku: $POCET_TERAZ (zalohy bez stitku starsie ako $POCET sa mazu)"
-say "    Zaloha je na tom istom disku ako databaza: skopiruj ju aj inam (sifrovane). Nedavaj ju do Gitu, chatu ani projektu."
+if [ -z "$KLUC" ]; then
+  say "    POZOR: zaloha nie je sifrovana (obsahuje ucty a odtlacky hesiel). Sifrovanie: verejny kluc daj do ~/zaloha-kluc.pub a nainstaluj age."
+fi
+say "    Zaloha je na tom istom disku ako databaza: skopiruj ju aj inam. Nedavaj ju do Gitu, chatu ani projektu."

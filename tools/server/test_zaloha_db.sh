@@ -164,6 +164,35 @@ bash "$CR" odstran > /dev/null 2>&1
 [ ! -s "$CRONTAB_FILE" ] || zle "ak v crontabe nic iné nebolo, ma po odstran zostat prazdny"
 ok "zaloha-db-cron.sh"
 
+# 7b. sifrovanie verejnym SSH klucom (age): kluc je len v ~/zaloha-kluc.pub, sukromny kluc server nema
+ssh-keygen -q -t ed25519 -N '' -f "$WORK/kluc" -C test
+ssh-keygen -q -t ecdsa -N '' -f "$WORK/ecdsa" -C test
+cp "$WORK/ecdsa.pub" "$HOME/zaloha-kluc.pub"
+set +e
+bash "$SKRIPT" > "$WORK/o9a" 2>&1; R=$?
+set -e
+[ "$R" = 1 ] && grep -q 'age neprijal kluc' "$WORK/o9a" || { cat "$WORK/o9a"; zle "nepodporovany kluc ma skoncit chybou pred dumpom"; }
+cp "$WORK/kluc.pub" "$HOME/zaloha-kluc.pub"
+sleep 1
+bash "$SKRIPT" > "$WORK/o9b" 2>&1 || { cat "$WORK/o9b"; zle "sifrovana zaloha mala prejst"; }
+AGEF=$(ls "$ZALOHA_DIR"/$H-db-????-??-??_??????.dump.age)
+[ ! -e "${AGEF%.age}" ] || zle "nesifrovany subor mal zmiznut"
+[ "$(stat -c %a "$AGEF")" = 600 ] || zle "prava sifrovaneho suboru maju byt 600"
+( cd "$ZALOHA_DIR" && sha256sum -c "$(basename "$AGEF").sha256" >/dev/null ) || zle "sha256 sifrovaneho suboru nesedi"
+[ -z "$(ls -A "$ZALOHA_DIR"/.*.part 2>/dev/null || true)" ] || zle "docasne subory mali zmiznut"
+! pg_restore -l "$AGEF" >/dev/null 2>&1 || zle "sifrovany subor sa nesmie dat precitat bez kluca"
+! grep -aq 'a@test.invalid' "$AGEF" || zle "v sifrovanom subore nesmie byt citatelny udaj"
+age -d -i "$WORK/kluc" "$AGEF" > "$WORK/rozsifrovane.dump" || zle "age nerozsifroval zalohu sukromnym klucom"
+pg_restore -l "$WORK/rozsifrovane.dump" | grep -q ' TABLE DATA public punches ' || zle "rozsifrovana zaloha nema tabulku punches"
+age -d -i "$WORK/ecdsa" "$AGEF" >/dev/null 2>&1 && zle "iny kluc nesmie zalohu rozsifrovat" || true
+grep -q 'sifrovana klucom' "$ZALOHA_DIR/zaloha.log" || zle "log ma uviest sifrovanie"
+bash "$HERE/zaloha-db-cron.sh" stav 2>&1 | grep -q 'najnovsia zaloha: .*\.dump\.age' || zle "stav ma poznat aj sifrovane zalohy"
+sleep 1
+ZALOHA_POCET=2 bash "$SKRIPT" --tiho
+[ "$(ls "$ZALOHA_DIR"/$H-db-????-??-??_??????.dump* | grep -vc '\.sha256$')" = 2 ] || zle "rotacia ma pocitat aj sifrovane zalohy"
+rm -f "$HOME/zaloha-kluc.pub"
+ok "sifrovanie age"
+
 # 8. chyba tabulka auth.users: zaloha sa zahodi, stare ostanu, log ma CHYBA
 psql -U postgres -X -q -d postgres -c 'DROP TABLE auth.users'
 PRED=$(ls "$ZALOHA_DIR"/*.dump | wc -l)

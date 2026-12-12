@@ -10,7 +10,8 @@
 # Co sa zmeni: v crontabe tohto pouzivatela pribudne (alebo sa nahradi) jediny riadok oznaceny `# offline-dochs-zaloha-db`:
 #   MM HH * * * bash /cesta/zaloha-db.sh --tiho # offline-dochs-zaloha-db
 # Ostatne riadky crontabu sa nemenia. Zalohy su v ~/zalohy-db (alebo ZALOHA_DIR), uchova sa 14 najnovsich (ZALOHA_POCET).
-# Premenne ZALOHA_DIR a ZALOHA_POCET sa do cronu neprenasaju: ak ich chces, zadaj ich pri instaluj (zapisu sa do riadku).
+# Premenne ZALOHA_DIR, ZALOHA_POCET a ZALOHA_KLUC sa do cronu neprenasaju samy: ak ich chces, zadaj ich pri instaluj (zapisu sa do riadku).
+# Sifrovanie: ak existuje ~/zaloha-kluc.pub, cron ho pouzije sam (pozri zaloha-db.sh).
 # Cron zapisuje vysledok do zaloha.log; kod ukoncenia prikazu `stav` je 1, ak posledna zaloha zlyhala alebo je starsia ako 36 hodin.
 set -eu -o pipefail
 
@@ -38,6 +39,7 @@ case "$akcia" in
     PREFIX=""
     [ -z "${ZALOHA_DIR:-}" ] || PREFIX="ZALOHA_DIR='$ZALOHA_DIR' "
     [ -z "${ZALOHA_POCET:-}" ] || PREFIX="${PREFIX}ZALOHA_POCET='$ZALOHA_POCET' "
+    [ -z "${ZALOHA_KLUC:-}" ] || PREFIX="${PREFIX}ZALOHA_KLUC='$ZALOHA_KLUC' "
     RIADOK="$((10#$MIN)) $((10#$HOD)) * * * ${PREFIX}bash '$ZALOHA' --tiho $ZNACKA"
     NOVY=$(terajsi; echo "$RIADOK")
     printf '%s\n' "$NOVY" | crontab -
@@ -66,7 +68,7 @@ case "$akcia" in
       echo "log: este neexistuje"
       [ -z "$RIADOK" ] || RC=1
     fi
-    NAJNOVSIA=$(find "$DEST" -maxdepth 1 -type f -name '*-db-*.dump' -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 1 || true)
+    NAJNOVSIA=$(find "$DEST" -maxdepth 1 -type f \( -name '*-db-*.dump' -o -name '*-db-*.dump.age' \) -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 1 || true)
     if [ -n "$NAJNOVSIA" ]; then
       T=${NAJNOVSIA%% *}; T=${T%%.*}
       VEK=$(( ( $(date +%s) - T ) / 3600 ))

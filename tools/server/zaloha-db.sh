@@ -53,7 +53,8 @@ chyba() {
 }
 TMP=""
 TMPAGE=""
-trap 'rm -f "$TMP" "$TMPAGE"' EXIT
+TOCF=""
+trap 'rm -f "$TMP" "$TMPAGE" "$TOCF"' EXIT
 
 # Ak pouzivatel nie je v skupine docker, pouzije sa sudo (v cron-e to nepojde, tam treba skupinu docker).
 D=docker
@@ -103,11 +104,13 @@ $D exec "$C" pg_dump -U "$U" -d postgres -Fc > "$TMP" || chyba "pg_dump zlyhal, 
 [ -s "$TMP" ] || chyba "pg_dump vytvoril prazdny subor, nic sa nezmazalo"
 
 # 3. kontrola: archiv sa da precitat a su v nom dolezite tabulky
-TOC=$($D exec -i "$C" sh -c 'f=/tmp/zaloha-over-$$.dump; cat > "$f"; pg_restore -l "$f"; r=$?; rm -f "$f"; exit $r' < "$TMP") \
+# Obsah archivu sa uklada do suboru, nie do premennej: velky obsah cez rúru a `grep -q` pod pipefail konci kodom 141 (SIGPIPE).
+TOCF="$DEST/.$BASE.toc.part"
+$D exec -i "$C" sh -c 'f=/tmp/zaloha-over-$$.dump; cat > "$f"; pg_restore -l "$f"; r=$?; rm -f "$f"; exit $r' < "$TMP" > "$TOCF" \
   || chyba "zaloha sa neda precitat (pg_restore -l zlyhal), subor sa zahodil"
-TABULIEK=$(printf '%s\n' "$TOC" | grep -c ' TABLE DATA ' || true)
-printf '%s\n' "$TOC" | grep -q ' TABLE DATA public punches ' || chyba "v zalohe chybaju udaje tabulky public.punches, subor sa zahodil"
-printf '%s\n' "$TOC" | grep -q ' TABLE DATA auth users ' || chyba "v zalohe chybaju udaje tabulky auth.users, subor sa zahodil"
+TABULIEK=$(grep -c ' TABLE DATA ' "$TOCF" || true)
+grep -q ' TABLE DATA public punches ' "$TOCF" || chyba "v zalohe chybaju udaje tabulky public.punches (obsah archivu ma $(wc -l < "$TOCF") riadkov), subor sa zahodil"
+grep -q ' TABLE DATA auth users ' "$TOCF" || chyba "v zalohe chybaju udaje tabulky auth.users (obsah archivu ma $(wc -l < "$TOCF") riadkov), subor sa zahodil"
 if [ -n "$KLUC" ]; then
   CIEL="$CIEL.age"
   TMPAGE="$DEST/.$BASE.dump.age.part"

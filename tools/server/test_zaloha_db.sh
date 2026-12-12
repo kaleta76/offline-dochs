@@ -22,6 +22,13 @@ CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
 CREATE TABLE public.punches (id bigserial PRIMARY KEY, user_id uuid, code text);
 CREATE TABLE public.profiles (id uuid PRIMARY KEY);
 INSERT INTO auth.users VALUES (gen_random_uuid(), 'a@test.invalid');
+-- velky obsah archivu (skutocny Supabase ma tisice objektov, vacsina za datami tabuliek): obsah nad 64 kB za riadkom s punches musi prejst
+-- kontrolou (chyba SIGPIPE pod pipefail pri grep -q, 12. 12. 2026)
+DO $$ BEGIN
+  FOR i IN 1..1500 LOOP
+    EXECUTE format('CREATE TABLE public.zz_pomocna_tabulka_na_zvacsenie_obsahu_archivu_%s (id int PRIMARY KEY)', i);
+  END LOOP;
+END $$;
 SQL
 
 mkdir -p "$WORK/bin"
@@ -57,6 +64,8 @@ export HOME="$WORK"
 ZALOHA_DIR="$WORK/zalohy-db"   # predvolene miesto skriptov ($HOME/zalohy-db); schválne sa nepreberá cez prostredie
 
 ok() { echo "OK: $1"; }
+# pg_restore -l | grep -q pod pipefail zlyha na velkom obsahu (SIGPIPE), preto cez subor
+ma_punches() { pg_restore -l "$1" > "$WORK/toc.tmp" && grep -q ' TABLE DATA public punches ' "$WORK/toc.tmp"; }
 zle() { echo "ZLYHALO: $1" >&2; exit 1; }
 H=$(hostname -s)
 
@@ -65,10 +74,11 @@ bash "$SKRIPT" > "$WORK/out1" 2>&1 || { cat "$WORK/out1"; zle "zaloha mala prejs
 F=$(ls "$ZALOHA_DIR"/$H-db-????-??-??_??????.dump)
 [ "$(stat -c %a "$F")" = 600 ] && [ "$(stat -c %a "$ZALOHA_DIR")" = 700 ] || zle "prava suboru 600 a priecinka 700"
 ( cd "$ZALOHA_DIR" && sha256sum -c "$(basename "$F").sha256" >/dev/null ) || zle "sha256 nesedi"
-pg_restore -l "$F" | grep -q ' TABLE DATA public punches ' || zle "dump nema tabulku punches"
+ma_punches "$F" || zle "dump nema tabulku punches"
 grep -q ' OK ' "$ZALOHA_DIR/zaloha.log" || zle "log nema zaznam OK"
 ! grep -q 'a@test.invalid' "$WORK/out1" || zle "vystup nesmie obsahovat udaje z databazy"
-ok "zakladna zaloha, prava, sha256, log"
+[ "$(pg_restore -l "$F" | sed -n '/ TABLE DATA public punches /,$p' | wc -c)" -gt 70000 ] || zle "obsah archivu za riadkom punches ma byt vacsi nez 64 kB (inak test nezachyti chybu SIGPIPE)"
+ok "zakladna zaloha, prava, sha256, log, velky obsah archivu"
 
 # 2. --tiho nevypise nic
 sleep 1
@@ -183,7 +193,7 @@ AGEF=$(ls "$ZALOHA_DIR"/$H-db-????-??-??_??????.dump.age)
 ! pg_restore -l "$AGEF" >/dev/null 2>&1 || zle "sifrovany subor sa nesmie dat precitat bez kluca"
 ! grep -aq 'a@test.invalid' "$AGEF" || zle "v sifrovanom subore nesmie byt citatelny udaj"
 age -d -o "$WORK/rozsifrovane.dump" -i "$WORK/kluc" "$AGEF" || zle "age nerozsifroval zalohu sukromnym klucom"
-pg_restore -l "$WORK/rozsifrovane.dump" | grep -q ' TABLE DATA public punches ' || zle "rozsifrovana zaloha nema tabulku punches"
+ma_punches "$WORK/rozsifrovane.dump" || zle "rozsifrovana zaloha nema tabulku punches"
 age -d -i "$WORK/ecdsa" "$AGEF" >/dev/null 2>&1 && zle "iny kluc nesmie zalohu rozsifrovat" || true
 grep -q 'sifrovana klucom' "$ZALOHA_DIR/zaloha.log" || zle "log ma uviest sifrovanie"
 bash "$HERE/zaloha-db-cron.sh" stav 2>&1 | grep -q 'najnovsia zaloha: .*\.dump\.age' || zle "stav ma poznat aj sifrovane zalohy"

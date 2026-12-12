@@ -79,14 +79,19 @@ else
   [ "$N" = 1 ] || chyba "najdenych kontajnerov databazy: $N (${NAJDENE//$'\n'/, }). Zadaj DB_CONTAINER=nazov"
   C=$NAJDENE
 fi
-if [ -n "${DB_USER:-}" ]; then
-  U=$DB_USER
-else
-  U=supabase_admin
-  $D exec "$C" psql -U "$U" -d postgres -Atqc 'select 1' >/dev/null 2>&1 || U=postgres
-fi
-VEL=$($D exec "$C" psql -U "$U" -d postgres -X -At -v ON_ERROR_STOP=1 -c "select pg_database_size('postgres')") \
-  || chyba "nepodarilo sa pripojit k databaze v kontajneri $C (pouzivatel $U)"
+# Pripojenie: najprv pouzivatel supabase_admin, potom postgres; kazdy cez socket a potom cez TCP 127.0.0.1 (v kontajneri Supabase CLI na
+# dev-linux supabase_admin cez socket nepusti, cez TCP ano; na srv1 ide cez socket). Vyberie sa prve, ktore funguje.
+if [ -n "${DB_USER:-}" ]; then POUZIVATELIA=("$DB_USER"); else POUZIVATELIA=(supabase_admin postgres); fi
+PGA=()
+for u in "${POUZIVATELIA[@]}"; do
+  for h in socket tcp; do
+    if [ "$h" = tcp ]; then A=(-h 127.0.0.1 -U "$u"); else A=(-U "$u"); fi
+    if $D exec "$C" psql "${A[@]}" -d postgres -Atqc 'select 1' >/dev/null 2>&1; then PGA=("${A[@]}"); break 2; fi
+  done
+done
+[ "${#PGA[@]}" -gt 0 ] || chyba "nepodarilo sa pripojit k databaze v kontajneri $C (skusene: ${POUZIVATELIA[*]}, socket aj TCP)"
+VEL=$($D exec "$C" psql "${PGA[@]}" -d postgres -X -At -v ON_ERROR_STOP=1 -c "select pg_database_size('postgres')") \
+  || chyba "nepodarilo sa zistit velkost databazy v kontajneri $C"
 mkdir -p "$DEST"
 chmod 700 "$DEST"
 VOLNE_KB=$(df -Pk "$DEST" | awk 'NR==2{print $4}')
@@ -99,8 +104,8 @@ BASE="$HOST-db-$(date +%Y-%m-%d_%H%M%S)${STITOK:+-$STITOK}"
 CIEL="$DEST/$BASE.dump"
 [ ! -e "$CIEL" ] || chyba "subor $CIEL uz existuje"
 TMP="$DEST/.$BASE.dump.part"
-say "== zaloha databazy z kontajnera $C (pouzivatel $U) do $CIEL"
-$D exec "$C" pg_dump -U "$U" -d postgres -Fc > "$TMP" || chyba "pg_dump zlyhal, nic sa nezmazalo"
+say "== zaloha databazy z kontajnera $C (pripojenie: ${PGA[*]}) do $CIEL"
+$D exec "$C" pg_dump "${PGA[@]}" -d postgres -Fc > "$TMP" || chyba "pg_dump zlyhal, nic sa nezmazalo"
 [ -s "$TMP" ] || chyba "pg_dump vytvoril prazdny subor, nic sa nezmazalo"
 
 # 3. kontrola: archiv sa da precitat a su v nom dolezite tabulky

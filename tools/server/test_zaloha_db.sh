@@ -39,7 +39,21 @@ case "$1" in
   ps) printf '%s\n' $FAKE_NAMES; exit 0 ;;
   exec) shift; [ "$1" = "-i" ] && shift; c=$1; shift
         case " $FAKE_NAMES " in *" $c "*) ;; *) echo "Error: No such container: $c" >&2; exit 1 ;; esac
-        exec "$@" ;;
+        # napodobenina pg_hba v kontajneri: FAKE_SOCKET_FAIL = supabase_admin cez socket nepusti (dev-linux), FAKE_ADMIN_FAIL = vobec nepusti
+        cmd=$1; shift; arg=(); tcp=0; user=""
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            -h) tcp=1; shift 2; continue ;;
+            -U) user=$2 ;;
+          esac
+          arg+=("$1"); shift
+        done
+        case "$cmd" in psql|pg_dump)
+          [ -z "${FAKE_ADMIN_FAIL:-}" ] || [ "$user" != supabase_admin ] || { echo "FATAL: password authentication failed" >&2; exit 2; }
+          [ -z "${FAKE_SOCKET_FAIL:-}" ] || [ "$user" != supabase_admin ] || [ "$tcp" = 1 ] || { echo "FATAL: password authentication failed" >&2; exit 2; }
+          echo "$cmd tcp=$tcp user=$user" >> "$SHIM_LOG" ;;
+        esac
+        exec "$cmd" "${arg[@]}" ;;
 esac
 exit 1
 SHIM
@@ -58,6 +72,7 @@ case "$1" in -u) echo 1000 ;; -un) echo spravca ;; *) exec /usr/bin/id "$@" ;; e
 SHIM
 chmod +x "$WORK/bin/docker" "$WORK/bin/crontab" "$WORK/bin/id"
 export CRONTAB_FILE="$WORK/crontab.txt"
+export SHIM_LOG="$WORK/shim.log"
 export PATH="$WORK/bin:$PATH"
 export FAKE_NAMES="supabase-db"
 export HOME="$WORK"
@@ -127,6 +142,22 @@ ok "kontajnery"
 sleep 1
 FAKE_NAMES="supabase_db_nbvsk supabase_kong_nbvsk" bash "$SKRIPT" --tiho || zle "dev-linux nazov kontajnera sa mal najst"
 ok "dev-linux nazov kontajnera"
+
+# 6b. pripojenie ako v kontajneri Supabase CLI na dev-linux: supabase_admin cez socket nepusti, cez TCP ano; potom aj bez supabase_admin
+sleep 1
+: > "$SHIM_LOG"
+FAKE_SOCKET_FAIL=1 bash "$SKRIPT" --tiho || zle "supabase_admin cez TCP mal zafungovat"
+grep -q 'pg_dump tcp=1 user=supabase_admin' "$SHIM_LOG" || { cat "$SHIM_LOG"; zle "pg_dump mal bezat ako supabase_admin cez TCP"; }
+sleep 1
+: > "$SHIM_LOG"
+FAKE_ADMIN_FAIL=1 bash "$SKRIPT" --tiho || zle "bez supabase_admin mal zafungovat postgres"
+grep -q 'pg_dump tcp=0 user=postgres' "$SHIM_LOG" || { cat "$SHIM_LOG"; zle "pg_dump mal bezat ako postgres cez socket"; }
+sleep 1
+set +e
+FAKE_ADMIN_FAIL=1 DB_USER=supabase_admin bash "$SKRIPT" > "$WORK/o6c" 2>&1; R=$?
+set -e
+[ "$R" = 1 ] && grep -q 'nepodarilo sa pripojit' "$WORK/o6c" || { cat "$WORK/o6c"; zle "ak sa k databaze nedá pripojit, ma skoncit chybou"; }
+ok "pripojenie (socket, TCP, postgres)"
 
 # 7. zaloha-db-cron.sh (crontab, id a docker su napodobeniny; skutocny crontab sa nemeni)
 CRON="$HERE/zaloha-db-cron.sh"

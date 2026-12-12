@@ -182,7 +182,7 @@ AGEF=$(ls "$ZALOHA_DIR"/$H-db-????-??-??_??????.dump.age)
 [ -z "$(ls -A "$ZALOHA_DIR"/.*.part 2>/dev/null || true)" ] || zle "docasne subory mali zmiznut"
 ! pg_restore -l "$AGEF" >/dev/null 2>&1 || zle "sifrovany subor sa nesmie dat precitat bez kluca"
 ! grep -aq 'a@test.invalid' "$AGEF" || zle "v sifrovanom subore nesmie byt citatelny udaj"
-age -d -i "$WORK/kluc" "$AGEF" > "$WORK/rozsifrovane.dump" || zle "age nerozsifroval zalohu sukromnym klucom"
+age -d -o "$WORK/rozsifrovane.dump" -i "$WORK/kluc" "$AGEF" || zle "age nerozsifroval zalohu sukromnym klucom"
 pg_restore -l "$WORK/rozsifrovane.dump" | grep -q ' TABLE DATA public punches ' || zle "rozsifrovana zaloha nema tabulku punches"
 age -d -i "$WORK/ecdsa" "$AGEF" >/dev/null 2>&1 && zle "iny kluc nesmie zalohu rozsifrovat" || true
 grep -q 'sifrovana klucom' "$ZALOHA_DIR/zaloha.log" || zle "log ma uviest sifrovanie"

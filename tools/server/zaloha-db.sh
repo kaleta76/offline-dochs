@@ -15,7 +15,7 @@
 #      nez sa nieco zmaze.
 #
 # Rozsifrovanie (na pocitaci so sukromnym klucom, age: winget install --id FiloSottile.age):
-#   age -d -i <sukromny kluc> subor.dump.age > subor.dump        (pg_restore -l subor.dump ukaze obsah)
+#   age -d -o subor.dump -i <sukromny kluc> subor.dump.age      (pg_restore -l subor.dump ukaze obsah; -o, nie presmerovanie > kvoli PowerShellu)
 # age vie len kluce ssh-ed25519 a ssh-rsa (nie ecdsa ani sk-). Kluc sa zadava ako verejny subor .pub s jednym riadkom.
 #
 # Premenne (vsetky volitelne): ZALOHA_DIR (predvolene ~/zalohy-db), ZALOHA_POCET (14), ZALOHA_KLUC (predvolene ~/zaloha-kluc.pub,

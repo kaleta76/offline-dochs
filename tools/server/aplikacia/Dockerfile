@@ -19,6 +19,7 @@ RUN set -eu; \
     LOVABLE_SANDBOX=1 LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build; \
     rm -f .env.local; \
     test -f dist/client/_shell.html && test -f dist/server/index.mjs; \
+    node tools/pwa/skus-offline-sw.mjs dist/client; \
     grep -rqF "$VITE_SUPABASE_URL" dist || { echo "CHYBA: adresa servera sa nedostala do zostavenia"; exit 1; }; \
     stary=$(sed -n 's/^VITE_SUPABASE_URL="\{0,1\}https\{0,1\}:\/\/\([^\/"]*\).*/\1/p' .env | head -n 1); \
     if [ -n "$stary" ] && grep -rqF "$stary" dist; then echo "CHYBA: zostavenie obsahuje adresu povodneho servera ($stary)"; exit 1; fi

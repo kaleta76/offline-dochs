@@ -7,6 +7,10 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 
+// The prerendered shell is written after the worker is generated in the real build, so a glob
+// cannot find it. It is listed explicitly instead; the revision changes with every build.
+const shellRevision = Date.now().toString(36);
+
 const pwa = VitePWA({
   strategies: 'generateSW',
   filename: 'sw.js',
@@ -17,10 +21,14 @@ const pwa = VitePWA({
   devOptions: { enabled: false },
   workbox: {
     globDirectory: 'dist/client',
-    globPatterns: ['**/*.{js,css,woff,woff2,ico,png,webmanifest}', '_shell.html'],
+    globPatterns: ['**/*.{js,css,woff,woff2,ico,png,webmanifest}'],
+    additionalManifestEntries: [{ url: '_shell.html', revision: shellRevision }],
     maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
     // NetworkFirst navigation below falls back to the precached public shell.
     // No catch-all NavigationRoute: it would intercept online navigations first.
+    // vite-plugin-pwa adds one bound to a non-existent index.html unless this is null; that call
+    // throws inside the worker and stops the navigation route below from being registered.
+    navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [{
       urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:$|terminal\/?$|auth\/?$|mesiac\/?$|tim\/?$|admin\/?$|vykaz\/)/.test(url.pathname),

@@ -30,6 +30,11 @@ jobs:
           fi
       - run: bun run test          # vrátane contract/tests (pozri vitest.config.ts)
       - run: bun run build
+      - name: Offline štart aplikácie (service worker)
+        run: |
+          rm -rf dist
+          LOVABLE_SANDBOX=1 LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build
+          node tools/pwa/skus-offline-sw.mjs dist/client
   contract:
     runs-on: ubuntu-latest
     steps:

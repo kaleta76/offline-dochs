@@ -25,4 +25,4 @@ Potom v tuneli Cloudflare pridať trasu `app.DOMENA` (bez cesty) na `http://127.
 - Tajný kľúč služby (`SUPABASE_SERVICE_ROLE_KEY`) ide do kontajnera až pri spustení, do zostavenia ani do prehliadača sa nedostane.
 - Kontajner beží len na čítanie (`--read-only`), bez práv (`--cap-drop ALL`) a ako používateľ `node`.
 - Zostavenie používa `LOVABLE_SANDBOX=1` a `LOVABLE_NITRO_PRESET=lovable-fetch-bundle` z balíka `@lovable.dev/vite-tanstack-config`. Po jeho aktualizácii zostavenie znova overiť.
-- Známe, mimo tohto PR: `sw.js` nemá `_shell.html` v zozname uložených súborov (platí aj na Lovable), takže offline štart po úplnom vypnutí závisí od uloženej stránky v prehliadači.
+- Zostavenie končí skúškou `node tools/pwa/skus-offline-sw.mjs dist/client`: service worker musí mať `_shell.html` v uložených súboroch a bez siete vybaviť navigáciu shellom (štart po úplnom vypnutí). Pri chybe zostavenie zlyhá.

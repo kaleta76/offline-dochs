@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { loadMe } from "./me-profile";
 import { mirrorOrganizationIdleLimit } from "./idle-timeout";
+import { useAutoRetry } from "./auto-retry";
+import { isNetworkError } from "./connection";
 
 type Role = "employee" | "manager" | "admin";
 interface AuthCtx {
@@ -37,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCached(sanitizeProfileCache(JSON.parse(localStorage.getItem(`me-cache:${uid}`) ?? 'null')));
     } catch { /* unavailable storage */ }
   }, [uid]);
-  const { data, error: meFailure, refetch } = useQuery({
+  const { data, error: meFailure, errorUpdateCount: meFailures, refetch } = useQuery({
     queryKey: ["me", uid],
     enabled: !!uid,
     queryFn: async () => {
@@ -49,8 +51,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return v;
     },
   });
+  const meError = meFailure ? ((meFailure as { message?: string }).message ?? "neznáma chyba") : null;
+  // Po návrate siete býva spojenie chvíľu nepoužiteľné, takže obnovenie pri udalosti online zlyhá a ďalšie by už nenastalo.
+  // Pri chybe spojenia sa preto načítanie účtu opakuje samo s rastúcim odstupom; iné chyby (oprávnenia, server) sa neopakujú.
+  useAutoRetry(isNetworkError(meError), meFailures, () => { void refetch(); });
   return (
-    <Ctx.Provider value={{ session, ready, roles: data?.roles ?? (cached && cached.profile?.id === uid ? cached.roles : []), profile: data?.profile ?? (cached && cached.profile?.id === uid ? cached.profile : null), organization: data?.organization ?? (cached?.profile?.id === uid ? cached?.organization ?? null : null), meError: meFailure ? ((meFailure as { message?: string }).message ?? "neznáma chyba") : null, refetchMe: () => { void refetch(); } }}>
+    <Ctx.Provider value={{ session, ready, roles: data?.roles ?? (cached && cached.profile?.id === uid ? cached.roles : []), profile: data?.profile ?? (cached && cached.profile?.id === uid ? cached.profile : null), organization: data?.organization ?? (cached?.profile?.id === uid ? cached?.organization ?? null : null), meError, refetchMe: () => { void refetch(); } }}>
       {children}
     </Ctx.Provider>
   );

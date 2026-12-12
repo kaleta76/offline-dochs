@@ -371,6 +371,20 @@ def otazka_pred_razenim(razenia, kod, smer, utc_teraz):
     return ""
 
 
+BLOKOVANIE_SEK = 5
+
+
+def koniec_blokovania(blokovane_do, teraz):
+    """Koniec ochrany pred dvojklikom (kl_05_Razenie.KoniecBlokovania). Časy RRRR-MM-DDTHH:MM:SS (miestny čas).
+
+    Ochrana sa nastavuje na "teraz + BLOKOVANIE_SEK". Ak je jej koniec ďalej než BLOKOVANIE_SEK + 1 s od `teraz`, hodiny sa
+    posunuli dozadu (ručná oprava času, zmena pásma na západ): ochrana neplatí a vráti sa "". Inak sa vráti `blokovane_do`.
+    """
+    if int((_cas(blokovane_do, "utc") - _cas(teraz, "utc")).total_seconds()) > BLOKOVANIE_SEK + 1:
+        return ""
+    return blokovane_do
+
+
 def _vypis(text):
     print(text)
 

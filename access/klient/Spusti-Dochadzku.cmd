@@ -8,10 +8,13 @@ rem      ked je server nedostupny (razenia sa ulozia lokalne a odoslu neskor);
 rem   b) priamo zo servera <zaklad>\klient\ (zaklad je rodic priecinka tohto suboru) - na skusku alebo
 rem      pri prvom spusteni.
 rem   S argumentom (napr. C:\dochadzka-test) sa klient berie z <argument>\klient\ - sluzi na skusku bez servera.
+rem   POZOR: argument sa zapise do zaklad.txt TRVALO, takze odkaz (bez argumentu) potom mieri na naposledy pouzity zaklad.
+rem   Po skuske vrat zaklad spustenim Vytvor-Odkaz.cmd zo servera (alebo zapisom povodnej cesty do zaklad.txt).
 rem   Postup: 1. urci zaklad, 2. zapise cestu zakladu do zaklad.txt (UTF-8), 3. ak je na serveri nova
 rem   verzia, skopiruje ju najprv pod docasnym nazvom a az potom vymeni, 4. prida lokalny priecinok medzi
-rem   doveryhodne umiestnenia Accessu (HKCU), 5. otvori klienta. Cesta zakladu nesmie obsahovat
-rem   znaky & ^ ! (bezne sa v cestach nevyskytuju); zatvorky v ceste su dovolene.
+rem   doveryhodne umiestnenia Accessu (HKCU), 5. otvori klienta priamo cez MSACCESS.EXE (cestu najde v registri
+rem   Office\<verzia>\Access\InstallRoot; ak sa nenajde, otvori ho asociaciou suboru ako predtym). Cesta zakladu
+rem   nesmie obsahovat znaky & ^ ! (bezne sa v cestach nevyskytuju); zatvorky v ceste su dovolene.
 rem ===========================================================================================
 setlocal
 chcp 65001 >nul 2>&1
@@ -106,7 +109,20 @@ rem cisty profil bez spusteneho Accessu nema kluc v HKCU: ak sa nenasla ziadna v
 if not defined NASLO call :Pridaj 16.0
 
 rem --- 5. otvorenie klienta -------------------------------------------------------------------
+rem Access sa spusta priamo (MSACCESS.EXE /NOSTARTUP <accdb>). Povel "start <accdb>" ide cez asociaciu suboru (DDE) a ak na
+rem tej istej ploche uz bezi alebo visi Access ineho konta, klienta neotvori (nalez N4 z testu 26. 11. 2026). Ak sa MSACCESS.EXE
+rem nenajde, pouzije sa "start" ako doteraz.
 if not exist "%LOK%\%ACC%" goto :BezKlienta
+set "MSA="
+for %%V in (16.0 15.0 14.0) do if not defined MSA call :NajdiAccess %%V
+if not defined MSA goto :SpustiAsociaciou
+call :Log "spustam %MSA%"
+start "" "%MSA%" /NOSTARTUP "%LOK%\%ACC%"
+popd >nul 2>&1
+exit /b 0
+
+:SpustiAsociaciou
+call :Log "MSACCESS.EXE sa nenasiel, spustam cez asociaciu suboru"
 start "" "%LOK%\%ACC%"
 popd >nul 2>&1
 exit /b 0
@@ -130,6 +146,21 @@ echo Nie je znama cesta k serveru. Spustite raz subor Vytvor-Odkaz.cmd
 echo z priecinka klient na serveri a potom pouzite novy odkaz Dochadzka.
 pause
 exit /b 1
+
+rem Cesta k MSACCESS.EXE danej verzie Office: hodnota Path v ...\Office\<verzia>\Access\InstallRoot (HKLM, aj 32-bitovy Office
+rem na 64-bitovom systeme). Nastavi MSA, len ak MSACCESS.EXE v tom priecinku naozaj je.
+:NajdiAccess
+call :CitajInstallRoot "HKLM\SOFTWARE\Microsoft\Office\%1\Access\InstallRoot"
+if not defined MSA call :CitajInstallRoot "HKLM\SOFTWARE\WOW6432Node\Microsoft\Office\%1\Access\InstallRoot"
+exit /b 0
+
+:CitajInstallRoot
+set "KOR="
+for /f "tokens=2,*" %%A in ('reg query "%~1" /v Path 2^>nul ^| findstr /i "REG_SZ REG_EXPAND_SZ"') do set "KOR=%%B"
+if not defined KOR exit /b 0
+if not "%KOR:~-1%"=="\" set "KOR=%KOR%\"
+if exist "%KOR%MSACCESS.EXE" set "MSA=%KOR%MSACCESS.EXE"
+exit /b 0
 
 rem Kluc Accessu danej verzie Office: v HKCU (Access uz bezal) alebo v HKLM (Access je nainstalovany; aj 32-bitovy na 64-bitovom).
 :Umiestnenie

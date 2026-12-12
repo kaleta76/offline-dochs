@@ -7,21 +7,25 @@ rem   je server nedostupny (razenia sa ulozia lokalne a odoslu neskor).
 rem   Spusta sa raz na pocitaci zamestnanca (netreba prava spravcu), zo servera <zaklad>\klient\.
 rem   Ak sa spustac na serveri zmeni, spustite subor znova. Ak je PowerShell zablokovany, vypise postup
 rem   na rucne vytvorenie odkazu.
+rem   S argumentom /tiho sa na konci (ani pri chybe) necaka na stlacenie klavesu (pause): pre skripty a automaticke
+rem   testy. Navratovy kod ostava 0 = hotovo, 1 = chyba.
 rem ===========================================================================================
 setlocal
 chcp 65001 >nul 2>&1
 title Dochadzka - vytvorenie odkazu
+set "TICHO="
+if /i "%~1"=="/tiho" set "TICHO=1"
 
 set "ZDROJ=%~dp0Spusti-Dochadzku.cmd"
 if exist "%ZDROJ%" goto :MaZdroj
 echo Subor Spusti-Dochadzku.cmd sa nenasiel vedla tohto suboru.
-pause
+if not defined TICHO pause
 exit /b 1
 
 :MaZdroj
 if defined LOCALAPPDATA goto :MaLokalny
 echo Nepodarilo sa zistit lokalny priecinok pouzivatela. Obratte sa na IT.
-pause
+if not defined TICHO pause
 exit /b 1
 
 :MaLokalny
@@ -29,7 +33,7 @@ set "LOK=%LOCALAPPDATA%\DochadzkaKlient"
 if not exist "%LOK%\" mkdir "%LOK%" >nul 2>&1
 if exist "%LOK%\" goto :LokalnyOk
 echo Nepodarilo sa vytvorit lokalny priecinok klienta. Obratte sa na IT.
-pause
+if not defined TICHO pause
 exit /b 1
 
 :LokalnyOk
@@ -41,12 +45,12 @@ if "%ZAKLAD:~-1%"=="\" if not "%ZAKLAD:~1%"==":\" set "ZAKLAD=%ZAKLAD:~0,-1%"
 copy /y "%ZDROJ%" "%CIEL%" >nul 2>&1
 if not errorlevel 1 goto :Skopirovane
 echo Nepodarilo sa skopirovat spustac do lokalneho priecinka. Obratte sa na IT.
-pause
+if not defined TICHO pause
 exit /b 1
 
 :ZLokalneho
 echo Spustite Vytvor-Odkaz.cmd z priecinka klient na serveri, nie z lokalneho priecinka.
-pause
+if not defined TICHO pause
 exit /b 1
 
 :Skopirovane
@@ -57,7 +61,7 @@ if errorlevel 1 goto :Rucne
 echo.
 echo Hotovo. Odkaz na ploche spusta Dochadzku; kopia v priecinku Po spusteni ju spusti po prihlaseni.
 echo Odkaz mieri na lokalnu kopiu spustaca, takze funguje aj pri vypadku servera.
-pause
+if not defined TICHO pause
 exit /b 0
 
 :Rucne
@@ -67,5 +71,5 @@ echo   1. Pravym tlacidlom na plochu - Novy - Odkaz.
 echo   2. Ako umiestnenie zadajte: %CIEL%
 echo   3. Pomenujte ho Dochadzka.
 echo   4. Kopiu odkazu vlozte do priecinka Po spusteni (Win+R, napiste shell:startup).
-pause
+if not defined TICHO pause
 exit /b 1

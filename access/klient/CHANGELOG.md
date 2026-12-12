@@ -1,5 +1,67 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.3
+
+Opravy z testov agenta vo VM `win_access` (26. 11. 2026, klient 1.0.2; nálezy N2, N4, N5, N6, N9). **Nič z toho sa tu nedalo spustiť v Accesse ani v `cmd`** (je tu len Python): platí „neoverené“, skúšobný postup je nižšie.
+
+### Čo sa zmenilo
+
+- **N5: razenie sa po posune hodín dozadu už nezahodí potichu.** Ochrana pred dvojklikom sa nastavovala na „teraz + 5 s“ v miestnom čase; po posune hodín dozadu (ručná oprava času, zmena pásma na západ) trvala o celý posun dlhšie (pri −9 h až 9 hodín) a `ZapisRazenie` ju kontroloval pred kontrolou pásma, takže razenie skončilo bez správy a bez záznamu. Teraz nová čistá funkcia `KoniecBlokovania` zruší ochranu, ak je jej koniec ďalej než okno ochrany (5 s + 1 s rezerva); razenie potom prejde kontrolou pásma a dostane správu a záznam v logu (`WARN` „Hodiny počítača sa posunuli dozadu, ochrana pred dvojklikom sa zrušila“, potom `ERROR` o pásme). Tlačidlá v okne sa odblokujú rovnako (`BlokovaneDo()` vracia upravenú hodnotu). Skutočný dvojklik do 5 s po zapísanom razení ostáva zablokovaný. `kl_05_Razenie` (1.0.1).
+- **N4: klient sa otvára priamo cez `MSACCESS.EXE`.** `Spusti-Dochadzku.cmd` namiesto `start "" súbor.accdb` (asociácia súboru, DDE; pri inom bežiacom Accesse na tej istej ploche zlyhal) spúšťa `MSACCESS.EXE /NOSTARTUP "<accdb>"`. Cesta sa berie z hodnoty `Path` v `HKLM\SOFTWARE\Microsoft\Office\<16.0|15.0|14.0>\Access\InstallRoot` (aj `WOW6432Node`) a skontroluje sa, že `MSACCESS.EXE` tam je; inak sa použije pôvodné `start` ako záloha. Do `spustac.log` sa zapíše, ktorý spôsob sa použil. Príčina N4 nie je potvrdená (pozri `claude/kontrola-dokazov-b7-t-26-11-2026.md`): priame spustenie agentovi fungovalo vždy, ale podmienka vzniku chyby sa nepotvrdila. **Zmenený spúšťač sa k zamestnancom dostane opätovným spustením `Vytvor-Odkaz.cmd`.**
+- **N6: `Vytvor-Odkaz.cmd /tiho`.** S argumentom `/tiho` skript nečaká na kláves (`pause`) ani pri chybe; návratový kód ostáva 0 alebo 1. Bez argumentu sa správa ako doteraz.
+- **N9: poznámka o `zaklad.txt`.** `Spusti-Dochadzku.cmd <základ>` zapíše argument trvalo do `zaklad.txt`, takže odkaz potom mieri na tento základ. Správanie sa nezmenilo (je to zámer pre presun servera), len je opísané v hlavičke spúšťača a v `README.md`.
+- **N2: správa „čaká na odoslanie“ po doručení.** Keď časovač okna doručí čakajúce razenia a fronta je prázdna, správa „Zapísané 07:31, čaká na odoslanie“ sa prepíše na „Zapísané a odoslané 07:31“ (čistá funkcia `SpravaPoOdoslani`, `kl_06_Okno` 1.0.3).
+- Verzia klienta v okne a v `.rzn` je 1.0.3 (`VERZIA_KLIENTA`, `kl_00_Spolocne` 1.0.3). Samotest (`kl_08_Samotest` 1.0.2) má nové vektory: `OverBlokovanie` (7) a 2 kontroly správy po doručení; `tools/klient_protokol.py` má zrkadlo `koniec_blokovania` a `tools/test_klient_zhoda.py` ich porovnáva.
+
+### Zámerne nezmenené
+
+- **N7 (odmietnuté razenie má `Overenie = verified` v tabuľke `KlientRazenia`)** je v module HR `mod_22_KlientRazenia` (balík HR), nie v klientovi. Oprava patrí do vydania HR balíka.
+- N8 (zoznam „Dnes“ ukazuje starší názov tlačidla) je zámer.
+
+### Overené (mimo Accessu)
+
+- `tools/kontrola_vba.py --adresar access/klient/moduly`: 0 chýb. `tools/over_access_balik.py --koren access/klient`: balík 1.0.3. `tools/test_klient_zhoda.py` (vrátane nových vektorov a kontroly, že `ZapisRazenie` volá zrušenie ochrany pred holým porovnaním `Now < mBlokovaneDo`), `tools/test_klient_protokol.py`: prechádzajú.
+- Súbory `.cmd` sú ASCII s CRLF. **`cmd` sa tu nespúšťal**: nové časti `Spusti-Dochadzku.cmd` (`:NajdiAccess`, `:CitajInstallRoot`) a `/tiho` v `Vytvor-Odkaz.cmd` boli prejdené len očami.
+
+### Skúška v Accesse (zopakovať po zostavení, najlepšie agentom vo VM)
+
+1. Po zostavení samotest hlási `ZLE 0` a v `log\samotest.txt` sú riadky „ochrana pred dvojklikom …“ a „správa po doručení fronty …“.
+2. **N5 (A13):** zapísať razenie, hneď nato prepnúť pásmo na západ (napr. UTC−9) a stlačiť tlačidlo znova do 5 s: okno ukáže „Hodiny počítača nie sú v časovom pásme Bratislava, razenie sa nezapísalo.“, v `klient.log` je `WARN` o posune dozadu a `ERROR` o pásme; tlačidlá nezostanú zablokované. Pásmo vrátiť. Dvojklik v správnom pásme do 5 s ďalej nezapíše druhé razenie.
+3. **N4 (A12):** na tej istej ploche nechať bežať Access pod prvým kontom a spustiť odkaz pod druhým: klient sa otvorí; v `spustac.log` je „spustam …MSACCESS.EXE“. Vyskúšať aj počítač bez nájdenej cesty (v teste premenovať kľúč `InstallRoot`): v `spustac.log` je „MSACCESS.EXE sa nenasiel“ a klient sa otvorí cez asociáciu. Po každom `KlientKoniec` sledovať 60 s procesy `MSACCESS` a zapísať, kedy zmiznú.
+4. **N2:** pri nedostupnom serveri zapísať razenie (správa „čaká na odoslanie“), server sprístupniť; do minúty (riadny tik) sa správa zmení na „Zapísané a odoslané hh:mm“.
+5. **N6:** `Vytvor-Odkaz.cmd /tiho` sa na konci nezastaví.
+
+## Balík 1.0.2
+
+Tri drobnosti z prvej skúšky balíka 1.0.1 v skutočnom Accesse (20. 11. 2026, súkromný počítač, testovacie dáta). Skúška potvrdila opravy D1 až D4 v rozsahu opísanom v README; tu sú len zistené drobnosti.
+
+### Čo sa zmenilo
+
+- **Kratšia správa o priečinku.** Pri nevytvorenom lokálnom priečinku okno ukazovalo skrátené „... priečinok C:...“ (názov priečinka sa stratil). Teraz správa začína názvom priečinka (`Chýba priečinok log: C:\...`), takže je viditeľný aj v skrátenej správe, celá cesta ostáva v bubline. `kl_00_Spolocne` (1.0.2).
+- **Diagnostika tlačidla Koniec.** `KlientKoniec` zapíše do logu „Tlačidlo Koniec stlačené.“ hneď na začiatku. Pri skúške sa klik myšou na Koniec raz neprejavil, kým Enter zafungoval; príčina nie je známa a naslepo sa nemenila. Ak sa to zopakuje, log ukáže, či udalosť do klienta prišla. `kl_06_Okno` (1.0.2).
+- **Zostavovač zapisuje stav `AccessVBOM`.** Po zostavení sa do protokolu zapíše, či sa nastavenie „Dôverovať prístupu k objektovému modelu projektu VBA“ vrátilo na pôvodnú hodnotu alebo sa odstránilo; ak sa nevrátilo úplne, je to varovanie. `Instaluj-Klienta.ps1` (mimo balíka modulov, bez verzie).
+- Verzia klienta v okne a v `.rzn` je 1.0.2 (`VERZIA_KLIENTA`).
+
+### Dodatok k zostavovaču (21. 11. 2026): `AccessVBOM` po zostavení
+
+Skúška 21. 11. potvrdila, že po zostavení ostáva v registri `AccessVBOM=1` (`HKCU\Software\Microsoft\Office\16.0\Access\Security`), hoci protokol zostavenia o 10:07 napísal „odstránené (pred zostavením nebolo nastavené)“ a hodnota pred zostavením nebola nastavená. Pri kontrole o 10:41 (Access zatvorený) bola hodnota 1. Najpravdepodobnejšie ju Access zapísal znova pri dobiehaní po `Quit()`, keď ju zostavovač už odstránil. Príčina sa nepotvrdila, preto zostavovač teraz:
+
+- po zatvorení Accessu počká (najviac 20 s), kým skončia procesy `MSACCESS`, ktoré spustil (`Wait-AccessKoniec`),
+- hodnotu vráti a ešte 3 s sleduje; ak sa zmení, vráti ju znova a zapíše varovanie „zapísal ho Access pri ukončení“ (`Restore-VbomPristup`),
+- do protokolu zapíše výsledok (OK alebo varovanie) ako doteraz.
+
+Zmena je len v `Instaluj-Klienta.ps1` (mimo balíka modulov; verzia balíka sa nemení). Rovnaký vzor má aj `access/Instaluj-Dochadzku.ps1` (inštalátor HR); tam sa zatiaľ nič nezmenilo. Skúška: pred zostavením hodnotu `AccessVBOM` odstrániť, zostaviť a hodnotu čítať ihneď, po 10 s a po 40 s; pri zhode nesmie byť nastavená ani raz.
+
+### Overené (mimo Accessu)
+
+- Lint a testy rovnako ako pri 1.0.1 (pozri vyššie), `over_access_balik.py` pre balík 1.0.2. **Zmena v `Instaluj-Klienta.ps1` sa tu nedala spustiť ani syntakticky skontrolovať v PowerShelli** (je tu len Python); skontrolovaný bol len zápis a vyváženie zátvoriek. Pri najbližšom zostavení treba v protokole nájsť nový riadok o `AccessVBOM`.
+
+### Skúška v Accesse (zopakovať po zostavení)
+
+1. V protokole zostavenia je riadok „Nastavenie AccessVBOM vrátené ... alebo odstránené“.
+2. Odpojiť priečinok `log` (v lokálnom priečinku klienta ho nahradiť súborom `log`): správa v okne začína „Chýba priečinok log:“.
+3. Po stlačení Koniec je v `log\klient.log` riadok „Tlačidlo Koniec stlačené.“.
+
 ## Balík 1.0.1
 
 Opravy z nezávislej kontroly balíka 1.0.0 (D1 až D4 a drobnosti) a z prvej skúšky v Accesse 17. 11. 2026. **Nič z toho sa tu nedalo spustiť**: platí rovnaké „neoverené“ ako pri 1.0.0, skúšobný postup nižšie sa len rozšíril (kroky 2, 5 a 7).

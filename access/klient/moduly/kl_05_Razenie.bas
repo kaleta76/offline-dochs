@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_05_Razenie"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -7,7 +7,8 @@ Option Explicit
 ' MODUL: kl_05_Razenie
 ' POPIS: Razenie: Príchod (WORK/IN), Odchod (WORK/OUT), začiatok prerušenia (KOD/OUT). Koniec prerušenia je Príchod.
 '        Postup (Razit):
-'          1. ochrana pred dvojklikom (5 s) a pred súbehom;
+'          1. ochrana pred dvojklikom (5 s) a pred súbehom; ak sa hodiny posunuli dozadu (ručná oprava času, zmena pásma), ochrana
+'             sa zruší a razenie pokračuje, aby sa nikdy nezahodilo potichu (kontrola pásma v kroku 3 dá správu aj záznam do logu);
 '          2. kontroly, ktoré sa LEN PÝTAJÚ (Áno/Nie, predvolene Nie): rovnaké razenie do 2 minút; odchod bez dnešného príchodu.
 '             Klient razenie nikdy nezakáže pre "nelogické" poradie, úpravy robí HR v Editore dňa;
 '          3. čas: UTC zo systému, miestny čas = UTC + posun; posun musí byť 60 alebo 120 minút (Bratislava), inak sa NIČ nezapíše;
@@ -23,13 +24,14 @@ Option Explicit
 ' - PopisStavu(stav, nazovPrerusenia)         : ČISTÁ: text stavu pre okno.
 ' - OtazkaPredRazenim(razenia, kod, smer, utcTeraz) : ČISTÁ: "" | OPAKOVANE | BEZ_PRICHODU.
 ' - PlatnyPosun(minuty), PovoleneRazenie(kod, smer), NazovRazenia(kod, smer, nazovKodu) : ČISTÉ.
+' - KoniecBlokovania(blokovaneDo, teraz)     : ČISTÁ: koniec ochrany pred dvojklikom; 0, ak sa hodiny posunuli dozadu (ochrana neplatí).
 ' - RazeniaNaText(r, n)                       : ČISTÁ: razenia dňa ako text pre funkcie vyššie.
 ' - NastavIdentitu(oc, login, pc, zdroj), VypniRazenie(dovod), RazenieZapnute(), DovodVypnutia()
 ' - OsobneCislo(), Ucet(), ZdrojIdentity()
 ' - ZapisRazenie(kod, smer, nazov, sprava, bezOtazok) : Kroky 1 až 4; True = razenie je zapísané v lokálnej fronte.
 ' - DorucRazenie(nazov)                       : Krok 5; vráti text výsledku pre okno.
 ' - Razit(kod, smer)                          : Celý postup; vráti text výsledku pre okno.
-' - PoslednaSprava(), BlokovaneDo()           : Posledný text výsledku; do kedy sú tlačidlá zablokované.
+' - PoslednaSprava(), BlokovaneDo()           : Posledný text výsledku; do kedy sú tlačidlá zablokované (po posune hodín dozadu 0).
 ' - StavDnaTeraz(), JeVPreruseni()            : Stav dňa z lokálneho záznamu.
 '===============================================================================
 
@@ -131,6 +133,20 @@ Public Function PlatnyPosun(ByVal lMinuty As Long) As Boolean
     PlatnyPosun = (lMinuty = 60 Or lMinuty = 120)
 End Function
 
+' Koniec ochrany pred dvojklikom. Ochrana sa nastavuje na "teraz + BLOKOVANIE_SEK" v miestnom čase, takže po posune hodín dozadu
+' (ručná oprava času, zmena časového pásma na západ) by trvala až o celý posun dlhšie a razenia by sa zahadzovali bez správy.
+' Ak je koniec ochrany ďalej než okno ochrany (+ 1 s rezerva na zaokrúhlenie sekúnd), hodiny sa posunuli dozadu: ochrana neplatí a
+' vráti sa 0 (= žiadna ochrana). Inak sa vráti pôvodný koniec ochrany.
+Public Function KoniecBlokovania(ByVal dtBlokovaneDo As Date, ByVal dtTeraz As Date) As Date
+    On Error GoTo Chyba
+    If dtBlokovaneDo = 0 Then Exit Function         ' ochrana nie je nastavená (DateDiff od roku 1899 by pretiekol)
+    If DateDiff("s", dtTeraz, dtBlokovaneDo) > BLOKOVANIE_SEK + 1 Then Exit Function
+    KoniecBlokovania = dtBlokovaneDo
+    Exit Function
+Chyba:
+    KoniecBlokovania = 0                            ' pri akejkoľvek chybe radšej bez ochrany než zahodené razenie
+End Function
+
 ' Klient zapisuje len: príchod WORK/IN, odchod WORK/OUT a začiatok prerušenia KOD/OUT.
 Public Function PovoleneRazenie(ByVal strKod As String, ByVal strSmer As String) As Boolean
     If Not kl_02_Protokol.PlatnyKod(strKod) Then Exit Function
@@ -201,7 +217,18 @@ Public Function PoslednaSprava() As String
     PoslednaSprava = mSprava
 End Function
 
+' Zruší ochranu pred dvojklikom, ktorá by po posune hodín dozadu trvala dlhšie než okno ochrany (KoniecBlokovania).
+Private Sub ZrusNeplatneBlokovanie()
+    Dim dtNove As Date
+    dtNove = KoniecBlokovania(mBlokovaneDo, Now)
+    If dtNove <> mBlokovaneDo Then
+        mBlokovaneDo = dtNove
+        Call kl_00_Spolocne.ZapisLog("WARN", "Hodiny počítača sa posunuli dozadu, ochrana pred dvojklikom sa zrušila.")
+    End If
+End Sub
+
 Public Function BlokovaneDo() As Date
+    Call ZrusNeplatneBlokovanie
     BlokovaneDo = mBlokovaneDo
 End Function
 
@@ -240,7 +267,8 @@ Public Function ZapisRazenie(ByVal strKod As String, ByVal strSmer As String, By
     strNazov = ""
     strSprava = ""
     If mRazim Then Exit Function
-    If Now < mBlokovaneDo Then Exit Function
+    Call ZrusNeplatneBlokovanie                 ' po posune hodín dozadu ochrana neplatí; razenie dostane správu z kontroly pásma
+    If Now < mBlokovaneDo Then Exit Function    ' len skutočný dvojklik (do 5 s po zapísanom razení)
     mRazim = True
     On Error GoTo Chyba
 

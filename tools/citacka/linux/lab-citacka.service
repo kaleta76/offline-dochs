@@ -1,0 +1,36 @@
+[Unit]
+Description=Most pre čítačku kariet (terminál Dochádzka)
+Wants=pcscd.socket
+After=pcscd.socket polkit.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=citacka
+Group=citacka
+EnvironmentFile=-/etc/default/lab-citacka
+ExecStart=/usr/bin/python3 -I /opt/lab-citacka/citacka_most.py $CITACKA_ARGS
+Restart=always
+RestartSec=3
+WatchdogSec=30
+
+# Služba potrebuje len zásuvku pcscd, syslog a port na tomto počítači.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

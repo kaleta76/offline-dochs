@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -226,6 +226,17 @@ Private Sub OverOtazku(ByVal strMeno As String, ByVal strRazenia As String, ByVa
     Call Zaznam(StrComp(s, strOcakavana, vbBinaryCompare) = 0, "otázka pred razením " & strMeno & ": '" & strOcakavana & "'" & IIf(s <> strOcakavana, " (vrátil '" & s & "')", ""))
 End Sub
 
+Private Sub OverBlokovanie(ByVal strMeno As String, ByVal strBlokovaneDo As String, ByVal strTeraz As String, ByVal strOcakavane As String)
+    Dim dtBlok As Date, dtTeraz As Date, dtVysledok As Date, s As String
+    If Not (kl_02_Protokol.CasZTextu(strBlokovaneDo, dtBlok) And kl_02_Protokol.CasZTextu(strTeraz, dtTeraz)) Then
+        Call Zaznam(False, "ochrana pred dvojklikom " & strMeno & ": neplatný vstup")
+        Exit Sub
+    End If
+    dtVysledok = kl_05_Razenie.KoniecBlokovania(dtBlok, dtTeraz)
+    If dtVysledok <> 0 Then s = kl_02_Protokol.CasNaText(dtVysledok)
+    Call Zaznam(StrComp(s, strOcakavane, vbBinaryCompare) = 0, "ochrana pred dvojklikom " & strMeno & ": '" & strOcakavane & "'" & IIf(s <> strOcakavane, " (vrátil '" & s & "')", ""))
+End Sub
+
 ' Stav dňa a otázky pred razením (zrkadlo klient_protokol.stav_dna, popis_stavu, otazka_pred_razenim).
 ' Razenia dňa: položky oddelené |, položka utc;cas;KOD;SMER.
 Private Sub TestStavuDna()
@@ -253,6 +264,16 @@ Private Sub TestStavuDna()
     Call OverOtazku("odchod, dnes len prerušenie", "2026-11-03T12:15:00;2026-11-03T13:15:00;DOCTOR;OUT", "WORK", "OUT", "2026-11-03T14:36:02", "BEZ_PRICHODU")
     Call OverOtazku("prerušenie bez príchodu sa nepýta", "", "DOCTOR", "OUT", "2026-11-03T12:15:00", "")
     Call OverOtazku("hodiny posunuté späť", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN", "WORK", "IN", "2026-11-03T06:30:00", "OPAKOVANE")
+
+    Call Pis("--- razenie: ochrana pred dvojklikom po posune hodín (N5)")
+    Call OverBlokovanie("hneď po razení", "2026-11-03T07:31:17", "2026-11-03T07:31:13", "2026-11-03T07:31:17")
+    Call OverBlokovanie("koniec okna", "2026-11-03T07:31:17", "2026-11-03T07:31:17", "2026-11-03T07:31:17")
+    Call OverBlokovanie("po okne", "2026-11-03T07:31:17", "2026-11-03T07:31:30", "2026-11-03T07:31:17")
+    Call OverBlokovanie("hodiny späť o 1 s", "2026-11-03T07:31:17", "2026-11-03T07:31:11", "2026-11-03T07:31:17")
+    Call OverBlokovanie("hodiny späť o 2 s", "2026-11-03T07:31:17", "2026-11-03T07:31:10", "")
+    Call OverBlokovanie("hodiny späť o 9 hodín", "2026-11-03T07:31:17", "2026-11-02T22:31:13", "")
+    Call OverBlokovanie("hodiny dopredu o 3 hodiny", "2026-11-03T07:31:17", "2026-11-03T10:31:13", "2026-11-03T07:31:17")
+    Call Zaznam(kl_05_Razenie.KoniecBlokovania(0, Now) = 0, "ochrana pred dvojklikom: nenastavená ochrana (0) nespôsobí chybu")
 
     Call Pis("--- razenie: ostatné pravidlá")
     Call Zaznam(kl_05_Razenie.PlatnyPosun(60) And kl_05_Razenie.PlatnyPosun(120) And Not kl_05_Razenie.PlatnyPosun(0) And Not kl_05_Razenie.PlatnyPosun(180) And Not kl_05_Razenie.PlatnyPosun(-300), "posun oproti UTC: len 60 a 120 minút")
@@ -354,6 +375,8 @@ Private Sub TestOkna()
     Call Zaznam(InStr(kl_06_Okno.RiadokIdentity("9000001", "test.zam1", "CACHE"), "vyrovnávacej pamäte") > 0, "identita: z vyrovnávacej pamäte sa označí")
     Call Zaznam(Len(kl_06_Okno.TextPriKonci(0)) = 0 And Left$(kl_06_Okno.TextPriKonci(1), 8) = "1 razeni", "upozornenie pri konci: 0 a 1 razenie")
     Call Zaznam(Left$(kl_06_Okno.TextPriKonci(3), 28) = "3 razenia čakajú na odoslani" And Left$(kl_06_Okno.TextPriKonci(7), 22) = "7 razení čaká na odosl", "upozornenie pri konci: 3 a 7 razení")
+    Call Zaznam(kl_06_Okno.SpravaPoOdoslani("Zapísané 07:31, čaká na odoslanie", 0) = "Zapísané a odoslané 07:31" And Len(kl_06_Okno.SpravaPoOdoslani("Zapísané 07:31, čaká na odoslanie", 1)) = 0, "správa po doručení fronty: odoslané, len keď je fronta prázdna (N2)")
+    Call Zaznam(Len(kl_06_Okno.SpravaPoOdoslani("Zapísané a odoslané 07:31", 0)) = 0 And Len(kl_06_Okno.SpravaPoOdoslani("Razenie sa nezapísalo", 0)) = 0 And Len(kl_06_Okno.SpravaPoOdoslani("Zapísané", 0)) = 0, "správa po doručení fronty: iné správy sa nemenia (N2)")
     Call Zaznam(kl_06_Okno.NazovPrichodu(False) = "Príchod" And kl_06_Okno.NazovPrichodu(True) = "Návrat do práce", "názov tlačidla Príchod")
     Call Zaznam(kl_06_Okno.VelkostPismaSpravy("Zapísané 07:31") = 11 And kl_06_Okno.VelkostPismaSpravy(String$(60, "x")) = 11 And kl_06_Okno.VelkostPismaSpravy(String$(61, "x")) = 9, "veľkosť písma správy podľa dĺžky")
     Call Zaznam(kl_06_Okno.TextSpravyPreOkno(String$(76, "x")) = String$(76, "x") And kl_06_Okno.TextSpravyPreOkno(String$(77, "x")) = String$(73, "x") & "...", "dlhá správa sa skráti na 76 znakov")

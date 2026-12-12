@@ -1,14 +1,14 @@
 {
-  "balik": "1.0.1",
-  "vytvorene": "2026-11-20 15:06:45",
+  "balik": "1.0.3",
+  "vytvorene": "2026-12-01 13:22:27",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
     "kl_00_Spolocne": {
       "subor": "moduly/kl_00_Spolocne.bas",
-      "verzia": "1.0.1",
-      "sha256": "28c5cfc59e57e51140f9b80c7ffa336da116455ed9c977abf930d3c3eea2d364",
-      "obsah_sha256": "163731df09c752c077e3567e1eda72c2fdd5b561c3a310cc5cca47cb165c14f7"
+      "verzia": "1.0.3",
+      "sha256": "b921933cfbab2a5e4a374eadd955d77182ba478ca9522e0477ba6d9c29257258",
+      "obsah_sha256": "85946a281dd585c087876fa4ad7e007ca990cab95eb1201f4909acad4cc0189e"
     },
     "kl_01_Identita": {
       "subor": "moduly/kl_01_Identita.bas",
@@ -36,15 +36,15 @@
     },
     "kl_05_Razenie": {
       "subor": "moduly/kl_05_Razenie.bas",
-      "verzia": "1.0.0",
-      "sha256": "6cb7ce71da46d6d0c9a72fa35cd3057c744fe84f18a9310c0c37621d07be3cb7",
-      "obsah_sha256": "f022e85c47efcf0ee8ce12d9d2a124e7beb979b942b0467974be53a8bc765eca"
+      "verzia": "1.0.1",
+      "sha256": "c8b2f0b599eb7c0a5df77297f7c75a9771fd8fe58f42d8657e9613e9fc5a0110",
+      "obsah_sha256": "487308a318fc544a0eee63b3db4a8e50e3bb995b91851802ffa1d72dfd5cec82"
     },
     "kl_06_Okno": {
       "subor": "moduly/kl_06_Okno.bas",
-      "verzia": "1.0.1",
-      "sha256": "2b1f1dd99b614ec451a0f1bd35dc16e63d28790a86d2031d9f7b8b5801674a0c",
-      "obsah_sha256": "c420aeb9a785ba81eb2a46a8c70c8080bd7d579aac0ee358766d25bbeee59cbc"
+      "verzia": "1.0.3",
+      "sha256": "8ce95465974d55b1130e94b4d07e2217cfceb432712b44b765207d8f9e349894",
+      "obsah_sha256": "da217a809d49f0e035d1cfc3927efc724ab0f813fe28926f79d0ca9dbe0b8046"
     },
     "kl_07_Spustenie": {
       "subor": "moduly/kl_07_Spustenie.bas",
@@ -54,9 +54,9 @@
     },
     "kl_08_Samotest": {
       "subor": "moduly/kl_08_Samotest.bas",
-      "verzia": "1.0.1",
-      "sha256": "1e32fcc83e036db80137b28d00fa106d9d4be736e35f152ee5201df50175937f",
-      "obsah_sha256": "1eb518b791a07f9fa83b8af3c18881336149b1b0661607824ef5f818708c8c5f"
+      "verzia": "1.0.2",
+      "sha256": "ab2162fd4ce36bc1a1dd6bb95b88dee9ac5ff79ce1f71cbe691ff2ec344c4ec8",
+      "obsah_sha256": "b1b7776ef9af0eb43e1a4acde40786197ce06ab0cc13c949cbf3e45d6011033f"
     }
   }
 }

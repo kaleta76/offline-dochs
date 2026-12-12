@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_06_Okno"
-'@Verzia 1.0.1
+'@Verzia 1.0.3
 Option Compare Database
 Option Explicit
 
@@ -23,6 +23,7 @@ Option Explicit
 ' - ObnovOkno(), ObnovKonfiguraciuOkna(), ObnovIdentituOkna(), PokazSpravu(sprava) : Prekreslenie častí okna.
 ' - KlientTlacidlo(akcia)            : Udalosť tlačidiel (PRICHOD, ODCHOD, P0 až P11).
 ' - KlientTik()                      : Udalosť časovača okna.
+' - SpravaPoOdoslani(sprava, pocetVoFronte) : ČISTÁ: nová správa, keď sa čakajúce razenia doručili ("" = správu nemeniť).
 ' - KlientKoniec(), KlientZatvorene() : Udalosť tlačidla Koniec a zatvorenia okna (ukončia klienta).
 ' - TextTlacidlaPreOkno(s), RiadokDnes(cas, nazov, odoslane), TextCakajucich(pocet, serverNedostupny),
 '   TextUpozornenia(problemPrava, dniCakania), PomocnyTextOdchodu(odchod), DruhSpravy(sprava), RiadokIdentity(oc, login, zdroj),
@@ -86,6 +87,16 @@ Public Function DruhSpravy(ByVal strSprava As String) As String
     Else
         DruhSpravy = "CHYBA"
     End If
+End Function
+
+' Správa "Zapísané 07:31, čaká na odoslanie" prestane platiť, keď časovač doručí aj to razenie (fronta je prázdna). Vráti novú správu
+' "Zapísané a odoslané 07:31"; "" = správu nemeniť (fronta nie je prázdna, správa nehovorí o čakaní alebo nemá čas na očakávanom mieste).
+Public Function SpravaPoOdoslani(ByVal strSprava As String, ByVal lPocetVoFronte As Long) As String
+    If lPocetVoFronte > 0 Then Exit Function
+    If DruhSpravy(strSprava) <> "CAKA" Then Exit Function
+    If Len(strSprava) < 14 Then Exit Function
+    If Mid$(strSprava, 12, 1) <> ":" Then Exit Function
+    SpravaPoOdoslani = "Zapísané a odoslané " & Mid$(strSprava, 10, 5)
 End Function
 
 Public Function RiadokIdentity(ByVal strOc As String, ByVal strLogin As String, ByVal strZdroj As String) As String
@@ -463,6 +474,17 @@ Chyba:
     Call PlanujOdblokovanie
 End Function
 
+' Po doručení čakajúcich razení prepíše správu "čaká na odoslanie" na "odoslané" (N2). Správu číta z bubliny ovládača, kam ju PokazSpravu
+' ukladá celú.
+Private Sub ObnovSpravuPoOdoslani()
+    Dim strNova As String
+    On Error Resume Next
+    If Not JeOtvorene() Then Exit Sub
+    strNova = SpravaPoOdoslani(Forms(FRM_KLIENT).Controls("lblSprava").ControlTipText, kl_03_Fronta.PocetVoFronte())
+    If Len(strNova) > 0 Then Call PokazSpravu(strNova)
+    Err.Clear
+End Sub
+
 ' Časovač okna. Krátky tik (po razení) len odblokuje tlačidlá; riadny tik (60 s) odošle čakajúce razenia, každý 10. obnoví
 ' konfiguráciu a prekreslí okno (aj pri prechode cez polnoc).
 Public Function KlientTik() As Boolean
@@ -481,6 +503,7 @@ Public Function KlientTik() As Boolean
     End If
     mTikov = mTikov + 1
     If Len(kl_03_Fronta.CestaPrijmu()) > 0 Then Call kl_03_Fronta.OdosliCakajuce(True)
+    Call ObnovSpravuPoOdoslani
     If mTikov Mod KONFIG_KAZDYCH_TIKOV = 0 Then
         Call kl_04_Konfig.NacitajKonfig
         Call ObnovKonfiguraciuOkna
@@ -497,6 +520,8 @@ Public Function KlientKoniec() As Boolean
     Dim lPocet As Long
     On Error Resume Next
     mKoncim = True
+    ' Zápis hneď na začiatku: ak by tlačidlo niekedy nezareagovalo, log ukáže, či udalosť vôbec prišla (skúška 20. 11.: klik myšou na Koniec sa raz neprejavil, Enter áno).
+    Call kl_00_Spolocne.ZapisLog("INFO", "Tlačidlo Koniec stlačené.")
     If Len(kl_03_Fronta.CestaPrijmu()) > 0 Then Call kl_03_Fronta.OdosliCakajuce(True)
     lPocet = kl_03_Fronta.PocetVoFronte()
     If lPocet > 0 Then MsgBox TextPriKonci(lPocet), vbInformation, "Dochádzka"

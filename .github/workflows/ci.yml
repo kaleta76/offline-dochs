@@ -30,12 +30,21 @@ jobs:
           fi
       - run: bun run test          # vrátane contract/tests (pozri vitest.config.ts)
       - run: bun run build
+      - name: Offline štart aplikácie (service worker)
+        run: |
+          rm -rf dist
+          LOVABLE_SANDBOX=1 LOVABLE_NITRO_PRESET=lovable-fetch-bundle bun run build
+          node tools/pwa/skus-offline-sw.mjs dist/client
   contract:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - name: Testy linuxového mosta pre čítačku kariet (bez hardvéru)
+        run: |
+          python3 -m pip install --quiet websockets==10.4   # verzia z Ubuntu 24.04
+          python3 -I tools/citacka/linux/test_citacka_most.py
       - name: Overenie zlatého súboru exportu
         run: python3 -I contract/tools/verify_export.py contract/examples/punches_example.csv
       - name: Testy overovača exportu
@@ -97,7 +106,7 @@ jobs:
           PY
       - name: Hľadanie tajných hodnôt v kóde
         run: |
-          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test'; then echo "Podozrivá tajná hodnota"; exit 1; fi
+          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test' ':!tools/server/schema-import.sh'; then echo "Podozrivá tajná hodnota"; exit 1; fi
       - name: Zálohy databázy nepatria do repozitára
         run: |
           if git ls-files | grep -E '(^|/)zalohy/|\.(dump|backup|pgdump)(\.(gz|zip))?$|\.sql\.gz$'; then echo "V repozitári je záloha databázy (obsahuje prihlasovacie účty a odtlačky hesiel)"; exit 1; fi

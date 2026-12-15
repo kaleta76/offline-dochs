@@ -1,0 +1,105 @@
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { isDeviceKey, type KioskSync } from "./kiosk-api";
+import {
+  clearKioskSnapshot,
+  clockLooksWrong,
+  clockSkewMinutes,
+  findKioskCard,
+  getKioskDeviceKey,
+  getOrCreateKioskDeviceKey,
+  loadKioskSnapshot,
+  saveKioskSnapshot,
+  snapshotFromSync,
+} from "./kiosk-device";
+import { metaPut } from "./kiosk-db";
+
+const CARD_KEY = "0123456789abcdef".repeat(4);
+const FP_A = "a".repeat(64);
+const FP_B = "b".repeat(64);
+
+const sync = (over: Partial<KioskSync> = {}): KioskSync => ({
+  serverTime: "2026-12-15T08:05:00.000Z",
+  kioskId: "kiosk-1",
+  label: "Vchod A",
+  cardKey: CARD_KEY,
+  cards: [{ fp: FP_A, sapId: "9000001" }],
+  ...over,
+});
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+});
+
+describe("device key", () => {
+  it("is created once, has the right shape and survives reopening the database", async () => {
+    expect(await getKioskDeviceKey()).toBeNull();
+    const first = await getOrCreateKioskDeviceKey();
+    expect(first.created).toBe(true);
+    expect(isDeviceKey(first.key)).toBe(true);
+    const again = await getOrCreateKioskDeviceKey();
+    expect(again).toMatchObject({ key: first.key, created: false });
+    expect(await getKioskDeviceKey()).toBe(first.key);
+  });
+
+  it("ignores a stored value with a wrong shape and makes a new key", async () => {
+    await metaPut("device_key", "nie-je-kluc");
+    expect(await getKioskDeviceKey()).toBeNull();
+    const made = await getOrCreateKioskDeviceKey();
+    expect(made.created).toBe(true);
+    expect(isDeviceKey(made.key)).toBe(true);
+  });
+});
+
+describe("snapshot", () => {
+  it("is built from kiosk_sync with the clock offset and round-trips through storage", async () => {
+    const now = new Date("2026-12-15T08:00:00.000Z");
+    const snap = snapshotFromSync(sync(), now);
+    expect(snap).toEqual({
+      kioskId: "kiosk-1",
+      label: "Vchod A",
+      cardKey: CARD_KEY,
+      cards: [{ fp: FP_A, sapId: "9000001" }],
+      fetchedAt: "2026-12-15T08:00:00.000Z",
+      clockOffsetMs: 5 * 60_000,
+    });
+    expect(await loadKioskSnapshot()).toBeNull();
+    await saveKioskSnapshot(snap!);
+    expect(await loadKioskSnapshot()).toEqual(snap);
+    await clearKioskSnapshot();
+    expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("is not created when the server sent no card key (kiosk not approved or revoked)", () => {
+    expect(snapshotFromSync(sync({ cardKey: null }))).toBeNull();
+    expect(snapshotFromSync(sync({ cardKey: "xyz" }))).toBeNull();
+  });
+
+  it("ignores a stored snapshot with a wrong shape", async () => {
+    await metaPut("sync", { kioskId: 1, cards: "nope" });
+    expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("does not store anything but fingerprints and personal numbers of cards", () => {
+    const snap = snapshotFromSync(sync())!;
+    expect(Object.keys(snap.cards[0]!).sort()).toEqual(["fp", "sapId"]);
+  });
+});
+
+describe("card lookup and clock check", () => {
+  const snap = snapshotFromSync(sync(), new Date("2026-12-15T08:00:00.000Z"))!;
+
+  it("finds a card by fingerprint and knows an unknown one", () => {
+    expect(findKioskCard(snap, FP_A)).toEqual({ fp: FP_A, sapId: "9000001" });
+    expect(findKioskCard(snap, FP_B)).toBeUndefined();
+    expect(findKioskCard(null, FP_A)).toBeUndefined();
+  });
+
+  it("warns only when the device clock is off by more than the limit", () => {
+    expect(clockSkewMinutes(snap)).toBe(5);
+    expect(clockLooksWrong(snap)).toBe(false);
+    expect(clockLooksWrong({ ...snap, clockOffsetMs: 6 * 60_000 })).toBe(true);
+    expect(clockLooksWrong({ ...snap, clockOffsetMs: -6 * 60_000 })).toBe(true);
+    expect(clockLooksWrong({ ...snap, clockOffsetMs: 6 * 60_000 }, 10)).toBe(false);
+  });
+});

@@ -3,6 +3,8 @@ import { ShieldCheck, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ensurePersistent, getOrCreateDeviceKey, newDeviceKey, saveDeviceKey, type DeviceKey } from "@/lib/device";
 import { deviceLabel } from "@/lib/device-trace";
+import { useAutoRetry } from "@/lib/auto-retry";
+import { classifySyncError } from "@/lib/sync-error";
 import { Button } from "@/components/ui/button";
 
 type Dev = { id: string; status: string; pairing_code: string | null; pairing_expires_at: string | null };
@@ -18,11 +20,26 @@ export function DeviceRegistration({ userId, online }: { userId: string; online:
   const prevStatus = useRef<string | null>(null);
   const [dev, setDev] = useState<Dev | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Chyba spojenia (server nedostupný, kým sieť v zariadení funguje) je dočasná: ukáže sa zrozumiteľná veta a dopyt sa
+  // opakuje sám s rastúcim odstupom. Ostatné chyby (odpoveď servera) sa ukážu tak, ako prišli, a neopakujú sa.
+  const [transient, setTransient] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [left, setLeft] = useState(0);
 
   const load = useCallback(async (k: DeviceKey) => {
     const { data, error } = await supabase.rpc("register_device", { _token_hash: k.hash, _ua_hint: navigator.userAgent });
-    if (error) { setMsg(error.message); return; }
+    if (error) {
+      if (classifySyncError(error) === "transport") {
+        setTransient(true);
+        setMsg("Server je zatiaľ nedostupný, overenie zariadenia sa zopakuje samo. Pípať sa dá aj dovtedy.");
+        setFailures((n) => n + 1);
+      } else {
+        setTransient(false);
+        setMsg(error.message);
+      }
+      return;
+    }
+    setMsg(null); setTransient(false); setFailures(0);
     const d = data?.[0] ?? null;
     if (d) setDev({ id: d.device_id, status: d.status, pairing_code: d.pairing_code, pairing_expires_at: d.pairing_expires_at });
     if (d && (d.status === "active" || d.status === "backup")) {
@@ -38,6 +55,7 @@ export function DeviceRegistration({ userId, online }: { userId: string; online:
     return () => { off = true; };
   }, [userId]);
   useEffect(() => { if (key && online) void load(key); }, [key, online, load]);
+  useAutoRetry(!!key && online && transient, failures, () => { if (key) void load(key); });
   // Čakanie na schválenie bez pravidelného dopytovania: stav sa overí pri načítaní, pri návrate do aplikácie
   // (karta znova viditeľná / okno získa fokus) alebo tlačidlom „Skontrolovať stav“.
   useEffect(() => {
@@ -92,11 +110,11 @@ export function DeviceRegistration({ userId, online }: { userId: string; online:
     if (dev && dev.status === "pending") await supabase.rpc("revoke_device", { _id: dev.id, _reason: "Nahradené žiadosťou o náhradu" });
     const k = await newDeviceKey(userId);
     const { error } = await supabase.rpc("register_device", { _token_hash: k.hash, _ua_hint: navigator.userAgent, _replace: true });
-    if (error) { setMsg(error.message); return; }
+    if (error) { setTransient(false); setMsg(error.message); return; }
     setPersisted(await saveDeviceKey(k)); setKey(k);
   }
 
-  if (!dev) return !online ? null : msg ? <p role="alert" className="mb-4 text-sm text-destructive">{msg}</p> : null;
+  if (!dev) return !online ? null : msg ? <p role={transient ? "status" : "alert"} className={`mb-4 text-sm ${transient ? "text-muted-foreground" : "text-destructive"}`}>{msg}</p> : null;
   const label = deviceLabel(dev.id);
   if (dev.status === "active" || dev.status === "backup") {
     return (
@@ -139,7 +157,7 @@ export function DeviceRegistration({ userId, online }: { userId: string; online:
         )}
         <Button variant="outline" size="sm" onClick={replace}>Nahradiť pôvodné zariadenie</Button>
       </div>
-      {msg && <p role="alert" className="mt-2 text-sm text-destructive">{msg}</p>}
+      {msg && <p role={transient ? "status" : "alert"} className={`mt-2 text-sm ${transient ? "text-muted-foreground" : "text-destructive"}`}>{msg}</p>}
     </div>
   );
 }

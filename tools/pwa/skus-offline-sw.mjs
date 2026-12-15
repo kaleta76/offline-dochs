@@ -7,7 +7,9 @@
 //   2. po inštalácii je `_shell.html` v uložených súboroch,
 //   3. bez siete sa navigácia na stránky aplikácie vybaví uloženým shellom,
 //   4. so sieťou sa navigácia berie zo siete (shell nezastaví novú verziu),
-//   5. dopyty na údaje (nenavigačné) worker nechytá.
+//   5. ak sieť funguje, ale server za tunelom nie (Cloudflare vráti HTTP 5xx s chybovou stránkou), navigácia sa vybaví
+//      naposledy uloženou stránkou alebo shellom, nie chybovou stránkou (workbox NetworkFirst ju inak vráti ako úspech),
+//   6. dopyty na údaje (nenavigačné) worker nechytá.
 // Vypíše prvú zlyhanú kontrolu a skončí s kódom 1. Nič nezapisuje.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -36,6 +38,7 @@ const cacheOf = (name) => {
 };
 
 let online = true;
+let serverStatus = 200; // HTTP stav, ktorý vráti „server“ (5xx = tunel žije, server za ním nie)
 const fetched = [];
 const sandbox = {
   console,
@@ -57,13 +60,26 @@ const sandbox = {
     open: async (n) => cacheOf(n),
     keys: async () => [...store.keys()],
     delete: async (n) => store.delete(n),
-    match: async () => undefined,
+    // workbox hľadá v uloženej stránke cez caches.match(požiadavka, { cacheName }), nie cez cache.match
+    match: async (r, opts) => {
+      if (opts?.cacheName) return cacheOf(opts.cacheName).match(r);
+      for (const n of store.keys()) {
+        const v = await cacheOf(n).match(r);
+        if (v) return v;
+      }
+      return undefined;
+    },
     has: async (n) => store.has(n),
   },
   fetch: async (input) => {
     const url = typeof input === "string" ? input : input.url;
     fetched.push(url);
     if (!online) throw new TypeError("Failed to fetch");
+    if (serverStatus >= 500)
+      return new Response("<!doctype html><title>Cloudflare Tunnel error</title>Error 1033", {
+        status: serverStatus,
+        headers: { "content-type": "text/html" },
+      });
     return new Response(
       new URL(url).pathname === "/_shell.html" ? SHELL : `sieť ${new URL(url).pathname}`,
       { status: 200 },
@@ -85,7 +101,7 @@ const finish = () => {
     process.exit(1);
   }
   console.log(
-    "sw.js: štart bez siete overený (shell v uložených súboroch, navigácia bez siete, dopyty na údaje sa nechytajú)",
+    "sw.js: štart bez siete aj pri nedostupnom serveri overený (shell v uložených súboroch, navigácia bez siete a pri HTTP 5xx, dopyty na údaje sa nechytajú)",
   );
   process.exit(0);
 };
@@ -134,7 +150,16 @@ await check("inštalácia", async () => {
 });
 await check("štart bez siete", async () => {
   online = false;
-  for (const p of ["/", "/terminal", "/auth", "/mesiac", "/tim", "/admin", "/vykaz/abc"]) {
+  for (const p of [
+    "/",
+    "/terminal",
+    "/auth",
+    "/mesiac",
+    "/tim",
+    "/admin",
+    "/vykaz/abc",
+    "/kiosk",
+  ]) {
     const res = await navigate(p);
     assert.ok(res, `navigácia na ${p} bez siete nie je vybavená workerom`);
     assert.equal(await res.text(), SHELL, `navigácia na ${p} bez siete nevrátila shell`);
@@ -147,6 +172,29 @@ await check("navigácia so sieťou", async () => {
     res && (await res.text()).startsWith("sieť"),
     "so sieťou sa má navigácia vybaviť zo siete",
   );
+});
+await check("server nedostupný za tunelom (HTTP 5xx)", async () => {
+  online = true;
+  // Naposledy uložená stránka z predošlej návštevy (workbox ju ukladá po úspešnej navigácii).
+  await cacheOf("dochadzka-navigation").put("/terminal", new Response("sieť /terminal"));
+  for (const status of [502, 503, 504, 521, 522, 530]) {
+    serverStatus = status;
+    const cached = await navigate("/terminal");
+    assert.ok(cached, `navigácia na /terminal pri HTTP ${status} nie je vybavená workerom`);
+    assert.equal(
+      await cached.text(),
+      "sieť /terminal",
+      `pri HTTP ${status} sa má vrátiť naposledy uložená stránka, nie chybová stránka servera`,
+    );
+    const neulozena = await navigate("/mesiac");
+    assert.ok(neulozena, `navigácia na /mesiac pri HTTP ${status} nie je vybavená workerom`);
+    assert.equal(
+      await neulozena.text(),
+      SHELL,
+      `pri HTTP ${status} sa má na neuloženú stránku vrátiť shell, nie chybová stránka servera`,
+    );
+  }
+  serverStatus = 200;
 });
 await check("dopyty na údaje", async () => {
   const request = {

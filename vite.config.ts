@@ -31,9 +31,16 @@ const pwa = VitePWA({
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [{
-      urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:$|terminal\/?$|auth\/?$|mesiac\/?$|tim\/?$|admin\/?$|vykaz\/)/.test(url.pathname),
+      urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:$|terminal\/?$|auth\/?$|mesiac\/?$|tim\/?$|admin\/?$|kiosk\/?$|vykaz\/)/.test(url.pathname),
       handler: 'NetworkFirst',
-      options: { cacheName: 'dochadzka-navigation', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/_shell.html' }, cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 15, maxAgeSeconds: 7 * 86400 } },
+      options: {
+        cacheName: 'dochadzka-navigation', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/_shell.html' }, cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 15, maxAgeSeconds: 7 * 86400 },
+        // NetworkFirst falls back to the cache only when the fetch fails. When the network works but the server does not
+        // (Cloudflare tunnel up, origin down: HTTP 530 "Error 1033", also 502/503/504/521/522), the error page arrives as a
+        // normal response and would be shown instead of the app. A 5xx navigation response is therefore treated as a failed fetch.
+        // generateSW serialises this function into sw.js, so it must not use anything from this file.
+        plugins: [{ fetchDidSucceed: async ({ response }: { response: Response }) => { if (response.status >= 500) throw new Error('HTTP ' + response.status); return response; } }],
+      },
     }],
   },
 });

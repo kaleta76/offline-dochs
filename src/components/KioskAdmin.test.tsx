@@ -11,6 +11,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import type { AdminPerson } from "@/lib/admin-overview";
+import { resetKioskAdminStateForTests } from "@/lib/kiosk-admin";
 import { KioskAdmin } from "./KioskAdmin";
 
 const KIOSK_ID = "3f2c1a9e-5b7d-4e21-9a40-0c6d8f1b2a77";
@@ -25,8 +26,30 @@ const person = (id: string, sap: string | null): AdminPerson => ({
 });
 const PEOPLE = [person("u1", "9000001"), person("u2", "9000002"), person("u3", null)];
 
+type Reply = { data: unknown; error: { message?: string; code?: string } | null; status?: number };
 let tables: Record<string, unknown>;
 let readError: { message: string } | null;
+/** Odpoveď na zápisy (kiosk_approve, card_assign, …); zoznamy idú cez RPC kiosk_admin_overview. */
+let writeReply: Reply;
+let writeReject: Error | null;
+let overviewMissing: boolean;
+
+const overviewReply = (): Reply => {
+  if (overviewMissing)
+    return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+  if (readError) return { data: null, error: readError };
+  return {
+    data: {
+      kiosks: tables["kiosks"],
+      cards: tables["employee_cards"],
+      pin_users: (tables["kiosk_pins"] as Array<{ user_id: string }>).map((p) => p.user_id),
+    },
+    error: null,
+  };
+};
+const writeCalls = () => mocks.rpc.mock.calls.filter(([fn]) => fn !== "kiosk_admin_overview");
+const overviewCalls = () =>
+  mocks.rpc.mock.calls.filter(([fn]) => fn === "kiosk_admin_overview").length;
 
 const query = (table: string) => {
   const q = {
@@ -52,10 +75,12 @@ const renderAdmin = (people: AdminPerson[] = PEOPLE) =>
     </QueryClientProvider>,
   );
 
-const fromCalls = (table: string) => mocks.from.mock.calls.filter(([t]) => t === table).length;
-
 beforeEach(() => {
+  resetKioskAdminStateForTests();
   readError = null;
+  overviewMissing = false;
+  writeReject = null;
+  writeReply = { data: null, error: null, status: 200 };
   tables = {
     kiosks: [
       {
@@ -81,7 +106,11 @@ beforeEach(() => {
   mocks.from.mockReset();
   mocks.from.mockImplementation((table: string) => query(table));
   mocks.rpc.mockReset();
-  mocks.rpc.mockResolvedValue({ data: null, error: null, status: 200 });
+  mocks.rpc.mockImplementation(async (fn: string) => {
+    if (fn === "kiosk_admin_overview") return overviewReply();
+    if (writeReject) throw writeReject;
+    return writeReply;
+  });
   window.confirm = vi.fn(() => true);
 });
 
@@ -90,6 +119,21 @@ afterEach(() => {
 });
 
 describe("KioskAdmin: zoznamy", () => {
+  it("zoznamy prídu jedným POST dopytom (RPC), tabuľky sa nečítajú", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(overviewCalls()).toBe(1);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("databáza bez migrácie 0025: zoznamy sa načítajú zálohou cez tabuľky", async () => {
+    overviewMissing = true;
+    renderAdmin();
+    expect(await screen.findByText("Vchod A")).toBeInTheDocument();
+    expect(mocks.from).toHaveBeenCalledWith("kiosks");
+    expect(mocks.from).toHaveBeenCalledWith("employee_cards");
+  });
+
   it("ukáže kiosky a aktívne karty s osobným číslom, nič iné o karte", async () => {
     renderAdmin();
     expect(await screen.findByText("Vchod A")).toBeInTheDocument();
@@ -136,10 +180,10 @@ describe("KioskAdmin: schválenie kiosku", () => {
   });
 
   it("úspech: pošle kód bez medzier, vyčistí polia a obnoví zoznamy", async () => {
-    mocks.rpc.mockResolvedValue({ data: KIOSK_ID, error: null, status: 200 });
+    writeReply = { data: KIOSK_ID, error: null, status: 200 };
     renderAdmin();
     await screen.findByText("Vchod A");
-    const before = fromCalls("kiosks");
+    const before = overviewCalls();
     fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), {
       target: { value: "482 913" },
     });
@@ -150,7 +194,7 @@ describe("KioskAdmin: schválenie kiosku", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("kiosk_approve", { _code: "482913", _label: "Vchod B" });
     expect(screen.getByLabelText("Párovací kód kiosku")).toHaveValue("");
     expect(screen.getByLabelText("Názov kiosku")).toHaveValue("");
-    await waitFor(() => expect(fromCalls("kiosks")).toBeGreaterThan(before));
+    await waitFor(() => expect(overviewCalls()).toBeGreaterThan(before));
   });
 
   it("neplatný alebo vypršaný kód (NULL) sa ukáže ako chyba a polia ostanú", async () => {
@@ -164,11 +208,11 @@ describe("KioskAdmin: schválenie kiosku", () => {
   });
 
   it("hlásenie databázy (limit pokusov) sa ukáže správcovi", async () => {
-    mocks.rpc.mockResolvedValue({
+    writeReply = {
       data: null,
       error: { message: "Príliš veľa neúspešných pokusov. Skúste to o hodinu.", code: "P0001" },
       status: 400,
-    });
+    };
     renderAdmin();
     await screen.findByText("Vchod A");
     fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), { target: { value: "111111" } });
@@ -180,7 +224,7 @@ describe("KioskAdmin: schválenie kiosku", () => {
 
 describe("KioskAdmin: priradenie karty", () => {
   it("ponúka len zamestnancov s osobným číslom a pri úspechu povie komu", async () => {
-    mocks.rpc.mockResolvedValue({ data: KIOSK_ID, error: null, status: 200 });
+    writeReply = { data: KIOSK_ID, error: null, status: 200 };
     renderAdmin();
     await screen.findByText("Vchod A");
     const select = screen.getByLabelText("Zamestnanec") as HTMLSelectElement;
@@ -204,14 +248,14 @@ describe("KioskAdmin: priradenie karty", () => {
   });
 
   it("databáza odmietne (dve aktívne karty): text sa ukáže a polia ostanú", async () => {
-    mocks.rpc.mockResolvedValue({
+    writeReply = {
       data: null,
       error: {
         message: "Zamestnanec má už dve aktívne karty. Najprv jednu zrušte.",
         code: "P0001",
       },
       status: 400,
-    });
+    };
     renderAdmin();
     await screen.findByText("Vchod A");
     fireEvent.change(screen.getByLabelText("Kód na priradenie karty"), {
@@ -224,7 +268,7 @@ describe("KioskAdmin: priradenie karty", () => {
   });
 
   it("pri výpadku spojenia ukáže zrozumiteľnú vetu, nie technický výpis", async () => {
-    mocks.rpc.mockRejectedValue(new TypeError("Failed to fetch"));
+    writeReject = new TypeError("Failed to fetch");
     renderAdmin();
     await screen.findByText("Vchod A");
     fireEvent.change(screen.getByLabelText("Kód na priradenie karty"), {
@@ -244,7 +288,7 @@ describe("KioskAdmin: zrušenia", () => {
     await screen.findByText("Vchod A");
     window.confirm = vi.fn(() => false);
     fireEvent.click(screen.getByRole("button", { name: "Zrušiť kartu 9000001" }));
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(writeCalls()).toHaveLength(0);
 
     window.confirm = vi.fn(() => true);
     fireEvent.click(screen.getByRole("button", { name: "Zrušiť kartu 9000001" }));
@@ -259,7 +303,7 @@ describe("KioskAdmin: zrušenia", () => {
     await screen.findByText("Vchod A");
     window.confirm = vi.fn(() => false);
     fireEvent.click(screen.getByRole("button", { name: "Zrušiť kiosk" }));
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(writeCalls()).toHaveLength(0);
 
     window.confirm = vi.fn(() => true);
     fireEvent.click(screen.getByRole("button", { name: "Zrušiť kiosk" }));

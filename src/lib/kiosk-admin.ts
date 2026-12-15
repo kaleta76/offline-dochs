@@ -1,13 +1,16 @@
-// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácia 0024).
+// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácie 0024 a 0025).
 //
 // Zápisy sú funkcie `kiosk_approve`, `kiosk_revoke`, `card_assign`, `card_revoke`, `kiosk_pin_reset`: všetky sú POST dopyty
-// (prejdú aj firemným proxy) a o oprávnení a limitoch rozhoduje databáza. Zoznamy kioskov, kariet a PIN-ov sú len pohodlie
-// pre zrušenie a prehľad; čítajú sa z tabuliek, ktorým migrácia 0024 dala právo čítať vybrané stĺpce (nikdy `card_fp`,
-// kľúč zariadenia ani párovací kód). Karta ani PIN sa tu nikdy neukazujú, len osobné číslo a čas priradenia.
+// (prejdú aj firemným proxy) a o oprávnení a limitoch rozhoduje databáza. Zoznamy kioskov, aktívnych kariet a PIN-ov sú len pohodlie
+// pre zrušenie a prehľad. Čítajú sa jedným POST dopytom (RPC `kiosk_admin_overview`, migrácia 0025). Ak funkcia v databáze ešte nie je
+// (PGRST202), použije sa záloha: čítanie vybraných stĺpcov z tabuliek, ktoré správcovi sprístupnila migrácia 0024 (`select=`; tieto GET
+// dopyty môže firemný proxy zatvárať). Pri chybe spojenia sa záloha zámerne NEPOUŽIJE: zlyhala by rovnako.
+// Karta ani PIN sa tu nikdy neukazujú, len osobné číslo a čas priradenia; nikdy sa nečíta `card_fp`, kľúč zariadenia ani párovací kód.
 //
 // Funkcie kiosku zatiaľ nie sú v generovanom src/integrations/supabase/types.ts, preto sa volajú cez neutrálny tvar.
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { isMissingFunction } from "./rpc-helpers";
 import {
   defaultKioskRpc,
   kioskCall,
@@ -127,9 +130,41 @@ interface Query extends Reply {
   limit(count: number): Query;
 }
 export interface AdminReader {
+  rpc(fn: string): Reply;
   from(table: string): { select(columns: string): Query };
 }
 const defaultReader = supabase as unknown as AdminReader;
+
+const overviewSchema = z.object({
+  kiosks: kioskRows,
+  cards: cardRows,
+  pin_users: z.array(z.string()),
+});
+
+function shape(
+  kiosks: z.infer<typeof kioskRows>,
+  cards: z.infer<typeof cardRows>,
+  pins: string[],
+): KioskAdminData {
+  return {
+    kiosks: kiosks.flatMap((k) =>
+      k.status === "pending"
+        ? []
+        : [
+            {
+              id: k.id,
+              label: k.label,
+              status: k.status,
+              approvedAt: k.approved_at,
+              lastSeenAt: k.last_seen_at,
+              revokedAt: k.revoked_at,
+            },
+          ],
+    ),
+    cards: cards.map((c) => ({ id: c.id, userId: c.user_id, assignedAt: c.assigned_at })),
+    pinUsers: pins,
+  };
+}
 
 async function rows<T>(query: Query, schema: z.ZodType<T>): Promise<T> {
   const { data, error } = await query;
@@ -139,12 +174,8 @@ async function rows<T>(query: Query, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
-/**
- * Načíta kiosky, aktívne karty a zamestnancov s PIN-om. Zámerne len stĺpce, ktoré databáza správcovi sprístupňuje.
- * Poznámka: ide o čítania s `select=`; ak ich firemný proxy zablokuje, treba ich nahradiť jednou RPC (nová migrácia),
- * zápisy vyššie prejdú aj tak.
- */
-export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promise<KioskAdminData> {
+// Záloha pre databázu bez migrácie 0025: tri čítania s `select=` len zo stĺpcov, ktoré správcovi sprístupňuje 0024.
+async function loadViaSelect(reader: AdminReader): Promise<KioskAdminData> {
   const [kiosks, cards, pins] = await Promise.all([
     rows(
       reader
@@ -165,22 +196,34 @@ export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promi
     ),
     rows(reader.from("kiosk_pins").select("user_id").limit(1000), pinRows),
   ]);
-  return {
-    kiosks: kiosks.flatMap((k) =>
-      k.status === "pending"
-        ? []
-        : [
-            {
-              id: k.id,
-              label: k.label,
-              status: k.status,
-              approvedAt: k.approved_at,
-              lastSeenAt: k.last_seen_at,
-              revokedAt: k.revoked_at,
-            },
-          ],
-    ),
-    cards: cards.map((c) => ({ id: c.id, userId: c.user_id, assignedAt: c.assigned_at })),
-    pinUsers: pins.map((p) => p.user_id),
-  };
+  return shape(
+    kiosks,
+    cards,
+    pins.map((p) => p.user_id),
+  );
+}
+
+// Ak funkcia v databáze chýba, zapamätáme si to len v pamäti stránky, aby sa pri každom obnovení neopakoval zbytočný dopyt.
+let rpcMissing = false;
+
+/** Len pre testy. */
+export function resetKioskAdminStateForTests(): void {
+  rpcMissing = false;
+}
+
+/** Načíta kiosky, aktívne karty a zamestnancov s PIN-om: jedným POST dopytom, záloha len pri chýbajúcej funkcii. */
+export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promise<KioskAdminData> {
+  if (!rpcMissing) {
+    const res = await reader.rpc("kiosk_admin_overview");
+    if (!res.error) {
+      const parsed = overviewSchema.safeParse(res.data);
+      if (!parsed.success) throw new Error(INVALID_KIOSK_ADMIN_MESSAGE);
+      return shape(parsed.data.kiosks, parsed.data.cards, parsed.data.pin_users);
+    }
+    // Chyba spojenia, 401, oprávnenie, 500…: bez zálohy, chybu spracuje volajúci.
+    if (!isMissingFunction(res.error))
+      throw new Error(res.error.message ?? "Zoznam sa nepodarilo načítať.");
+    rpcMissing = true;
+  }
+  return loadViaSelect(reader);
 }

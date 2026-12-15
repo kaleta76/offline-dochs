@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -11,6 +11,7 @@ import {
   describeAdminError,
   loadKioskAdmin,
   normalizeCode,
+  resetKioskAdminStateForTests,
   resetKioskPin,
   revokeCard,
   revokeKiosk,
@@ -102,10 +103,23 @@ describe("describeAdminError", () => {
   });
 });
 
-/** Falošné čítanie: každá tabuľka vráti svoje riadky; zapamätá si, ktoré stĺpce sa žiadali. */
-function reader(tables: Record<string, unknown>, error: { message: string } | null = null) {
+type RpcReply = { data: unknown; error: { message?: string; code?: string } | null };
+
+/** Falošné čítanie: RPC vráti `overview`, záloha každá tabuľka svoje riadky; zapamätá si, čo sa volalo. */
+function reader(opts: {
+  overview?: RpcReply;
+  tables?: Record<string, unknown>;
+  selectError?: { message: string } | null;
+}) {
   const calls: Array<{ table: string; columns: string; filters: string[] }> = [];
+  const rpcCalls: string[] = [];
   const impl: AdminReader = {
+    rpc(fn) {
+      rpcCalls.push(fn);
+      return Promise.resolve(
+        opts.overview ?? { data: null, error: { code: "PGRST202", message: "x" } },
+      );
+    },
     from(table) {
       return {
         select(columns) {
@@ -116,17 +130,22 @@ function reader(tables: Record<string, unknown>, error: { message: string } | nu
             order: () => q,
             limit: () => q,
             then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
-              Promise.resolve({ data: error ? null : (tables[table] ?? []), error }).then(ok, bad),
+              Promise.resolve({
+                data: opts.selectError ? null : (opts.tables?.[table] ?? []),
+                error: opts.selectError ?? null,
+              }).then(ok, bad),
           };
           return q as never;
         },
       };
     },
   };
-  return { impl, calls };
+  return { impl, calls, rpcCalls };
 }
 
 describe("loadKioskAdmin", () => {
+  beforeEach(() => resetKioskAdminStateForTests());
+
   const kiosk = {
     id: ID,
     label: "Vchod A",
@@ -135,18 +154,9 @@ describe("loadKioskAdmin", () => {
     last_seen_at: "2026-12-15T10:05:00Z",
     revoked_at: null,
   };
-
-  it("číta len bezpečné stĺpce (nikdy odtlačok karty, kľúč zariadenia ani párovací kód) a len aktívne karty", async () => {
-    const r = reader({
-      kiosks: [kiosk, { ...kiosk, id: "x", status: "pending" }],
-      employee_cards: [{ id: "c1", user_id: "u1", assigned_at: "2026-12-15T11:00:00Z" }],
-      kiosk_pins: [{ user_id: "u1" }],
-    });
-    const data = await loadKioskAdmin(r.impl);
-    for (const call of r.calls)
-      expect(call.columns).not.toMatch(/card_fp|device_token|pairing_code|pin_hash|\*/);
-    expect(r.calls.find((c) => c.table === "employee_cards")?.filters).toEqual(["status=active"]);
-    expect(data.kiosks).toEqual([
+  const card = { id: "c1", user_id: "u1", assigned_at: "2026-12-15T11:00:00Z" };
+  const expected = {
+    kiosks: [
       {
         id: ID,
         label: "Vchod A",
@@ -155,18 +165,80 @@ describe("loadKioskAdmin", () => {
         lastSeenAt: "2026-12-15T10:05:00Z",
         revokedAt: null,
       },
-    ]);
-    expect(data.cards).toEqual([{ id: "c1", userId: "u1", assignedAt: "2026-12-15T11:00:00Z" }]);
-    expect(data.pinUsers).toEqual(["u1"]);
+    ],
+    cards: [{ id: "c1", userId: "u1", assignedAt: "2026-12-15T11:00:00Z" }],
+    pinUsers: ["u1"],
+  };
+
+  it("hlavná cesta: jeden POST na RPC kiosk_admin_overview, tabuľky sa nečítajú", async () => {
+    const r = reader({
+      overview: {
+        data: {
+          kiosks: [kiosk, { ...kiosk, id: "x", status: "pending" }],
+          cards: [card],
+          pin_users: ["u1"],
+        },
+        error: null,
+      },
+    });
+    expect(await loadKioskAdmin(r.impl)).toEqual(expected);
+    expect(r.rpcCalls).toEqual(["kiosk_admin_overview"]);
+    expect(r.calls).toHaveLength(0);
   });
 
-  it("neplatný tvar odpovede je chyba, nie ticho prázdny zoznam", async () => {
-    await expect(loadKioskAdmin(reader({ kiosks: [{ id: 1 }] }).impl)).rejects.toThrow(
+  it("neplatný tvar odpovede RPC je chyba, nie ticho prázdny zoznam, a nejde sa na zálohu", async () => {
+    const r = reader({
+      overview: { data: { kiosks: [{ id: 1 }], cards: [], pin_users: [] }, error: null },
+    });
+    await expect(loadKioskAdmin(r.impl)).rejects.toThrow(INVALID_KIOSK_ADMIN_MESSAGE);
+    const empty = reader({ overview: { data: null, error: null } });
+    await expect(loadKioskAdmin(empty.impl)).rejects.toThrow(INVALID_KIOSK_ADMIN_MESSAGE);
+    expect(r.calls).toHaveLength(0);
+    expect(empty.calls).toHaveLength(0);
+  });
+
+  it("chyba spojenia alebo oprávnenia sa prenesie a záloha sa nepoužije", async () => {
+    for (const error of [
+      { message: "TypeError: Failed to fetch" },
+      { code: "P0001", message: "Nemáte oprávnenie" },
+      { code: "42501", message: "permission denied" },
+    ]) {
+      const r = reader({ overview: { data: null, error } });
+      await expect(loadKioskAdmin(r.impl)).rejects.toThrow(error.message);
+      expect(r.calls).toHaveLength(0);
+    }
+  });
+
+  it("databáza bez migrácie 0025 (PGRST202): záloha cez select, len bezpečné stĺpce a len aktívne karty", async () => {
+    const r = reader({
+      overview: { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
+      tables: {
+        kiosks: [kiosk, { ...kiosk, id: "x", status: "pending" }],
+        employee_cards: [card],
+        kiosk_pins: [{ user_id: "u1" }],
+      },
+    });
+    expect(await loadKioskAdmin(r.impl)).toEqual(expected);
+    for (const call of r.calls)
+      expect(call.columns).not.toMatch(/card_fp|device_token|pairing_code|pin_hash|\*/);
+    expect(r.calls.find((c) => c.table === "employee_cards")?.filters).toEqual(["status=active"]);
+  });
+
+  it("chýbajúcu funkciu si zapamätá: ďalšie načítania už RPC nevolajú", async () => {
+    const r = reader({ tables: { kiosks: [kiosk], employee_cards: [card], kiosk_pins: [] } });
+    await loadKioskAdmin(r.impl);
+    await loadKioskAdmin(r.impl);
+    expect(r.rpcCalls).toEqual(["kiosk_admin_overview"]);
+    expect(r.calls.filter((c) => c.table === "kiosks")).toHaveLength(2);
+  });
+
+  it("záloha: neplatný tvar je chyba a chyba servera sa prenesie", async () => {
+    await expect(loadKioskAdmin(reader({ tables: { kiosks: [{ id: 1 }] } }).impl)).rejects.toThrow(
       INVALID_KIOSK_ADMIN_MESSAGE,
     );
-  });
-
-  it("chyba servera sa prenesie", async () => {
-    await expect(loadKioskAdmin(reader({}, { message: "boom" }).impl)).rejects.toThrow("boom");
+    resetKioskAdminStateForTests();
+    await expect(loadKioskAdmin(reader({ selectError: { message: "boom" } }).impl)).rejects.toThrow(
+      "boom",
+    );
   });
 });

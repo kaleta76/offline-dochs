@@ -14,4 +14,13 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches /kiosk outside the signed-in area", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/kiosk");
+
+    expect(matches.at(-1)?.routeId).toBe("/kiosk");
+    expect(matches.some((m) => m.routeId === "/_authenticated")).toBe(false);
+  });
 });

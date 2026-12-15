@@ -277,4 +277,18 @@ describe("startKioskSync runtime", () => {
     expect(active()).toHaveLength(0);
     expect(getKioskQueueStatus().nextAttemptAt).toBeNull();
   });
+
+  it("does not schedule a retry (and does not throw) when stopped while a send is in flight", async () => {
+    await add();
+    let release: (call: KioskCall<KioskPunchOutcome>) => void = () => undefined;
+    const send = vi.fn<KioskPunchSender>(() => new Promise((resolve) => (release = resolve)));
+    const stop = startKioskSync(() => KEY, options(send));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    stop();
+    release(failure());
+    await vi.waitFor(() => expect(getKioskQueueStatus().syncing).toBe(false));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(active()).toHaveLength(0);
+    expect(await listKioskQueue()).toHaveLength(1);
+  });
 });

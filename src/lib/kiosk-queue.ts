@@ -251,8 +251,9 @@ function clearTimer() {
  * s rastúcim odstupom, po úspechu odstup vynuluje. `reset` (návrat siete, ručné odoslanie) začne odstup odznova.
  */
 export async function triggerKioskSync(reset = false): Promise<KioskSyncReport | null> {
-  if (!runtime) return null;
-  const key = runtime.getKey();
+  const rt = runtime;
+  if (!rt) return null;
+  const key = rt.getKey();
   if (!key) {
     await refreshStatus();
     return null;
@@ -262,16 +263,18 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
   publish({ syncing: true });
   let report: KioskSyncReport;
   try {
-    report = await syncKioskQueue(key, runtime.send);
+    report = await syncKioskQueue(key, rt.send);
   } finally {
     publish({ syncing: false });
   }
   await refreshStatus();
   if (report.failed) {
+    // Beh sa mohol počas odosielania zastaviť (stránka sa zatvorila, kiosk bol zrušený): nič ďalšie sa neplánuje.
+    if (runtime !== rt) return report;
     const failures = status.failures + 1;
-    const delay = backoffDelay(failures, runtime.random);
+    const delay = backoffDelay(failures, rt.random);
     publish({ failures, lastError: report.failed, nextAttemptAt: Date.now() + delay });
-    timer = runtime.schedule(() => triggerKioskSync(), delay);
+    timer = rt.schedule(() => triggerKioskSync(), delay);
   } else {
     publish({ failures: 0, lastError: null });
   }

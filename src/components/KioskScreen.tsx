@@ -1,0 +1,529 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Briefcase,
+  CheckCircle2,
+  CircleEllipsis,
+  Coffee,
+  Footprints,
+  Home,
+  LogIn,
+  LogOut,
+  Nfc,
+  Stethoscope,
+  Users,
+  Utensils,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  BRIDGE_DEFAULT_PORT,
+  BRIDGE_ENABLED_KEY,
+  BRIDGE_PORT_KEY,
+  CardReaderClient,
+  initialSnapshot,
+  parsePort,
+  type CardEvent,
+  type ReaderSnapshot,
+  type SocketLike,
+} from "@/lib/card-reader";
+import { kioskTap, type KioskTap } from "@/lib/kiosk-api";
+import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
+import { clockLooksWrong, clockSkewMinutes, findKioskCard } from "@/lib/kiosk-device";
+import {
+  enqueueKioskPunch,
+  getKioskQueueStatus,
+  subscribeKioskQueue,
+  triggerKioskSync,
+} from "@/lib/kiosk-queue";
+import {
+  DEFAULT_TERMINAL_ACTIONS,
+  type TerminalAction,
+  type TerminalIcon,
+} from "@/lib/terminal-actions";
+import { useKioskDevice } from "@/lib/use-kiosk-device";
+
+const ICONS: Record<TerminalIcon, typeof LogIn> = {
+  in: LogIn,
+  out: LogOut,
+  doctor: Stethoscope,
+  family: Users,
+  trip: Briefcase,
+  errand: Footprints,
+  private: Coffee,
+  lunch: Utensils,
+  home: Home,
+  other: CircleEllipsis,
+};
+
+type LastPunch = Extract<KioskTap, { known: true }>["lastPunch"];
+
+type Screen =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "known"; fp: string; sapId: string; last: LastPunch }
+  | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
+  | { kind: "unknown-offline"; short: string }
+  | { kind: "done"; label: string; sapId: string; time: Date }
+  | { kind: "error"; message: string };
+
+const IDLE: Screen = { kind: "idle" };
+
+/** Ako dlho ostane obrazovka, kým sa sama vráti na „priložte kartu“ (aby ďalší človek nezačal pod cudzím číslom). */
+const SCREEN_TTL_MS: Partial<Record<Screen["kind"], number>> = {
+  known: 20_000,
+  unknown: 45_000,
+  "unknown-offline": 8_000,
+  done: 3_500,
+  error: 6_000,
+};
+
+const timeOf = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+
+const actionLabel = (code: string, dir: string) =>
+  DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === dir)?.label ?? code;
+
+const readStore = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const writeStore = (key: string, value: string | null) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* súkromný režim: len sa nezapamätá */
+  }
+};
+
+/** Prehliadač pri prvom spojení na vlastný počítač pýta povolenie; po povolení sa dá pripájať aj bez kliknutia. */
+async function loopbackAlreadyAllowed(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions.query({
+      name: "loopback-network" as PermissionName,
+    });
+    return status.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Čítačka kariet pre kiosk: pripája sa k lokálnemu mostu (card-reader.ts) a pri každej novej karte zavolá `onCard`.
+ * Spojenie sa otvára po kliknutí; po povolení prehliadačom sa po obnovení stránky pripojí samo.
+ */
+function useKioskReader(
+  onCard: (event: CardEvent) => void,
+  createSocket?: (url: string) => SocketLike,
+) {
+  const [reader, setReader] = useState<ReaderSnapshot>(initialSnapshot);
+  const clientRef = useRef<CardReaderClient | null>(null);
+  const lastEvent = useRef<CardEvent | null>(null);
+  const onCardRef = useRef(onCard);
+  useEffect(() => {
+    onCardRef.current = onCard;
+  }, [onCard]);
+
+  const start = useCallback(
+    (port: number) => {
+      clientRef.current?.disconnect();
+      const client = new CardReaderClient({
+        port,
+        ...(createSocket ? { createSocket } : {}),
+        onChange: (snapshot) => {
+          setReader(snapshot);
+          const event = snapshot.cards[0];
+          if (event && event !== lastEvent.current) {
+            lastEvent.current = event;
+            onCardRef.current(event);
+          }
+        },
+      });
+      clientRef.current = client;
+      client.connect();
+    },
+    [createSocket],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const port = parsePort(readStore(BRIDGE_PORT_KEY) ?? BRIDGE_DEFAULT_PORT);
+    if (readStore(BRIDGE_ENABLED_KEY) === "1" && port !== null) {
+      void loopbackAlreadyAllowed().then((ok) => {
+        if (ok && !cancelled) start(port);
+      });
+    }
+    return () => {
+      cancelled = true;
+      clientRef.current?.disconnect();
+      clientRef.current = null;
+    };
+  }, [start]);
+
+  const connect = useCallback(() => {
+    const port =
+      parsePort(readStore(BRIDGE_PORT_KEY) ?? BRIDGE_DEFAULT_PORT) ?? BRIDGE_DEFAULT_PORT;
+    writeStore(BRIDGE_ENABLED_KEY, "1");
+    start(port);
+  }, [start]);
+
+  return { reader, connect };
+}
+
+const band = "w-full px-6 py-2 text-center text-sm font-bold";
+
+/**
+ * Obrazovka kiosku (/kiosk): zamestnanec priloží kartu, ukáže sa jeho osobné číslo a razenie sa zapíše až ťuknutím na tlačidlo.
+ * Kiosk nemá účet ani reláciu (kľúč zariadenia, lokálna kópia kariet, pozri use-kiosk-device.ts). Razenie sa najprv uloží do
+ * lokálnej fronty (kiosk-queue.ts) a odošle sa, keď server odpovedá; číslo karty sa nikam neukladá ani neposiela, len odtlačok.
+ */
+export function KioskScreen({ createSocket }: { createSocket?: (url: string) => SocketLike } = {}) {
+  const device = useKioskDevice();
+  const queue = useSyncExternalStore(subscribeKioskQueue, getKioskQueueStatus, getKioskQueueStatus);
+  const deviceRef = useRef(device);
+  useEffect(() => {
+    deviceRef.current = device;
+  }, [device]);
+
+  const [screen, setScreen] = useState<Screen>(IDLE);
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  // Poradie priložených kariet: výsledok staršieho dopytu nesmie prepísať obrazovku novšej karty.
+  const seq = useRef(0);
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+    const iv = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+
+  useEffect(() => {
+    const ttl = SCREEN_TTL_MS[screen.kind];
+    if (!ttl) return;
+    const t = setTimeout(() => {
+      seq.current += 1;
+      setScreen(IDLE);
+    }, ttl);
+    return () => clearTimeout(t);
+  }, [screen]);
+
+  const handleCard = useCallback(async (event: CardEvent) => {
+    const d = deviceRef.current;
+    if (d.phase !== "active" || !d.snapshot || !d.key) return;
+    const n = ++seq.current;
+    const short = shortUid(event.uid);
+    let fp: string | null;
+    try {
+      fp = await cardFingerprint(d.snapshot.cardKey, event.uid);
+    } catch {
+      setScreen({ kind: "error", message: "Kartu sa nepodarilo spracovať. Skúste znova." });
+      return;
+    }
+    if (fp === null || n !== seq.current) return;
+    const local = findKioskCard(d.snapshot, fp);
+    if (local) {
+      setScreen({ kind: "known", fp, sapId: local.sapId, last: null });
+      // Posledné razenie je len informácia navyše: bez servera sa nezobrazí a tlačidlá fungujú tak či tak.
+      void kioskTap(d.key, fp).then((tap) => {
+        if (n !== seq.current || !tap.ok || !tap.value.known) return;
+        const last = tap.value.lastPunch;
+        setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last } : s));
+      });
+      return;
+    }
+    // Karta nie je v lokálnom zozname: zoznam môže byť starý, preto sa spýtame servera (ak odpovedá).
+    setScreen({ kind: "checking" });
+    const tap = await kioskTap(d.key, fp);
+    if (n !== seq.current) return;
+    if (!tap.ok) {
+      setScreen({ kind: "unknown-offline", short });
+    } else if (tap.value.known) {
+      setScreen({ kind: "known", fp, sapId: tap.value.sapId, last: tap.value.lastPunch });
+    } else {
+      setScreen({
+        kind: "unknown",
+        claimCode: tap.value.claimCode,
+        expiresAt: tap.value.expiresAt,
+        short,
+      });
+    }
+  }, []);
+
+  const { reader, connect } = useKioskReader(handleCard, createSocket);
+
+  async function punch(a: TerminalAction) {
+    if (locked.current || screen.kind !== "known") return;
+    locked.current = true;
+    setBusy(true);
+    const { fp, sapId } = screen;
+    try {
+      // Zápis do lokálnej fronty prebehne skôr, než sa ukáže potvrdenie; razenie sa nikdy potichu nezahodí.
+      const item = await enqueueKioskPunch({ fp, code: a.code, direction: a.dir });
+      void triggerKioskSync();
+      seq.current += 1;
+      setScreen({ kind: "done", label: a.label, sapId, time: new Date(item.client_time) });
+    } catch {
+      setScreen({
+        kind: "error",
+        message: "Záznam sa nepodarilo uložiť. Priložte kartu a skúste znova.",
+      });
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
+  const serverDown = device.serverReachable === false || queue.failures > 0;
+  const skew =
+    device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
+
+  return (
+    <main className="flex min-h-screen flex-col bg-background text-foreground" data-testid="kiosk">
+      <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
+        <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
+        <div className="text-sm font-semibold">{device.snapshot?.label ?? "Kiosk"}</div>
+      </header>
+
+      {device.storageFailed && (
+        <p role="alert" className={`${band} bg-destructive text-destructive-foreground`}>
+          Úložisko prehliadača nie je dostupné. Razenia sa nedajú bezpečne uložiť, obráťte sa na
+          správcu.
+        </p>
+      )}
+      {serverDown && device.phase !== "revoked" && (
+        <p role="status" className={`${band} bg-warning text-warning-foreground`}>
+          Server je nedostupný. Razenia sa ukladajú v kiosku a odošlú sa po obnovení spojenia.
+        </p>
+      )}
+      {device.problem && (
+        <p role="alert" className={`${band} bg-destructive text-destructive-foreground`}>
+          {device.problem}
+        </p>
+      )}
+
+      <section className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
+        {device.phase === "loading" && !device.storageFailed && (
+          <p role="status" className="text-2xl font-bold">
+            {device.serverReachable === false
+              ? "Server je zatiaľ nedostupný. Párovanie sa zopakuje samo."
+              : "Pripájam sa k serveru…"}
+          </p>
+        )}
+
+        {device.phase === "pairing" && (
+          <div className="space-y-4">
+            <p className="text-2xl font-bold">Kiosk čaká na schválenie správcom</p>
+            {device.pairing ? (
+              <>
+                <div
+                  aria-label="Párovací kód"
+                  className="num text-8xl font-black tracking-widest"
+                  data-testid="pairing-code"
+                >
+                  {device.pairing.code}
+                </div>
+                <p className="text-lg text-muted-foreground">
+                  Správca zadá tento kód v Správe.
+                  {device.pairing.expiresAt && !Number.isNaN(Date.parse(device.pairing.expiresAt))
+                    ? ` Platí do ${timeOf(new Date(device.pairing.expiresAt))}.`
+                    : ""}
+                </p>
+              </>
+            ) : (
+              <p className="text-lg text-muted-foreground">Párovací kód sa načítava…</p>
+            )}
+          </div>
+        )}
+
+        {device.phase === "revoked" && (
+          <div className="space-y-3">
+            <p className="text-4xl font-black uppercase">Kiosk je odpojený</p>
+            <p className="text-lg text-muted-foreground">Obráťte sa na správcu.</p>
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "idle" && (
+          <div className="space-y-4">
+            <Nfc className="mx-auto h-24 w-24" aria-hidden />
+            <p className="text-5xl font-black uppercase">Priložte kartu</p>
+            <div className="num text-7xl font-bold leading-none">
+              {now ? now.toLocaleTimeString("sk-SK") : "--:--:--"}
+            </div>
+            <div className="text-lg text-muted-foreground">
+              {now?.toLocaleDateString("sk-SK", { weekday: "long", day: "numeric", month: "long" })}
+            </div>
+            <ReaderLine reader={reader} onConnect={connect} />
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "checking" && (
+          <p role="status" className="text-3xl font-bold">
+            Overujem kartu…
+          </p>
+        )}
+
+        {device.phase === "active" && screen.kind === "known" && (
+          <div className="w-full max-w-5xl space-y-6">
+            <div>
+              <div className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
+                Osobné číslo
+              </div>
+              <div className="num text-7xl font-black" data-testid="known-sap">
+                {screen.sapId}
+              </div>
+              {screen.last && (
+                <div className="mt-1 text-lg text-muted-foreground" data-testid="last-punch">
+                  Posledné razenie: {actionLabel(screen.last.code, screen.last.direction)}{" "}
+                  {timeOf(new Date(screen.last.clientTime))}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {DEFAULT_TERMINAL_ACTIONS.map((a, i) => {
+                const Icon = ICONS[a.icon];
+                const cls =
+                  a.icon === "in"
+                    ? "bg-success text-success-foreground"
+                    : a.icon === "out"
+                      ? "bg-secondary text-secondary-foreground"
+                      : "bg-card text-foreground border-2 border-foreground";
+                return (
+                  <Button
+                    key={`${a.code}:${a.dir}`}
+                    disabled={busy}
+                    aria-label={a.label}
+                    onClick={() => void punch(a)}
+                    className={`h-auto min-h-36 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-6 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:col-span-2 sm:min-h-44" : ""}`}
+                  >
+                    <Icon className="h-9 w-9 shrink-0" />
+                    <span className="w-full break-words">{a.label}</span>
+                  </Button>
+                );
+              })}
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                seq.current += 1;
+                setScreen(IDLE);
+              }}
+            >
+              Zrušiť
+            </Button>
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "unknown" && (
+          <div className="space-y-4">
+            <p className="text-4xl font-black uppercase">Karta nie je priradená</p>
+            <p className="text-lg">Správca ju priradí podľa tohto kódu:</p>
+            <div className="num text-7xl font-black tracking-widest" data-testid="claim-code">
+              {screen.claimCode}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Karta {screen.short}
+              {!Number.isNaN(Date.parse(screen.expiresAt))
+                ? ` · kód platí do ${timeOf(new Date(screen.expiresAt))}`
+                : ""}
+            </p>
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "unknown-offline" && (
+          <div className="space-y-3">
+            <p className="text-4xl font-black uppercase">Karta nie je v zozname</p>
+            <p className="text-lg text-muted-foreground">
+              Server je nedostupný, skúste to neskôr. Karta {screen.short}.
+            </p>
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "done" && (
+          <div className="space-y-3">
+            <CheckCircle2 className="mx-auto h-24 w-24 text-success" aria-hidden />
+            <p className="text-5xl font-black uppercase">{screen.label}</p>
+            <div className="num text-7xl font-bold">{timeOf(screen.time)}</div>
+            <p className="num text-2xl font-bold">{screen.sapId}</p>
+            <p role="status" className="text-lg text-muted-foreground">
+              {serverDown
+                ? "Zaevidované v kiosku, odošle sa po obnovení spojenia."
+                : "Zaevidované."}
+            </p>
+          </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "error" && (
+          <p role="alert" className="text-3xl font-bold text-destructive">
+            {screen.message}
+          </p>
+        )}
+      </section>
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-foreground px-6 py-2 text-sm">
+        <div className="flex flex-wrap gap-4">
+          {queue.pending > 0 && (
+            <span data-testid="queue-pending" className="font-bold">
+              Čaká na odoslanie: {queue.pending}
+            </span>
+          )}
+          {queue.parked > 0 && (
+            <span role="alert" data-testid="queue-parked" className="font-bold text-destructive">
+              Odmietnuté serverom: {queue.parked}. Obráťte sa na správcu.
+            </span>
+          )}
+          {skew !== null && (
+            <span role="alert" data-testid="clock-skew" className="font-bold text-destructive">
+              Hodiny kiosku sa líšia od servera o {Math.abs(skew)} min.
+            </span>
+          )}
+        </div>
+        <div className="text-muted-foreground">
+          {device.phase === "active" && reader.connection === "connected"
+            ? "Čítačka pripojená"
+            : ""}
+        </div>
+      </footer>
+    </main>
+  );
+}
+
+function ReaderLine({ reader, onConnect }: { reader: ReaderSnapshot; onConnect: () => void }) {
+  if (reader.connection === "off") {
+    return (
+      <Button variant="outline" onClick={onConnect}>
+        Pripojiť čítačku
+      </Button>
+    );
+  }
+  if (reader.connection === "connecting") {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Pripájam čítačku…
+      </p>
+    );
+  }
+  if (reader.connection === "lost") {
+    return (
+      <p role="alert" className="text-sm font-bold text-destructive">
+        Čítačka (most) neodpovedá, skúšam znova…
+      </p>
+    );
+  }
+  if (reader.bridgeError) {
+    return (
+      <p role="alert" className="text-sm font-bold text-destructive">
+        Chyba čítačky: {reader.bridgeError}
+      </p>
+    );
+  }
+  if (reader.readers.length === 0) {
+    return (
+      <p role="alert" className="text-sm font-bold text-destructive">
+        Čítačka nie je pripojená k počítaču.
+      </p>
+    );
+  }
+  return null;
+}

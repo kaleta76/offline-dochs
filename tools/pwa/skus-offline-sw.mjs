@@ -150,7 +150,16 @@ await check("inštalácia", async () => {
 });
 await check("štart bez siete", async () => {
   online = false;
-  for (const p of ["/", "/terminal", "/auth", "/mesiac", "/tim", "/admin", "/vykaz/abc"]) {
+  for (const p of [
+    "/",
+    "/terminal",
+    "/auth",
+    "/mesiac",
+    "/tim",
+    "/admin",
+    "/vykaz/abc",
+    "/kiosk",
+  ]) {
     const res = await navigate(p);
     assert.ok(res, `navigácia na ${p} bez siete nie je vybavená workerom`);
     assert.equal(await res.text(), SHELL, `navigácia na ${p} bez siete nevrátila shell`);

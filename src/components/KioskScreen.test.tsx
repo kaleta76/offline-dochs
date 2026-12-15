@@ -1,0 +1,315 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  register: vi.fn(),
+  sync: vi.fn(),
+  tap: vi.fn(),
+  punch: vi.fn(),
+}));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
+vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/kiosk-api")>()),
+  kioskRegister: api.register,
+  kioskSync: api.sync,
+  kioskTap: api.tap,
+  kioskPunch: api.punch,
+}));
+
+import type { KioskCall, KioskRegistration, KioskSync, KioskTap } from "@/lib/kiosk-api";
+import type { SocketLike } from "@/lib/card-reader";
+import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
+import { loadKioskSnapshot, saveKioskSnapshot, snapshotFromSync } from "@/lib/kiosk-device";
+import { enqueueKioskPunch, listKioskQueue } from "@/lib/kiosk-queue";
+import { retryDelay } from "@/lib/use-kiosk-device";
+import { KioskScreen } from "./KioskScreen";
+
+const CARD_KEY = "0123456789abcdef".repeat(4);
+const UID = "04A1B2C3";
+const OTHER_UID = "04D4E5F6";
+const SAP = "9000001";
+
+const ok = <T,>(value: T): KioskCall<T> => ({ ok: true, value });
+const down = (): KioskCall<never> => ({
+  ok: false,
+  error: { kind: "transport", message: "Failed to fetch", code: null },
+});
+
+const registration = (over: Partial<KioskRegistration> = {}): KioskRegistration => ({
+  kioskId: "kiosk-1",
+  status: "active",
+  pairingCode: null,
+  pairingExpiresAt: null,
+  ...over,
+});
+
+let FP: string;
+const syncOf = (over: Partial<KioskSync> = {}): KioskSync => ({
+  serverTime: new Date().toISOString(),
+  kioskId: "kiosk-1",
+  label: "Vchod A",
+  cardKey: CARD_KEY,
+  cards: [{ fp: FP, sapId: SAP }],
+  ...over,
+});
+
+/** Falošné spojenie s mostom čítačky: test ním posiela správy ako skutočný most. */
+function fakeBridge() {
+  const sockets: Array<SocketLike & { url: string }> = [];
+  const createSocket = (url: string) => {
+    const s: SocketLike & { url: string } = {
+      url,
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+      close: () => undefined,
+    };
+    sockets.push(s);
+    return s;
+  };
+  const latest = () => sockets[sockets.length - 1]!;
+  return {
+    sockets,
+    createSocket,
+    open: () => act(() => latest().onopen?.({})),
+    send: (o: Record<string, unknown>) =>
+      act(() => latest().onmessage?.({ data: JSON.stringify({ v: 1, ...o }) })),
+  };
+}
+
+async function renderKiosk() {
+  const bridge = fakeBridge();
+  render(<KioskScreen createSocket={bridge.createSocket} />);
+  return bridge;
+}
+
+async function connectReader(bridge: ReturnType<typeof fakeBridge>) {
+  fireEvent.click(await screen.findByRole("button", { name: "Pripojiť čítačku" }));
+  await bridge.open();
+}
+
+const tapCard = (bridge: ReturnType<typeof fakeBridge>, uid = UID) =>
+  bridge.send({ type: "card", uid, atr: null, reader: "Čítačka 0" });
+
+beforeEach(async () => {
+  globalThis.indexedDB = new IDBFactory();
+  localStorage.clear();
+  FP = (await cardFingerprint(CARD_KEY, UID))!;
+  for (const f of Object.values(api)) f.mockReset();
+  api.register.mockResolvedValue(ok(registration()));
+  api.sync.mockImplementation(async () => ok(syncOf()));
+  api.tap.mockResolvedValue(down());
+  api.punch.mockResolvedValue(down());
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("KioskScreen: párovanie", () => {
+  it("neschválený kiosk ukáže párovací kód a čaká", async () => {
+    api.register.mockResolvedValue(
+      ok(registration({ status: "pending", pairingCode: "482913", pairingExpiresAt: null })),
+    );
+    await renderKiosk();
+    expect(await screen.findByTestId("pairing-code")).toHaveTextContent("482913");
+    expect(screen.getByText(/čaká na schválenie/i)).toBeInTheDocument();
+    expect(api.sync).not.toHaveBeenCalled();
+    expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("po schválení stiahne zoznam kariet a uloží ho na kiosk", async () => {
+    api.register.mockResolvedValueOnce(
+      ok(registration({ status: "pending", pairingCode: "482913" })),
+    );
+    await renderKiosk();
+    await screen.findByTestId("pairing-code");
+
+    api.register.mockResolvedValue(ok(registration()));
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
+    expect(screen.queryByTestId("pairing-code")).toBeNull();
+    const saved = await loadKioskSnapshot();
+    expect(saved?.cards).toEqual([{ fp: FP, sapId: SAP }]);
+    expect(saved?.cardKey).toBe(CARD_KEY);
+  });
+
+  it("zrušený kiosk ukáže, že je odpojený, zmaže zoznam kariet, ale nie frontu razení", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await enqueueKioskPunch({ fp: FP, code: "WORK", direction: "IN" });
+    api.register.mockResolvedValue(ok(registration({ status: "revoked" })));
+    await renderKiosk();
+
+    expect(await screen.findByText("Kiosk je odpojený")).toBeInTheDocument();
+    expect(screen.queryByText("Priložte kartu")).toBeNull();
+    await waitFor(async () => expect(await loadKioskSnapshot()).toBeNull());
+    expect(await listKioskQueue()).toHaveLength(1);
+  });
+});
+
+describe("KioskScreen: štart bez servera", () => {
+  it("schválený kiosk s uloženou kópiou pracuje aj bez servera", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    api.register.mockResolvedValue(down());
+    await renderKiosk();
+
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
+    expect(await screen.findByText(/Server je nedostupný/)).toBeInTheDocument();
+  });
+
+  it("kiosk, ktorý nikdy nebol spárovaný a server nie je dostupný, to povie a nehlási chybu v kóde", async () => {
+    api.register.mockResolvedValue(down());
+    await renderKiosk();
+    expect(await screen.findByText(/Server je zatiaľ nedostupný/)).toBeInTheDocument();
+    expect(screen.queryByText("Priložte kartu")).toBeNull();
+  });
+});
+
+describe("KioskScreen: karta a razenie", () => {
+  it("známa karta ukáže osobné číslo a tlačidlá, razenie sa zapíše do fronty a odošle", async () => {
+    api.punch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    expect(bridge.sockets[0]!.url).toBe("ws://127.0.0.1:8765/");
+
+    await tapCard(bridge);
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent(SAP);
+
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    expect(await screen.findByText("Zaevidované.")).toBeInTheDocument();
+
+    await waitFor(() => expect(api.punch).toHaveBeenCalledTimes(1));
+    const [key, input] = api.punch.mock.calls[0]!;
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(input).toMatchObject({ fp: FP, code: "WORK", direction: "IN" });
+    expect(JSON.stringify(input)).not.toContain(UID);
+    await waitFor(async () => expect(await listKioskQueue()).toHaveLength(0));
+  });
+
+  it("pri nedostupnom serveri sa razenie uloží vo fronte a obrazovka to povie", async () => {
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+
+    fireEvent.click(screen.getByRole("button", { name: "Odchod" }));
+    expect(await screen.findByText(/Zaevidované v kiosku/)).toBeInTheDocument();
+
+    const queue = await listKioskQueue();
+    expect(queue).toHaveLength(1);
+    expect(queue[0]).toMatchObject({ fp: FP, code: "WORK", direction: "OUT", state: "pending" });
+    expect(await screen.findByTestId("queue-pending")).toHaveTextContent("1");
+  });
+
+  it("dvojité ťuknutie zapíše jedno razenie", async () => {
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+
+    const button = screen.getByRole("button", { name: "Lekár" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText(/Zaevidované/);
+
+    expect(await listKioskQueue()).toHaveLength(1);
+  });
+
+  it("známa karta ukáže posledné razenie zo servera, keď je dostupný", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: true,
+        sapId: SAP,
+        lastPunch: { direction: "OUT", code: "WORK", clientTime: "2026-12-15T07:30:00.000Z" },
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+
+    expect(await screen.findByTestId("last-punch")).toHaveTextContent(/Posledné razenie: Odchod/);
+  });
+
+  it("neznáma karta ukáže kód na priradenie a nikde nevypíše celé číslo karty", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: false,
+        claimCode: "K7F4Q2",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge, OTHER_UID);
+
+    expect(await screen.findByTestId("claim-code")).toHaveTextContent("K7F4Q2");
+    expect(screen.queryByTestId("known-sap")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Príchod" })).toBeNull();
+    const text = document.body.textContent ?? "";
+    expect(text).toContain(shortUid(OTHER_UID));
+    expect(text).not.toContain(OTHER_UID);
+    expect(text).not.toContain("04:D4:E5:F6");
+    expect(api.tap.mock.calls[0]![1]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("karta, ktorú server medzitým priradil, sa prijme aj keď ju kiosk ešte nemá v zozname", async () => {
+    api.sync.mockImplementation(async () => ok(syncOf({ cards: [] })));
+    api.tap.mockResolvedValue(ok<KioskTap>({ known: true, sapId: "9000002", lastPunch: null }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent("9000002");
+  });
+
+  it("neznáma karta bez servera povie, že karta nie je v zozname, a nič nezapíše", async () => {
+    api.sync.mockImplementation(async () => ok(syncOf({ cards: [] })));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+
+    expect(await screen.findByText("Karta nie je v zozname")).toBeInTheDocument();
+    expect(await listKioskQueue()).toHaveLength(0);
+  });
+
+  it("zaparkované razenie ukáže upozornenie na obrazovke", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await enqueueKioskPunch({ fp: FP, code: "WORK", direction: "IN" });
+    api.punch.mockResolvedValue(ok({ result: "closed_month", sapId: SAP }));
+    await renderKiosk();
+
+    expect(await screen.findByTestId("queue-parked")).toHaveTextContent(/Odmietnuté serverom: 1/);
+  });
+});
+
+describe("KioskScreen: čítačka", () => {
+  it("bez pripojenia ukáže tlačidlo a pripája sa až po kliknutí", async () => {
+    const bridge = await renderKiosk();
+    const button = await screen.findByRole("button", { name: "Pripojiť čítačku" });
+    expect(bridge.sockets).toHaveLength(0);
+    fireEvent.click(button);
+    expect(bridge.sockets).toHaveLength(1);
+    expect(localStorage.getItem("dochadzka.citacka.zapnuta")).toBe("1");
+  });
+});
+
+describe("retryDelay", () => {
+  it("rastie od 3 s, zdvojnásobuje sa a končí na 60 s", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(retryDelay)).toEqual([
+      3000, 6000, 12000, 24000, 48000, 60000, 60000,
+    ]);
+    expect(retryDelay(0)).toBe(3000);
+  });
+});

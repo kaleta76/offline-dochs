@@ -31,7 +31,7 @@ const pwa = VitePWA({
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [{
-      urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:$|terminal\/?$|auth\/?$|mesiac\/?$|tim\/?$|admin\/?$|vykaz\/)/.test(url.pathname),
+      urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:$|terminal\/?$|auth\/?$|mesiac\/?$|tim\/?$|admin\/?$|kiosk\/?$|vykaz\/)/.test(url.pathname),
       handler: 'NetworkFirst',
       options: {
         cacheName: 'dochadzka-navigation', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/_shell.html' }, cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 15, maxAgeSeconds: 7 * 86400 },

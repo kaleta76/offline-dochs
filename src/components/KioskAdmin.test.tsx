@@ -1,0 +1,280 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { from: mocks.from, rpc: mocks.rpc },
+}));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ organization: { id: "org-1" }, session: { user: { id: "admin-1" } } }),
+}));
+
+import type { AdminPerson } from "@/lib/admin-overview";
+import { KioskAdmin } from "./KioskAdmin";
+
+const KIOSK_ID = "3f2c1a9e-5b7d-4e21-9a40-0c6d8f1b2a77";
+const person = (id: string, sap: string | null): AdminPerson => ({
+  id,
+  sap_id: sap,
+  department: null,
+  manager_id: null,
+  daily_fund: 7.5,
+  organization_id: "org-1",
+  roles: ["employee"],
+});
+const PEOPLE = [person("u1", "9000001"), person("u2", "9000002"), person("u3", null)];
+
+let tables: Record<string, unknown>;
+let readError: { message: string } | null;
+
+const query = (table: string) => {
+  const q = {
+    select: () => q,
+    eq: () => q,
+    order: () => q,
+    limit: () => q,
+    then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
+      Promise.resolve({
+        data: readError ? null : (tables[table] ?? []),
+        error: readError,
+      }).then(ok, bad),
+  };
+  return q;
+};
+
+const renderAdmin = (people: AdminPerson[] = PEOPLE) =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <KioskAdmin people={people} />
+    </QueryClientProvider>,
+  );
+
+const fromCalls = (table: string) => mocks.from.mock.calls.filter(([t]) => t === table).length;
+
+beforeEach(() => {
+  readError = null;
+  tables = {
+    kiosks: [
+      {
+        id: KIOSK_ID,
+        label: "Vchod A",
+        status: "active",
+        approved_at: "2026-12-15T10:00:00Z",
+        last_seen_at: "2026-12-15T10:05:00Z",
+        revoked_at: null,
+      },
+      {
+        id: "old-kiosk",
+        label: "Starý",
+        status: "revoked",
+        approved_at: "2026-12-01T10:00:00Z",
+        last_seen_at: null,
+        revoked_at: "2026-12-10T10:00:00Z",
+      },
+    ],
+    employee_cards: [{ id: "card-1", user_id: "u1", assigned_at: "2026-12-15T11:00:00Z" }],
+    kiosk_pins: [],
+  };
+  mocks.from.mockReset();
+  mocks.from.mockImplementation((table: string) => query(table));
+  mocks.rpc.mockReset();
+  mocks.rpc.mockResolvedValue({ data: null, error: null, status: 200 });
+  window.confirm = vi.fn(() => true);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("KioskAdmin: zoznamy", () => {
+  it("ukáže kiosky a aktívne karty s osobným číslom, nič iné o karte", async () => {
+    renderAdmin();
+    expect(await screen.findByText("Vchod A")).toBeInTheDocument();
+    expect(screen.getByText(/Zrušený/)).toBeInTheDocument();
+    const cardsTable = screen.getByText("Aktívne karty").parentElement!;
+    expect(within(cardsTable).getByText("9000001")).toBeInTheDocument();
+    expect(screen.queryByText("Zrušiť PIN", { exact: false })).toBeNull();
+  });
+
+  it("zrušený kiosk nemá tlačidlo na zrušenie, aktívny ho má", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(screen.getAllByRole("button", { name: "Zrušiť kiosk" })).toHaveLength(1);
+  });
+
+  it("pri chybe načítania zoznamov ostanú formuláre použiteľné", async () => {
+    readError = { message: "Failed to fetch" };
+    renderAdmin();
+    expect(await screen.findByText(/nepodarilo načítať/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), { target: { value: "482913" } });
+    fireEvent.change(screen.getByLabelText("Názov kiosku"), { target: { value: "Vchod B" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schváliť kiosk" }));
+    await waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith("kiosk_approve", {
+        _code: "482913",
+        _label: "Vchod B",
+      }),
+    );
+  });
+});
+
+describe("KioskAdmin: schválenie kiosku", () => {
+  it("tlačidlo sa odomkne až pri šesťčíselnom kóde a názve", async () => {
+    renderAdmin();
+    const button = await screen.findByRole("button", { name: "Schváliť kiosk" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), { target: { value: "48291" } });
+    fireEvent.change(screen.getByLabelText("Názov kiosku"), { target: { value: "Vchod B" } });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), {
+      target: { value: "482 913" },
+    });
+    expect(button).toBeEnabled();
+  });
+
+  it("úspech: pošle kód bez medzier, vyčistí polia a obnoví zoznamy", async () => {
+    mocks.rpc.mockResolvedValue({ data: KIOSK_ID, error: null, status: 200 });
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    const before = fromCalls("kiosks");
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), {
+      target: { value: "482 913" },
+    });
+    fireEvent.change(screen.getByLabelText("Názov kiosku"), { target: { value: " Vchod B " } });
+    fireEvent.click(screen.getByRole("button", { name: "Schváliť kiosk" }));
+
+    expect(await screen.findByText(/Kiosk je schválený/)).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith("kiosk_approve", { _code: "482913", _label: "Vchod B" });
+    expect(screen.getByLabelText("Párovací kód kiosku")).toHaveValue("");
+    expect(screen.getByLabelText("Názov kiosku")).toHaveValue("");
+    await waitFor(() => expect(fromCalls("kiosks")).toBeGreaterThan(before));
+  });
+
+  it("neplatný alebo vypršaný kód (NULL) sa ukáže ako chyba a polia ostanú", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), { target: { value: "111111" } });
+    fireEvent.change(screen.getByLabelText("Názov kiosku"), { target: { value: "Vchod B" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schváliť kiosk" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Kód neplatí alebo vypršal/);
+    expect(screen.getByLabelText("Párovací kód kiosku")).toHaveValue("111111");
+  });
+
+  it("hlásenie databázy (limit pokusov) sa ukáže správcovi", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "Príliš veľa neúspešných pokusov. Skúste to o hodinu.", code: "P0001" },
+      status: 400,
+    });
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    fireEvent.change(screen.getByLabelText("Párovací kód kiosku"), { target: { value: "111111" } });
+    fireEvent.change(screen.getByLabelText("Názov kiosku"), { target: { value: "Vchod B" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schváliť kiosk" }));
+    expect(await screen.findByText(/Príliš veľa neúspešných pokusov/)).toBeInTheDocument();
+  });
+});
+
+describe("KioskAdmin: priradenie karty", () => {
+  it("ponúka len zamestnancov s osobným číslom a pri úspechu povie komu", async () => {
+    mocks.rpc.mockResolvedValue({ data: KIOSK_ID, error: null, status: 200 });
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    const select = screen.getByLabelText("Zamestnanec") as HTMLSelectElement;
+    const labels = Array.from(select.options).map((o) => o.textContent);
+    expect(labels.some((l) => l?.startsWith("9000001"))).toBe(true);
+    expect(labels.some((l) => l?.startsWith("9000002"))).toBe(true);
+    expect(labels.some((l) => l?.includes("Bez osobného čísla"))).toBe(false);
+
+    const button = screen.getByRole("button", { name: "Priradiť kartu" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Kód na priradenie karty"), {
+      target: { value: "734 018" },
+    });
+    fireEvent.change(select, { target: { value: "u2" } });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+
+    expect(await screen.findByText(/Karta je priradená zamestnancovi 9000002/)).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith("card_assign", { _code: "734018", _user: "u2" });
+    expect(screen.getByLabelText("Kód na priradenie karty")).toHaveValue("");
+  });
+
+  it("databáza odmietne (dve aktívne karty): text sa ukáže a polia ostanú", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: {
+        message: "Zamestnanec má už dve aktívne karty. Najprv jednu zrušte.",
+        code: "P0001",
+      },
+      status: 400,
+    });
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    fireEvent.change(screen.getByLabelText("Kód na priradenie karty"), {
+      target: { value: "734018" },
+    });
+    fireEvent.change(screen.getByLabelText("Zamestnanec"), { target: { value: "u1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Priradiť kartu" }));
+    expect(await screen.findByText(/už dve aktívne karty/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Kód na priradenie karty")).toHaveValue("734018");
+  });
+
+  it("pri výpadku spojenia ukáže zrozumiteľnú vetu, nie technický výpis", async () => {
+    mocks.rpc.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    fireEvent.change(screen.getByLabelText("Kód na priradenie karty"), {
+      target: { value: "734018" },
+    });
+    fireEvent.change(screen.getByLabelText("Zamestnanec"), { target: { value: "u1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Priradiť kartu" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Spojenie so serverom zlyhalo");
+    expect(alert).not.toHaveTextContent("Failed to fetch");
+  });
+});
+
+describe("KioskAdmin: zrušenia", () => {
+  it("zrušenie karty vyžaduje potvrdenie", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    window.confirm = vi.fn(() => false);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť kartu 9000001" }));
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    window.confirm = vi.fn(() => true);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť kartu 9000001" }));
+    await waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith("card_revoke", { _card_id: "card-1" }),
+    );
+    expect(await screen.findByText(/Karta je zrušená/)).toBeInTheDocument();
+  });
+
+  it("zrušenie kiosku vyžaduje potvrdenie a volá kiosk_revoke", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    window.confirm = vi.fn(() => false);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť kiosk" }));
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    window.confirm = vi.fn(() => true);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť kiosk" }));
+    await waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith("kiosk_revoke", { _id: KIOSK_ID, _reason: null }),
+    );
+    expect(await screen.findByText("Kiosk je zrušený.")).toBeInTheDocument();
+  });
+
+  it("zrušenie PIN-u sa ponúka len zamestnancovi, ktorý ho má", async () => {
+    tables["kiosk_pins"] = [{ user_id: "u2" }];
+    renderAdmin();
+    const button = await screen.findByRole("button", { name: "Zrušiť PIN 9000002" });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("kiosk_pin_reset", { _user: "u2" }));
+    expect(screen.queryByRole("button", { name: "Zrušiť PIN 9000001" })).toBeNull();
+  });
+});

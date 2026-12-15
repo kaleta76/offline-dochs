@@ -17,6 +17,7 @@ import { CardReaderTest } from "@/components/CardReaderTest";
 import { serviceVisibility } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
+import { KioskAdmin } from "@/components/KioskAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
 import { TestImport } from "@/components/TestImport";
 import { TestOrganization } from "@/components/TestOrganization";
@@ -117,6 +118,8 @@ function Admin() {
             <AccessConfigImport />
 
             <EmployeeAccess />
+
+            <KioskAdmin people={people.data ?? []} />
           </>
         }
         service={

@@ -42,6 +42,8 @@ const overviewReply = (): Reply => {
     data: {
       kiosks: tables["kiosks"],
       cards: tables["employee_cards"],
+      // Pole z migrácie 0026; test bez neho napodobňuje databázu len s 0025.
+      ...(tables["revoked_cards"] ? { revoked_cards: tables["revoked_cards"] } : {}),
       pin_users: (tables["kiosk_pins"] as Array<{ user_id: string }>).map((p) => p.user_id),
     },
     error: null,
@@ -162,6 +164,70 @@ describe("KioskAdmin: zoznamy", () => {
         _label: "Vchod B",
       }),
     );
+  });
+});
+
+describe("KioskAdmin: zrušené karty (migrácia 0026)", () => {
+  const revoked = (id: string, user: string, day: number) => ({
+    id,
+    user_id: user,
+    assigned_at: "2026-12-01T08:00:00Z",
+    revoked_at: `2026-12-${String(day).padStart(2, "0")}T09:00:00Z`,
+  });
+
+  it("ukáže zrušené karty s osobným číslom a časmi, bez tlačidla na zrušenie, aktívne karty ostanú zvlášť", async () => {
+    tables["revoked_cards"] = [revoked("card-9", "u2", 14), revoked("card-8", "u3", 12)];
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    const section = (await screen.findByText("Zrušené karty")).parentElement!;
+    expect(within(section).getByText("9000002")).toBeInTheDocument();
+    expect(within(section).getByText(/Bez osobného čísla/)).toBeInTheDocument();
+    expect(within(section).getAllByRole("row")).toHaveLength(3);
+    expect(within(section).queryByRole("button")).toBeNull();
+    const active = screen.getByText("Aktívne karty").parentElement!;
+    expect(within(active).getByText("9000001")).toBeInTheDocument();
+    expect(within(active).queryByText("9000002")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Zrušiť kartu/ })).toHaveLength(1);
+  });
+
+  it("bez zrušených kariet (aj s databázou len s 0025) sekcia nie je", async () => {
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(screen.queryByText("Zrušené karty")).toBeNull();
+    cleanup();
+    tables["revoked_cards"] = [];
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(screen.queryByText("Zrušené karty")).toBeNull();
+  });
+
+  it("pri zálohe cez tabuľky (bez 0025) sekcia nie je a nič iné sa nerozbije", async () => {
+    overviewMissing = true;
+    tables["revoked_cards"] = [revoked("card-9", "u2", 14)];
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(screen.queryByText("Zrušené karty")).toBeNull();
+  });
+
+  it("pri plnom zozname (100) upozorní, že sa ukazuje len posledných 100", async () => {
+    tables["revoked_cards"] = Array.from({ length: 100 }, (_, i) => revoked(`card-${i}`, "u2", 14));
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(await screen.findByText(/posledných 100 zrušených kariet/)).toBeInTheDocument();
+    cleanup();
+    tables["revoked_cards"] = Array.from({ length: 99 }, (_, i) => revoked(`card-${i}`, "u2", 14));
+    renderAdmin();
+    await screen.findByText("Zrušené karty");
+    expect(screen.queryByText(/posledných 100/)).toBeNull();
+  });
+
+  it("zrušenie karty obnoví zoznamy (zrušená karta sa objaví v sekcii)", async () => {
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: "Zrušiť kartu 9000001" }));
+    await waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith("card_revoke", { _card_id: "card-1" }),
+    );
+    await waitFor(() => expect(overviewCalls()).toBe(2));
   });
 });
 

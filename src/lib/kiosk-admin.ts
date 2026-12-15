@@ -1,10 +1,11 @@
-// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácie 0024 a 0025).
+// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácie 0024, 0025 a 0026).
 //
 // Zápisy sú funkcie `kiosk_approve`, `kiosk_revoke`, `card_assign`, `card_revoke`, `kiosk_pin_reset`: všetky sú POST dopyty
 // (prejdú aj firemným proxy) a o oprávnení a limitoch rozhoduje databáza. Zoznamy kioskov, aktívnych kariet a PIN-ov sú len pohodlie
 // pre zrušenie a prehľad. Čítajú sa jedným POST dopytom (RPC `kiosk_admin_overview`, migrácia 0025). Ak funkcia v databáze ešte nie je
 // (PGRST202), použije sa záloha: čítanie vybraných stĺpcov z tabuliek, ktoré správcovi sprístupnila migrácia 0024 (`select=`; tieto GET
 // dopyty môže firemný proxy zatvárať). Pri chybe spojenia sa záloha zámerne NEPOUŽIJE: zlyhala by rovnako.
+// Zrušené karty (migrácia 0026, pole `revoked_cards`) vracia len RPC; so staršou funkciou alebo zálohou je zoznam prázdny a sekcia sa skryje.
 // Karta ani PIN sa tu nikdy neukazujú, len osobné číslo a čas priradenia; nikdy sa nečíta `card_fp`, kľúč zariadenia ani párovací kód.
 //
 // Funkcie kiosku zatiaľ nie sú v generovanom src/integrations/supabase/types.ts, preto sa volajú cez neutrálny tvar.
@@ -94,10 +95,22 @@ export interface AdminCard {
   assignedAt: string;
 }
 
+/** Koľko zrušených kariet najviac vráti databáza (migrácia 0026); pri tomto počte sa v Správe ukáže poznámka, že zoznam je skrátený. */
+export const REVOKED_CARDS_SHOWN_MAX = 100;
+
+export interface AdminRevokedCard {
+  id: string;
+  userId: string;
+  assignedAt: string;
+  revokedAt: string;
+}
+
 export interface KioskAdminData {
   kiosks: AdminKiosk[];
   /** Len aktívne karty. */
   cards: AdminCard[];
+  /** Zrušené karty (migrácia 0026), najnovšie zrušené prvé, najviac 100; so staršou databázou prázdne. */
+  revokedCards: AdminRevokedCard[];
   /** Zamestnanci, ktorí majú nastavený kiosk PIN. */
   pinUsers: string[];
 }
@@ -117,6 +130,14 @@ const kioskRows = z.array(
 );
 const cardRows = z.array(
   z.object({ id: z.string(), user_id: z.string(), assigned_at: z.string() }),
+);
+const revokedCardRows = z.array(
+  z.object({
+    id: z.string(),
+    user_id: z.string(),
+    assigned_at: z.string(),
+    revoked_at: z.string(),
+  }),
 );
 const pinRows = z.array(z.object({ user_id: z.string() }));
 
@@ -138,6 +159,8 @@ const defaultReader = supabase as unknown as AdminReader;
 const overviewSchema = z.object({
   kiosks: kioskRows,
   cards: cardRows,
+  // Pole pribudlo v migrácii 0026; databáza len s 0025 ho nevracia, vtedy sa zrušené karty nezobrazia.
+  revoked_cards: revokedCardRows.optional(),
   pin_users: z.array(z.string()),
 });
 
@@ -145,6 +168,7 @@ function shape(
   kiosks: z.infer<typeof kioskRows>,
   cards: z.infer<typeof cardRows>,
   pins: string[],
+  revoked: z.infer<typeof revokedCardRows> = [],
 ): KioskAdminData {
   return {
     kiosks: kiosks.flatMap((k) =>
@@ -162,6 +186,12 @@ function shape(
           ],
     ),
     cards: cards.map((c) => ({ id: c.id, userId: c.user_id, assignedAt: c.assigned_at })),
+    revokedCards: revoked.map((c) => ({
+      id: c.id,
+      userId: c.user_id,
+      assignedAt: c.assigned_at,
+      revokedAt: c.revoked_at,
+    })),
     pinUsers: pins,
   };
 }
@@ -211,14 +241,19 @@ export function resetKioskAdminStateForTests(): void {
   rpcMissing = false;
 }
 
-/** Načíta kiosky, aktívne karty a zamestnancov s PIN-om: jedným POST dopytom, záloha len pri chýbajúcej funkcii. */
+/** Načíta kiosky, aktívne a zrušené karty a zamestnancov s PIN-om: jedným POST dopytom, záloha len pri chýbajúcej funkcii. */
 export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promise<KioskAdminData> {
   if (!rpcMissing) {
     const res = await reader.rpc("kiosk_admin_overview");
     if (!res.error) {
       const parsed = overviewSchema.safeParse(res.data);
       if (!parsed.success) throw new Error(INVALID_KIOSK_ADMIN_MESSAGE);
-      return shape(parsed.data.kiosks, parsed.data.cards, parsed.data.pin_users);
+      return shape(
+        parsed.data.kiosks,
+        parsed.data.cards,
+        parsed.data.pin_users,
+        parsed.data.revoked_cards,
+      );
     }
     // Chyba spojenia, 401, oprávnenie, 500…: bez zálohy, chybu spracuje volajúci.
     if (!isMissingFunction(res.error))

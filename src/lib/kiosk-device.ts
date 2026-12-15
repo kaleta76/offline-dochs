@@ -1,0 +1,102 @@
+// Údaje zariadenia kiosku v IndexedDB `dochadzka-kiosk` (obchod `meta`): kľúč zariadenia a lokálna kópia
+// synchronizácie (zoznam kariet). Kiosk nemá účet: k serveru sa preukazuje len kľúčom zariadenia v každom volaní,
+// server pozná jeho SHA-256 odtlačok. Kľúč ani kópia sa nikdy nezapisujú do logov ani nezobrazujú.
+//
+// Kópia obsahuje `card_key` (kľúč organizácie na výpočet odtlačkov kariet) a zoznam `odtlačok → osobné číslo SAP`.
+// Bez nej by kiosk offline nevedel, čia je karta. Neobsahuje čísla kariet ani mená. Kiosk preto patrí na chránené miesto;
+// zrušenie kiosku v Správe (`kiosk_revoke`) mu pri ďalšej synchronizácii kľúč aj zoznam odoberie.
+
+import { ensurePersistent } from "./device";
+import { generateDeviceKey, isDeviceKey, type KioskCard, type KioskSync } from "./kiosk-api";
+import { isCardKey } from "./kiosk-card";
+import { metaDelete, metaGet, metaPut } from "./kiosk-db";
+
+const KEY_META = "device_key";
+const SYNC_META = "sync";
+
+/** Kľúč zariadenia, ak už existuje a má správny tvar. */
+export async function getKioskDeviceKey(): Promise<string | null> {
+  const value = await metaGet<string>(KEY_META);
+  return isDeviceKey(value) ? value : null;
+}
+
+/**
+ * Vráti kľúč zariadenia; ak ešte nie je, vytvorí ho a uloží. Zároveň požiada prehliadač o trvalé úložisko
+ * (bez neho by mohol údaje pri nedostatku miesta zmazať; výsledok je len informácia, kiosk funguje aj bez neho).
+ */
+export async function getOrCreateKioskDeviceKey(): Promise<{
+  key: string;
+  created: boolean;
+  persisted: boolean;
+}> {
+  const existing = await getKioskDeviceKey();
+  if (existing) return { key: existing, created: false, persisted: await ensurePersistent() };
+  const key = generateDeviceKey();
+  await metaPut(KEY_META, key);
+  return { key, created: true, persisted: await ensurePersistent() };
+}
+
+export interface KioskSnapshot {
+  kioskId: string;
+  label: string | null;
+  /** Kľúč organizácie na výpočet odtlačkov kariet (64 hex znakov). */
+  cardKey: string;
+  cards: KioskCard[];
+  /** Kedy kiosk kópiu stiahol (hodiny zariadenia, ISO 8601). */
+  fetchedAt: string;
+  /** Čas servera − čas zariadenia v čase stiahnutia (ms). Slúži len na upozornenie na chybné hodiny. */
+  clockOffsetMs: number;
+}
+
+/**
+ * Z odpovede `kiosk_sync` urobí kópiu na uloženie. Odpoveď bez `card_key` (kiosk ešte nie je schválený alebo ho
+ * správca zrušil) kópiu nevytvorí: `null` znamená „nemá čo ukladať“ a volajúci starú kópiu zmaže alebo ponechá podľa stavu.
+ */
+export function snapshotFromSync(sync: KioskSync, now: Date = new Date()): KioskSnapshot | null {
+  if (!isCardKey(sync.cardKey)) return null;
+  const server = Date.parse(sync.serverTime);
+  return {
+    kioskId: sync.kioskId,
+    label: sync.label,
+    cardKey: sync.cardKey,
+    cards: sync.cards,
+    fetchedAt: now.toISOString(),
+    clockOffsetMs: Number.isFinite(server) ? server - now.getTime() : 0,
+  };
+}
+
+export async function saveKioskSnapshot(snapshot: KioskSnapshot): Promise<void> {
+  await metaPut(SYNC_META, snapshot);
+}
+
+const isSnapshot = (v: unknown): v is KioskSnapshot => {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return (
+    typeof s["kioskId"] === "string" &&
+    isCardKey(s["cardKey"]) &&
+    Array.isArray(s["cards"]) &&
+    typeof s["fetchedAt"] === "string" &&
+    typeof s["clockOffsetMs"] === "number"
+  );
+};
+
+export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
+  const value = await metaGet<unknown>(SYNC_META);
+  return isSnapshot(value) ? value : null;
+}
+
+/** Zmaže lokálnu kópiu (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
+export const clearKioskSnapshot = () => metaDelete(SYNC_META);
+
+/** Karta podľa odtlačku, alebo undefined, ak ju zoznam nepozná. */
+export const findKioskCard = (snapshot: KioskSnapshot | null, fp: string): KioskCard | undefined =>
+  snapshot?.cards.find((c) => c.fp === fp);
+
+/** Rozdiel hodín zariadenia a servera v minútach (kladné = zariadenie ide pozadu), zaokrúhlený. */
+export const clockSkewMinutes = (snapshot: KioskSnapshot): number =>
+  Math.round(snapshot.clockOffsetMs / 60_000);
+
+/** Hodiny sa líšia o viac než `limitMinutes` (predvolene 5): kiosk má ukázať upozornenie, razenia sa neblokujú. */
+export const clockLooksWrong = (snapshot: KioskSnapshot, limitMinutes = 5): boolean =>
+  Math.abs(clockSkewMinutes(snapshot)) > limitMinutes;

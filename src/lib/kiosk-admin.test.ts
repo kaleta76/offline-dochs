@@ -167,10 +167,11 @@ describe("loadKioskAdmin", () => {
       },
     ],
     cards: [{ id: "c1", userId: "u1", assignedAt: "2026-12-15T11:00:00Z" }],
+    revokedCards: [],
     pinUsers: ["u1"],
   };
 
-  it("hlavná cesta: jeden POST na RPC kiosk_admin_overview, tabuľky sa nečítajú", async () => {
+  it("hlavná cesta so staršou funkciou z 0025 (bez revoked_cards): jeden POST, zrušené karty prázdne, tabuľky sa nečítajú", async () => {
     const r = reader({
       overview: {
         data: {
@@ -183,6 +184,67 @@ describe("loadKioskAdmin", () => {
     });
     expect(await loadKioskAdmin(r.impl)).toEqual(expected);
     expect(r.rpcCalls).toEqual(["kiosk_admin_overview"]);
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("migrácia 0026: zrušené karty z poľa revoked_cards, v poradí od databázy", async () => {
+    const r = reader({
+      overview: {
+        data: {
+          kiosks: [kiosk],
+          cards: [card],
+          revoked_cards: [
+            {
+              id: "c3",
+              user_id: "u2",
+              assigned_at: "2026-12-10T08:00:00Z",
+              revoked_at: "2026-12-15T19:00:00Z",
+            },
+            {
+              id: "c2",
+              user_id: "u1",
+              assigned_at: "2026-12-12T08:00:00Z",
+              revoked_at: "2026-12-14T09:00:00Z",
+            },
+          ],
+          pin_users: ["u1"],
+        },
+        error: null,
+      },
+    });
+    expect(await loadKioskAdmin(r.impl)).toEqual({
+      ...expected,
+      revokedCards: [
+        {
+          id: "c3",
+          userId: "u2",
+          assignedAt: "2026-12-10T08:00:00Z",
+          revokedAt: "2026-12-15T19:00:00Z",
+        },
+        {
+          id: "c2",
+          userId: "u1",
+          assignedAt: "2026-12-12T08:00:00Z",
+          revokedAt: "2026-12-14T09:00:00Z",
+        },
+      ],
+    });
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("neplatná zrušená karta (chýba čas zrušenia) je chyba a nejde sa na zálohu", async () => {
+    const r = reader({
+      overview: {
+        data: {
+          kiosks: [],
+          cards: [],
+          revoked_cards: [{ id: "c2", user_id: "u1", assigned_at: "2026-12-12T08:00:00Z" }],
+          pin_users: [],
+        },
+        error: null,
+      },
+    });
+    await expect(loadKioskAdmin(r.impl)).rejects.toThrow(INVALID_KIOSK_ADMIN_MESSAGE);
     expect(r.calls).toHaveLength(0);
   });
 

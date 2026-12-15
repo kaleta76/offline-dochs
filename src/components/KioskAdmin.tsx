@@ -8,6 +8,7 @@ import type { KioskCall } from "@/lib/kiosk-api";
 import {
   CODE_RE,
   KIOSK_LABEL_MAX,
+  REVOKED_CARDS_SHOWN_MAX,
   approveKiosk,
   assignCard,
   describeAdminError,
@@ -28,8 +29,8 @@ type Notice = { kind: "ok" | "error"; text: string } | null;
 
 /**
  * Správa kioskov a kariet (karta Prevádzka): schválenie kiosku podľa kódu z jeho obrazovky, priradenie karty podľa kódu,
- * ktorý kiosk ukázal po priložení neznámej karty, zrušenie kiosku a karty, zrušenie kiosk PIN-u. Číslo karty ani jej odtlačok
- * sa tu nikdy neukazujú: správca vidí len osobné číslo a čas priradenia.
+ * ktorý kiosk ukázal po priložení neznámej karty, zrušenie kiosku a karty, zrušenie kiosk PIN-u a prehľad zrušených kariet. Číslo karty
+ * ani jej odtlačok sa tu nikdy neukazujú: správca vidí len osobné číslo a časy priradenia a zrušenia.
  */
 export function KioskAdmin({ people }: { people: AdminPerson[] }) {
   const { organization, session } = useAuth();
@@ -122,6 +123,7 @@ export function KioskAdmin({ people }: { people: AdminPerson[] }) {
 
   const kiosks = data.data?.kiosks ?? [];
   const cards = data.data?.cards ?? [];
+  const revokedCards = data.data?.revokedCards ?? [];
   const pinUsers = data.data?.pinUsers ?? [];
 
   return (
@@ -340,6 +342,41 @@ export function KioskAdmin({ people }: { people: AdminPerson[] }) {
               </div>
             )}
           </div>
+
+          {revokedCards.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold">Zrušené karty</h3>
+              <p className="text-xs text-muted-foreground">
+                Len prehľad, zrušená karta sa už nedá obnoviť. Zamestnanec dostane novú kartu (alebo
+                tú istú znova) priložením na kiosku a priradením kódom.
+                {revokedCards.length >= REVOKED_CARDS_SHOWN_MAX
+                  ? ` Zobrazuje sa posledných ${REVOKED_CARDS_SHOWN_MAX} zrušených kariet.`
+                  : ""}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b-2 border-foreground text-left text-xs uppercase">
+                      <th className="py-1">Osobné číslo</th>
+                      <th>Priradená</th>
+                      <th>Zrušená</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {revokedCards.map((c) => (
+                      <tr key={c.id} className="border-b border-border">
+                        <td className="num py-1.5 pr-2 font-semibold">
+                          {personnelLabel(byId.get(c.userId) ?? { id: c.userId, sap_id: null })}
+                        </td>
+                        <td className="pr-2">{fmt(c.assignedAt)}</td>
+                        <td className="pr-2">{fmt(c.revokedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {pinUsers.length > 0 && (
             <div className="space-y-2">

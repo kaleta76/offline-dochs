@@ -91,7 +91,8 @@ export type KioskRpc = (
 
 // Funkcie kiosku zatiaľ nie sú v generovanom src/integrations/supabase/types.ts (generuje ho Lovable z databázy),
 // preto sa volajú cez neutrálny tvar. Po pregenerovaní typov to ostane funkčné.
-const defaultRpc: KioskRpc = (fn, args) => (supabase as unknown as { rpc: KioskRpc }).rpc(fn, args);
+export const defaultKioskRpc: KioskRpc = (fn, args) =>
+  (supabase as unknown as { rpc: KioskRpc }).rpc(fn, args);
 
 const DEVICE_KEY_RE = /^[0-9a-f]{64}$/;
 export const isDeviceKey = (value: unknown): value is string =>
@@ -198,7 +199,7 @@ export function parsePinSet(data: unknown): KioskPinSetResult | null {
 export const isFinalRejection = (r: KioskPunchResult): r is KioskPunchRejection =>
   r !== "ok" && r !== "duplicate";
 
-async function call<T>(
+export async function kioskCall<T>(
   rpc: KioskRpc,
   fn: string,
   args: Record<string, unknown>,
@@ -232,17 +233,20 @@ async function call<T>(
   return { ok: true, value };
 }
 
-export const kioskRegister = (key: string, nameHint: string | null, rpc: KioskRpc = defaultRpc) =>
-  call(rpc, "kiosk_register", { _key: key, _name_hint: nameHint }, parseRegistration);
+export const kioskRegister = (
+  key: string,
+  nameHint: string | null,
+  rpc: KioskRpc = defaultKioskRpc,
+) => kioskCall(rpc, "kiosk_register", { _key: key, _name_hint: nameHint }, parseRegistration);
 
-export const kioskSync = (key: string, rpc: KioskRpc = defaultRpc) =>
-  call(rpc, "kiosk_sync", { _key: key }, parseSync);
+export const kioskSync = (key: string, rpc: KioskRpc = defaultKioskRpc) =>
+  kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
 
-export const kioskTap = (key: string, fp: string, rpc: KioskRpc = defaultRpc) =>
-  call(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);
+export const kioskTap = (key: string, fp: string, rpc: KioskRpc = defaultKioskRpc) =>
+  kioskCall(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);
 
-export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defaultRpc) =>
-  call(
+export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defaultKioskRpc) =>
+  kioskCall(
     rpc,
     "kiosk_punch",
     {
@@ -256,5 +260,9 @@ export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defa
     parsePunch,
   );
 
-export const kioskPinSet = (key: string, fp: string, pin: string, rpc: KioskRpc = defaultRpc) =>
-  call(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
+export const kioskPinSet = (
+  key: string,
+  fp: string,
+  pin: string,
+  rpc: KioskRpc = defaultKioskRpc,
+) => kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);

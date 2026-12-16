@@ -6,12 +6,13 @@
 // sa preto neodvodzuje od navigator.onLine (sieť v zariadení môže fungovať, kým server za tunelom nebeží).
 //
 // Beh odosielania fronty razení (kiosk-queue.ts) sa spúšťa tu, jeden na celú stránku.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { kioskRegister, kioskSync } from "./kiosk-api";
 import {
   clearKioskSnapshot,
   getOrCreateKioskDeviceKey,
   loadKioskSnapshot,
+  replaceKioskDeviceKey,
   saveKioskSnapshot,
   snapshotFromSync,
   type KioskSnapshot,
@@ -48,11 +49,19 @@ const initial: KioskDevice = {
   storageFailed: false,
 };
 
+export interface KioskDeviceControls extends KioskDevice {
+  /**
+   * Znovu-spárovanie zrušeného kiosku: vymení kľúč zariadenia za nový (server zrušený kľúč nikdy nepovolí) a požiada
+   * o nový párovací kód. Funguje len vo fáze „revoked“. Fronta razení ostáva. Vráti false, ak sa kľúč nepodarilo vymeniť.
+   */
+  repair: () => Promise<boolean>;
+}
+
 /** Odstup ďalšieho pokusu po `failures` po sebe idúcich zlyhaniach: 3 s, 6 s, 12 s … najviac 60 s. */
 export const retryDelay = (failures: number): number =>
   Math.min(RETRY_MIN_MS * 2 ** Math.max(0, failures - 1), RETRY_MAX_MS);
 
-export function useKioskDevice(): KioskDevice {
+export function useKioskDevice(): KioskDeviceControls {
   const [state, setState] = useState<KioskDevice>(initial);
   const keyRef = useRef<string | null>(null);
   const failures = useRef(0);
@@ -88,6 +97,8 @@ export function useKioskDevice(): KioskDevice {
     try {
       const reg = await kioskRegister(key, null);
       if (stopped.current) return;
+      // Počas dopytu sa vymenil kľúč (znovu-spárovanie): odpoveď patrí starému kľúču, nový sa overí hneď po skončení.
+      if (keyRef.current !== key) return schedule(0);
       if (!reg.ok) return fail();
       if (reg.value.status === "pending") {
         failures.current = 0;
@@ -106,6 +117,7 @@ export function useKioskDevice(): KioskDevice {
         failures.current = 0;
         // Kópiu kariet zrušený kiosk nesmie držať; fronta razení ostáva (nikdy sa tu nemaže).
         await clearKioskSnapshot().catch(() => undefined);
+        if (keyRef.current !== key) return schedule(0);
         setState((s) => ({
           ...s,
           phase: "revoked",
@@ -118,6 +130,7 @@ export function useKioskDevice(): KioskDevice {
       }
       const sync = await kioskSync(key);
       if (stopped.current) return;
+      if (keyRef.current !== key) return schedule(0);
       if (!sync.ok) return fail();
       const snapshot = snapshotFromSync(sync.value);
       if (!snapshot) {
@@ -183,11 +196,45 @@ export function useKioskDevice(): KioskDevice {
     };
   }, []);
 
+  const repairing = useRef(false);
+  const phaseRef = useRef<KioskPhase>(state.phase);
+  useEffect(() => {
+    phaseRef.current = state.phase;
+  }, [state.phase]);
+
+  const repair = useCallback(async (): Promise<boolean> => {
+    if (phaseRef.current !== "revoked" || repairing.current || stopped.current) return false;
+    repairing.current = true;
+    try {
+      // Kópia kariet sa maže v replaceKioskDeviceKey skôr než sa vymení kľúč; fronta razení sa nedotkne.
+      const key = await replaceKioskDeviceKey();
+      if (stopped.current) return false;
+      keyRef.current = key;
+      failures.current = 0;
+      clearTimer();
+      setState((s) => ({
+        ...s,
+        key,
+        phase: "loading",
+        pairing: null,
+        snapshot: null,
+        serverReachable: null,
+        problem: null,
+      }));
+      void checkRef.current();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      repairing.current = false;
+    }
+  }, []);
+
   const revoked = state.phase === "revoked";
   useEffect(() => {
     if (!state.key || revoked) return;
     return startKioskSync(() => keyRef.current);
   }, [state.key, revoked]);
 
-  return state;
+  return useMemo(() => ({ ...state, repair }), [state, repair]);
 }

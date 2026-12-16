@@ -89,6 +89,19 @@ export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
 /** Zmaže lokálnu kópiu (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
 export const clearKioskSnapshot = () => metaDelete(SYNC_META);
 
+/**
+ * Znovu-spárovanie zrušeného kiosku. Server zrušený kľúč už nikdy nepovolí (`kiosk_register` ho vráti ako zrušený), preto
+ * kiosk dostane nový kľúč: pre server je to nové zariadenie, ktoré správca schváli kódom. Kópia kariet sa zmaže skôr než
+ * sa vymení kľúč, aby po prerušení nezostal nový neschválený kľúč so starou kópiou. Fronta razení sa nedotkne: razenia
+ * sa po schválení odošlú novým kľúčom (server ich posudzuje podľa platnosti karty v čase razenia).
+ */
+export async function replaceKioskDeviceKey(): Promise<string> {
+  await clearKioskSnapshot();
+  const key = generateDeviceKey();
+  await metaPut(KEY_META, key);
+  return key;
+}
+
 /** Karta podľa odtlačku, alebo undefined, ak ju zoznam nepozná. */
 export const findKioskCard = (snapshot: KioskSnapshot | null, fp: string): KioskCard | undefined =>
   snapshot?.cards.find((c) => c.fp === fp);

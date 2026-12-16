@@ -9,6 +9,7 @@ import {
   getKioskDeviceKey,
   getOrCreateKioskDeviceKey,
   loadKioskSnapshot,
+  replaceKioskDeviceKey,
   saveKioskSnapshot,
   snapshotFromSync,
 } from "./kiosk-device";
@@ -48,6 +49,27 @@ describe("device key", () => {
     const made = await getOrCreateKioskDeviceKey();
     expect(made.created).toBe(true);
     expect(isDeviceKey(made.key)).toBe(true);
+  });
+});
+
+describe("replacing the device key (re-pairing a revoked kiosk)", () => {
+  it("stores a new valid key that differs from the old one and drops the card copy", async () => {
+    const { key: oldKey } = await getOrCreateKioskDeviceKey();
+    await saveKioskSnapshot(snapshotFromSync(sync())!);
+
+    const newKey = await replaceKioskDeviceKey();
+
+    expect(isDeviceKey(newKey)).toBe(true);
+    expect(newKey).not.toBe(oldKey);
+    expect(await getKioskDeviceKey()).toBe(newKey);
+    expect(await loadKioskSnapshot()).toBeNull();
+    // the next start reuses the new key instead of making yet another one
+    expect(await getOrCreateKioskDeviceKey()).toMatchObject({ key: newKey, created: false });
+  });
+
+  it("works on a device that has no key yet", async () => {
+    const key = await replaceKioskDeviceKey();
+    expect(await getKioskDeviceKey()).toBe(key);
   });
 });
 

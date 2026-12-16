@@ -3,11 +3,17 @@ import {
   generateDeviceKey,
   isDeviceKey,
   isFinalRejection,
+  kioskLoginPunch,
+  kioskPinEnroll,
+  kioskPinLogin,
   kioskPinSet,
   kioskPunch,
   kioskRegister,
   kioskSync,
   kioskTap,
+  parseLoginPunch,
+  parsePinEnroll,
+  parsePinLogin,
   parsePunch,
   parseRegistration,
   parseSync,
@@ -86,7 +92,16 @@ describe("parseSync", () => {
         { fp: FP1, sapId: "9000001" },
         { fp: FP2, sapId: "9000002" },
       ],
+      pinLogin: false,
     });
+  });
+  it("pin_login: zapnuté, vypnuté, chýbajúce (starší server) aj nezmyselné", () => {
+    expect(parseSync({ ...base, pin_login: true })?.pinLogin).toBe(true);
+    expect(parseSync({ ...base, pin_login: false })?.pinLogin).toBe(false);
+    expect(parseSync({ ...base, pin_login: null })?.pinLogin).toBe(false);
+    // Nič iné než pravda nesmie zapnúť ponuku PIN-u.
+    expect(parseSync({ ...base, pin_login: "true" })).toBeNull();
+    expect(parseSync({ ...base, pin_login: 1 })).toBeNull();
   });
   it("organizácia bez kľúča: cardKey je null, zoznam môže byť prázdny", () => {
     expect(parseSync({ ...base, card_key: null, cards: [] })).toMatchObject({
@@ -115,12 +130,25 @@ describe("parseTap", () => {
       known: true,
       sapId: "9000001",
       lastPunch: { direction: "IN", code: "WORK", clientTime: "2026-12-12T07:00:00Z" },
+      hasPin: null,
     });
     expect(parseTap({ known: true, sap_id: "9000001", last_punch: null })).toEqual({
       known: true,
       sapId: "9000001",
       lastPunch: null,
+      hasPin: null,
     });
+  });
+  it("známa karta: has_pin (0027) sa prečíta; nezmyselná hodnota je neplatná odpoveď", () => {
+    expect(
+      parseTap({ known: true, sap_id: "9000001", last_punch: null, has_pin: true }),
+    ).toMatchObject({ hasPin: true });
+    expect(
+      parseTap({ known: true, sap_id: "9000001", last_punch: null, has_pin: false }),
+    ).toMatchObject({ hasPin: false });
+    expect(
+      parseTap({ known: true, sap_id: "9000001", last_punch: null, has_pin: "ano" }),
+    ).toBeNull();
   });
   it("neznáma karta: kód pre správcu", () => {
     expect(
@@ -276,5 +304,145 @@ describe("kľúč zariadenia", () => {
     expect(a).not.toBe(b);
     expect(isDeviceKey("ABC")).toBe(false);
     expect(isDeviceKey(undefined)).toBe(false);
+  });
+});
+
+describe("parsePinLogin", () => {
+  const LOGIN_ID = "00000000-0000-4000-8000-0000000000bb";
+  it("úspech: vstupenka, osobné číslo, posledné razenie a platnosť", () => {
+    expect(
+      parsePinLogin({
+        result: "ok",
+        login_id: LOGIN_ID,
+        sap_id: "9000003",
+        last_punch: { direction: "IN", code: "WORK", client_time: "2026-12-16T07:00:00Z" },
+        expires_at: "2026-12-16T07:01:30Z",
+      }),
+    ).toEqual({
+      result: "ok",
+      loginId: LOGIN_ID,
+      sapId: "9000003",
+      lastPunch: { direction: "IN", code: "WORK", clientTime: "2026-12-16T07:00:00Z" },
+      expiresAt: "2026-12-16T07:01:30Z",
+    });
+    expect(
+      parsePinLogin({ result: "ok", login_id: LOGIN_ID, sap_id: "9000003", last_punch: null }),
+    ).toEqual({
+      result: "ok",
+      loginId: LOGIN_ID,
+      sapId: "9000003",
+      lastPunch: null,
+      expiresAt: null,
+    });
+  });
+  it("neúspech je výsledok bez ďalších údajov", () => {
+    for (const result of ["bad_login", "disabled", "bad_request"] as const) {
+      expect(parsePinLogin({ result })).toEqual({ result });
+    }
+  });
+  it("úspech bez vstupenky či čísla, neznámy výsledok a zlé posledné razenie sú neplatná odpoveď", () => {
+    expect(parsePinLogin({ result: "ok", sap_id: "9000003" })).toBeNull();
+    expect(parsePinLogin({ result: "ok", login_id: LOGIN_ID })).toBeNull();
+    expect(
+      parsePinLogin({
+        result: "ok",
+        login_id: LOGIN_ID,
+        sap_id: "9000003",
+        last_punch: { direction: "X" },
+      }),
+    ).toBeNull();
+    expect(parsePinLogin({ result: "locked" })).toBeNull();
+    expect(parsePinLogin({})).toBeNull();
+  });
+});
+
+describe("parseLoginPunch a parsePinEnroll", () => {
+  it("pozná všetky výsledky razenia po prihlásení", () => {
+    for (const result of [
+      "ok",
+      "duplicate",
+      "bad_request",
+      "bad_code",
+      "closed_month",
+      "expired",
+      "not_valid",
+    ]) {
+      expect(parseLoginPunch({ result })?.result).toBe(result);
+    }
+    expect(parseLoginPunch({ result: "ok", sap_id: "9000003", punch_id: 5 })).toEqual({
+      result: "ok",
+      sapId: "9000003",
+    });
+    expect(parseLoginPunch({ result: "unknown_card" })).toBeNull();
+    expect(parseLoginPunch({})).toBeNull();
+  });
+  it("pozná výsledky prvého PIN-u", () => {
+    for (const result of ["ok", "bad_pin", "bad_login", "disabled", "bad_request"]) {
+      expect(parsePinEnroll({ result })).toBe(result);
+    }
+    expect(parsePinEnroll({ result: "already_set" })).toBeNull();
+    expect(parsePinEnroll(null)).toBeNull();
+  });
+});
+
+describe("kioskPinLogin, kioskLoginPunch, kioskPinEnroll", () => {
+  const LOGIN_ID = "00000000-0000-4000-8000-0000000000bb";
+  const UUID = "00000000-0000-4000-8000-0000000000cc";
+
+  it("kioskPinLogin posiela kľúč, osobné číslo a PIN pod názvami parametrov databázy", async () => {
+    const rpc = ok({ result: "bad_login" });
+    expect(await kioskPinLogin(DEVICE_KEY, "9000003", "264913", rpc)).toEqual({
+      ok: true,
+      value: { result: "bad_login" },
+    });
+    expect(rpc).toHaveBeenCalledWith("kiosk_pin_login", {
+      _key: DEVICE_KEY,
+      _sap: "9000003",
+      _pin: "264913",
+    });
+  });
+  it("kioskLoginPunch posiela vstupenku, kód, smer a UUID (bez času: ten určí server)", async () => {
+    const rpc = ok({ result: "ok", sap_id: "9000003" });
+    const res = await kioskLoginPunch(
+      DEVICE_KEY,
+      { loginId: LOGIN_ID, code: "WORK", direction: "IN", clientUuid: UUID },
+      rpc,
+    );
+    expect(res).toEqual({ ok: true, value: { result: "ok", sapId: "9000003" } });
+    expect(rpc).toHaveBeenCalledWith("kiosk_login_punch", {
+      _key: DEVICE_KEY,
+      _login_id: LOGIN_ID,
+      _code: "WORK",
+      _direction: "IN",
+      _client_uuid: UUID,
+    });
+  });
+  it("kioskPinEnroll posiela osobné číslo, kód a nový PIN", async () => {
+    const rpc = ok({ result: "ok" });
+    expect(await kioskPinEnroll(DEVICE_KEY, "9000003", "48291657", "264913", rpc)).toEqual({
+      ok: true,
+      value: "ok",
+    });
+    expect(rpc).toHaveBeenCalledWith("kiosk_pin_enroll", {
+      _key: DEVICE_KEY,
+      _sap: "9000003",
+      _code: "48291657",
+      _pin: "264913",
+    });
+  });
+  it("chyba spojenia je chyba (skús neskôr), nie výsledok; hlásenie neobsahuje PIN ani kľúč", async () => {
+    const rpc: KioskRpc = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const res = await kioskPinLogin(DEVICE_KEY, "9000003", "264913", rpc);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(JSON.stringify(res.error)).not.toContain("264913");
+      expect(JSON.stringify(res.error)).not.toContain(DEVICE_KEY);
+    }
+  });
+  it("neznáma odpoveď servera je bad_response", async () => {
+    const res = await kioskPinLogin(DEVICE_KEY, "9000003", "264913", ok({ result: "locked" }));
+    expect(res).toMatchObject({ ok: false, error: { kind: "bad_response" } });
   });
 });

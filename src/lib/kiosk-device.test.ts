@@ -9,6 +9,7 @@ import {
   getKioskDeviceKey,
   getOrCreateKioskDeviceKey,
   loadKioskSnapshot,
+  replaceKioskDeviceKey,
   saveKioskSnapshot,
   snapshotFromSync,
 } from "./kiosk-device";
@@ -24,6 +25,7 @@ const sync = (over: Partial<KioskSync> = {}): KioskSync => ({
   label: "Vchod A",
   cardKey: CARD_KEY,
   cards: [{ fp: FP_A, sapId: "9000001" }],
+  pinLogin: false,
   ...over,
 });
 
@@ -51,6 +53,27 @@ describe("device key", () => {
   });
 });
 
+describe("replacing the device key (re-pairing a revoked kiosk)", () => {
+  it("stores a new valid key that differs from the old one and drops the card copy", async () => {
+    const { key: oldKey } = await getOrCreateKioskDeviceKey();
+    await saveKioskSnapshot(snapshotFromSync(sync())!);
+
+    const newKey = await replaceKioskDeviceKey();
+
+    expect(isDeviceKey(newKey)).toBe(true);
+    expect(newKey).not.toBe(oldKey);
+    expect(await getKioskDeviceKey()).toBe(newKey);
+    expect(await loadKioskSnapshot()).toBeNull();
+    // the next start reuses the new key instead of making yet another one
+    expect(await getOrCreateKioskDeviceKey()).toMatchObject({ key: newKey, created: false });
+  });
+
+  it("works on a device that has no key yet", async () => {
+    const key = await replaceKioskDeviceKey();
+    expect(await getKioskDeviceKey()).toBe(key);
+  });
+});
+
 describe("snapshot", () => {
   it("is built from kiosk_sync with the clock offset and round-trips through storage", async () => {
     const now = new Date("2026-12-15T08:00:00.000Z");
@@ -60,6 +83,7 @@ describe("snapshot", () => {
       label: "Vchod A",
       cardKey: CARD_KEY,
       cards: [{ fp: FP_A, sapId: "9000001" }],
+      pinLogin: false,
       fetchedAt: "2026-12-15T08:00:00.000Z",
       clockOffsetMs: 5 * 60_000,
     });
@@ -68,6 +92,18 @@ describe("snapshot", () => {
     expect(await loadKioskSnapshot()).toEqual(snap);
     await clearKioskSnapshot();
     expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("keeps the pin_login switch and treats a snapshot stored before 0027 as switched off", async () => {
+    const on = snapshotFromSync(sync({ pinLogin: true }), new Date("2026-12-15T08:00:00.000Z"))!;
+    expect(on.pinLogin).toBe(true);
+    await saveKioskSnapshot(on);
+    expect((await loadKioskSnapshot())?.pinLogin).toBe(true);
+    // Kópia uložená staršou verziou kiosku pole nemá.
+    const { pinLogin: _omit, ...old } = on;
+    void _omit;
+    await metaPut("sync", old);
+    expect((await loadKioskSnapshot())?.pinLogin).toBe(false);
   });
 
   it("is not created when the server sent no card key (kiosk not approved or revoked)", () => {

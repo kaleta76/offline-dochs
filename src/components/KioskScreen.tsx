@@ -6,6 +6,7 @@ import {
   Coffee,
   Footprints,
   Home,
+  KeyRound,
   LogIn,
   LogOut,
   Nfc,
@@ -25,7 +26,8 @@ import {
   type ReaderSnapshot,
   type SocketLike,
 } from "@/lib/card-reader";
-import { kioskTap, type KioskTap } from "@/lib/kiosk-api";
+import { KioskPinFlow, type PinFlowKind, type PinLoggedIn } from "@/components/KioskPin";
+import { kioskLoginPunch, kioskTap, type KioskTap } from "@/lib/kiosk-api";
 import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
 import { clockLooksWrong, clockSkewMinutes, findKioskCard } from "@/lib/kiosk-device";
 import {
@@ -59,10 +61,22 @@ type LastPunch = Extract<KioskTap, { known: true }>["lastPunch"];
 type Screen =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "known"; fp: string; sapId: string; last: LastPunch }
+  | {
+      kind: "known";
+      /** Odtlačok priloženej karty; po prihlásení PIN-om (`login`) ho niet. */
+      fp: string | null;
+      sapId: string;
+      last: LastPunch;
+      /** Má držiteľ karty kiosk PIN (z odpovede servera); null = nevieme. */
+      hasPin: boolean | null;
+      /** Vstupenka po prihlásení PIN-om: razenie ide priamo na server (nie cez frontu). */
+      login: { loginId: string } | null;
+    }
+  | { kind: "pin"; flow: PinFlowKind }
+  | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
   | { kind: "unknown-offline"; short: string }
-  | { kind: "done"; label: string; sapId: string; time: Date }
+  | { kind: "done"; label: string; sapId: string; time: Date; direct: boolean }
   | { kind: "error"; message: string };
 
 const IDLE: Screen = { kind: "idle" };
@@ -174,6 +188,79 @@ function useKioskReader(
 const band = "w-full px-6 py-2 text-center text-sm font-bold";
 
 /**
+ * Okno zrušeného kiosku: povie, čo sa stalo a čo robiť. Znovu-spárovanie vymení kľúč zariadenia za nový a ukáže nový
+ * párovací kód, ktorý musí v Správe schváliť správca; samo nič nepovoľuje. Čakajúce razenia ostávajú v zariadení.
+ */
+function RevokedNotice({
+  waiting,
+  onRepair,
+}: {
+  waiting: number;
+  onRepair: () => Promise<boolean>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const repair = async () => {
+    setBusy(true);
+    setFailed(false);
+    const done = await onRepair();
+    // Po úspechu okno zmizne (kiosk prejde na párovanie), preto sa stav vracia len pri neúspechu.
+    if (!done) {
+      setBusy(false);
+      setFailed(true);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-2xl space-y-4" data-testid="revoked-notice">
+      <p className="text-4xl font-black uppercase">Kiosk je odpojený</p>
+      <p className="text-lg text-muted-foreground">
+        Správca tento kiosk odpojil, preto sa na ňom nedá raziť. Ak má kiosk ďalej slúžiť, spárujte
+        ho znova: zobrazí sa nový kód, ktorý správca zadá v Správe. Inak sa obráťte na správcu.
+      </p>
+      {waiting > 0 && (
+        <p className="text-base font-semibold" data-testid="revoked-waiting">
+          Čakajúce razenia ({waiting}) ostávajú uložené v kiosku a odošlú sa po novom schválení.
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="text-base font-bold text-destructive">
+          Nové párovanie sa nepodarilo pripraviť. Skúste to znova.
+        </p>
+      )}
+      {!confirming ? (
+        <Button size="lg" onClick={() => setConfirming(true)}>
+          Spárovať znova
+        </Button>
+      ) : (
+        <div className="space-y-3 border-2 border-foreground p-4">
+          <p className="text-lg font-bold">Spárovať tento kiosk znova?</p>
+          <p className="text-base text-muted-foreground">
+            Kiosk dostane nový párovací kód a nebude raziť, kým ho správca neschváli.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button size="lg" disabled={busy} onClick={() => void repair()}>
+              Áno, spárovať
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              Späť
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Obrazovka kiosku (/kiosk): zamestnanec priloží kartu, ukáže sa jeho osobné číslo a razenie sa zapíše až ťuknutím na tlačidlo.
  * Kiosk nemá účet ani reláciu (kľúč zariadenia, lokálna kópia kariet, pozri use-kiosk-device.ts). Razenie sa najprv uloží do
  * lokálnej fronty (kiosk-queue.ts) a odošle sa, keď server odpovedá; číslo karty sa nikam neukladá ani neposiela, len odtlačok.
@@ -224,12 +311,12 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     if (fp === null || n !== seq.current) return;
     const local = findKioskCard(d.snapshot, fp);
     if (local) {
-      setScreen({ kind: "known", fp, sapId: local.sapId, last: null });
-      // Posledné razenie je len informácia navyše: bez servera sa nezobrazí a tlačidlá fungujú tak či tak.
+      setScreen({ kind: "known", fp, sapId: local.sapId, last: null, hasPin: null, login: null });
+      // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
       void kioskTap(d.key, fp).then((tap) => {
         if (n !== seq.current || !tap.ok || !tap.value.known) return;
-        const last = tap.value.lastPunch;
-        setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last } : s));
+        const { lastPunch: last, hasPin } = tap.value;
+        setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
       });
       return;
     }
@@ -240,7 +327,14 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     if (!tap.ok) {
       setScreen({ kind: "unknown-offline", short });
     } else if (tap.value.known) {
-      setScreen({ kind: "known", fp, sapId: tap.value.sapId, last: tap.value.lastPunch });
+      setScreen({
+        kind: "known",
+        fp,
+        sapId: tap.value.sapId,
+        last: tap.value.lastPunch,
+        hasPin: tap.value.hasPin,
+        login: null,
+      });
     } else {
       setScreen({
         kind: "unknown",
@@ -253,21 +347,86 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
 
   const { reader, connect } = useKioskReader(handleCard, createSocket);
 
+  // Razenie po prihlásení PIN-om, ktoré server nepotvrdil (výpadok spojenia): opakovanie s tým istým UUID je bezpečné,
+  // server druhé razenie nezapíše, ale vráti `duplicate`.
+  const pendingLoginPunch = useRef<{
+    loginId: string;
+    code: string;
+    dir: string;
+    uuid: string;
+  } | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+
+  async function punchWithLogin(a: TerminalAction, loginId: string, sapId: string) {
+    const d = deviceRef.current;
+    if (!d.key) return;
+    const prev = pendingLoginPunch.current;
+    const uuid =
+      prev && prev.loginId === loginId && prev.code === a.code && prev.dir === a.dir
+        ? prev.uuid
+        : crypto.randomUUID();
+    pendingLoginPunch.current = { loginId, code: a.code, dir: a.dir, uuid };
+    setLoginNotice(null);
+    const res = await kioskLoginPunch(d.key, {
+      loginId,
+      code: a.code,
+      direction: a.dir,
+      clientUuid: uuid,
+    });
+    if (!res.ok) {
+      setLoginNotice("Spojenie so serverom zlyhalo. Skúste to znova, razenie sa nezapíše dvakrát.");
+      return;
+    }
+    pendingLoginPunch.current = null;
+    seq.current += 1;
+    switch (res.value.result) {
+      case "ok":
+      case "duplicate":
+        setScreen({ kind: "done", label: a.label, sapId, time: new Date(), direct: true });
+        return;
+      case "closed_month":
+        setScreen({ kind: "error", message: "Mesiac je uzavretý. Obráťte sa na správcu." });
+        return;
+      case "expired":
+      case "not_valid":
+        setScreen({ kind: "error", message: "Prihlásenie vypršalo. Prihláste sa znova." });
+        return;
+      default:
+        setScreen({
+          kind: "error",
+          message: "Razenie sa nepodarilo zapísať. Obráťte sa na správcu.",
+        });
+    }
+  }
+
   async function punch(a: TerminalAction) {
     if (locked.current || screen.kind !== "known") return;
     locked.current = true;
     setBusy(true);
-    const { fp, sapId } = screen;
+    const { fp, sapId, login } = screen;
     try {
+      if (login) {
+        await punchWithLogin(a, login.loginId, sapId);
+        return;
+      }
+      if (fp === null) return;
       // Zápis do lokálnej fronty prebehne skôr, než sa ukáže potvrdenie; razenie sa nikdy potichu nezahodí.
       const item = await enqueueKioskPunch({ fp, code: a.code, direction: a.dir });
       void triggerKioskSync();
       seq.current += 1;
-      setScreen({ kind: "done", label: a.label, sapId, time: new Date(item.client_time) });
+      setScreen({
+        kind: "done",
+        label: a.label,
+        sapId,
+        time: new Date(item.client_time),
+        direct: false,
+      });
     } catch {
       setScreen({
         kind: "error",
-        message: "Záznam sa nepodarilo uložiť. Priložte kartu a skúste znova.",
+        message: login
+          ? "Razenie sa nepodarilo zapísať. Prihláste sa znova."
+          : "Záznam sa nepodarilo uložiť. Priložte kartu a skúste znova.",
       });
     } finally {
       locked.current = false;
@@ -275,12 +434,38 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     }
   }
 
+  const exitToIdle = useCallback(() => {
+    seq.current += 1;
+    pendingLoginPunch.current = null;
+    setLoginNotice(null);
+    setScreen(IDLE);
+  }, []);
+
+  const onLoggedIn = useCallback((login: PinLoggedIn) => {
+    seq.current += 1;
+    pendingLoginPunch.current = null;
+    setLoginNotice(null);
+    setScreen({
+      kind: "known",
+      fp: null,
+      sapId: login.sapId,
+      last: login.lastPunch,
+      hasPin: true,
+      login: { loginId: login.loginId },
+    });
+  }, []);
+
   const serverDown = device.serverReachable === false || queue.failures > 0;
+  // PIN sa overuje na serveri, preto sa ponúka len keď organizácia prihlásenie PIN-om zapla a server odpovedá.
+  const pinAvailable = device.snapshot?.pinLogin === true && device.serverReachable !== false;
   const skew =
     device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
 
   return (
-    <main className="flex min-h-screen flex-col bg-background text-foreground" data-testid="kiosk">
+    <main
+      className="kiosk-no-cursor flex min-h-screen flex-col bg-background text-foreground"
+      data-testid="kiosk"
+    >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
         <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
         <div className="text-sm font-semibold">{device.snapshot?.label ?? "Kiosk"}</div>
@@ -338,10 +523,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         )}
 
         {device.phase === "revoked" && (
-          <div className="space-y-3">
-            <p className="text-4xl font-black uppercase">Kiosk je odpojený</p>
-            <p className="text-lg text-muted-foreground">Obráťte sa na správcu.</p>
-          </div>
+          <RevokedNotice waiting={queue.pending} onRepair={device.repair} />
         )}
 
         {device.phase === "active" && screen.kind === "idle" && (
@@ -355,7 +537,41 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               {now?.toLocaleDateString("sk-SK", { weekday: "long", day: "numeric", month: "long" })}
             </div>
             <ReaderLine reader={reader} onConnect={connect} />
+            {pinAvailable && (
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => {
+                  seq.current += 1;
+                  setScreen({ kind: "pin", flow: "login" });
+                }}
+              >
+                <KeyRound className="mr-2 h-5 w-5" aria-hidden />
+                Zabudnutá karta
+              </Button>
+            )}
           </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "pin" && device.key && (
+          <KioskPinFlow
+            key={screen.flow}
+            kind={screen.flow}
+            deviceKey={device.key}
+            onLoggedIn={onLoggedIn}
+            onSwitch={(to) => setScreen({ kind: "pin", flow: to })}
+            onExit={exitToIdle}
+          />
+        )}
+
+        {device.phase === "active" && screen.kind === "pin-set" && device.key && (
+          <KioskPinFlow
+            kind="set"
+            deviceKey={device.key}
+            fp={screen.fp}
+            sapId={screen.sapId}
+            onExit={exitToIdle}
+          />
         )}
 
         {device.phase === "active" && screen.kind === "checking" && (
@@ -403,15 +619,34 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                 );
               })}
             </div>
-            <Button
-              variant="outline"
-              onClick={() => {
-                seq.current += 1;
-                setScreen(IDLE);
-              }}
-            >
-              Zrušiť
-            </Button>
+            {loginNotice && screen.login && (
+              <p
+                role="alert"
+                className="text-lg font-bold text-destructive"
+                data-testid="login-notice"
+              >
+                {loginNotice}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-center gap-3">
+              {pinAvailable && screen.fp !== null && screen.hasPin === false && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    if (screen.fp === null) return;
+                    seq.current += 1;
+                    setScreen({ kind: "pin-set", fp: screen.fp, sapId: screen.sapId });
+                  }}
+                >
+                  <KeyRound className="mr-2 h-4 w-4" aria-hidden />
+                  Nastaviť PIN (záloha)
+                </Button>
+              )}
+              <Button variant="outline" onClick={exitToIdle}>
+                Zrušiť
+              </Button>
+            </div>
           </div>
         )}
 
@@ -447,7 +682,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             <div className="num text-7xl font-bold">{timeOf(screen.time)}</div>
             <p className="num text-2xl font-bold">{screen.sapId}</p>
             <p role="status" className="text-lg text-muted-foreground">
-              {serverDown
+              {serverDown && !screen.direct
                 ? "Zaevidované v kiosku, odošle sa po obnovení spojenia."
                 : "Zaevidované."}
             </p>

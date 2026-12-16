@@ -141,6 +141,13 @@
   .num { font-family: var(--app-font-mono); font-variant-numeric: tabular-nums; }
 }
 
+/* Kiosk (/kiosk): ovláda sa dotykom, ukazovateľ myši sa nemá ukazovať. Pravidlo je mimo vrstiev a s !important,
+   aby prebilo aj `cursor-pointer` a `disabled:cursor-not-allowed` na tlačidlách. */
+.kiosk-no-cursor,
+.kiosk-no-cursor * {
+  cursor: none !important;
+}
+
 @media print {
   .no-print { display: none !important; }
   body { background: white; }

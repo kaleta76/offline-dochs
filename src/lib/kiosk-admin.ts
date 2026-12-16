@@ -1,18 +1,23 @@
-// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácie 0024, 0025 a 0026).
+// Správa kioskov a kariet pre správcu (karta Prevádzka v Správe, migrácie 0024, 0025, 0026 a 0027).
 //
-// Zápisy sú funkcie `kiosk_approve`, `kiosk_revoke`, `card_assign`, `card_revoke`, `kiosk_pin_reset`: všetky sú POST dopyty
+// Zápisy sú funkcie `kiosk_approve`, `kiosk_revoke`, `card_assign`, `card_revoke`, `kiosk_pin_reset` a od migrácie 0027 `app_punch_set`,
+// `app_punch_set_many`, `app_punch_enable_all`, `kiosk_org_options_set`, `kiosk_pin_invite`: všetky sú POST dopyty
 // (prejdú aj firemným proxy) a o oprávnení a limitoch rozhoduje databáza. Zoznamy kioskov, aktívnych kariet a PIN-ov sú len pohodlie
 // pre zrušenie a prehľad. Čítajú sa jedným POST dopytom (RPC `kiosk_admin_overview`, migrácia 0025). Ak funkcia v databáze ešte nie je
 // (PGRST202), použije sa záloha: čítanie vybraných stĺpcov z tabuliek, ktoré správcovi sprístupnila migrácia 0024 (`select=`; tieto GET
 // dopyty môže firemný proxy zatvárať). Pri chybe spojenia sa záloha zámerne NEPOUŽIJE: zlyhala by rovnako.
 // Zrušené karty (migrácia 0026, pole `revoked_cards`) vracia len RPC; so staršou funkciou alebo zálohou je zoznam prázdny a sekcia sa skryje.
+// Voľby razenia a PIN-u (migrácia 0027, polia `options`, `punch_options`, `pin_locked`, `pin_invites`) vracia tiež len RPC; bez nich je
+// `options` null a Správa panel „Razenie a kiosk PIN“ nezobrazí.
 // Karta ani PIN sa tu nikdy neukazujú, len osobné číslo a čas priradenia; nikdy sa nečíta `card_fp`, kľúč zariadenia ani párovací kód.
+// Kód na prvý PIN (`kiosk_pin_invite`) vráti databáza jediný raz: nikdy sa nedáva do vyrovnávacej pamäte dopytov, logov ani úložiska.
 //
 // Funkcie kiosku zatiaľ nie sú v generovanom src/integrations/supabase/types.ts, preto sa volajú cez neutrálny tvar.
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { isMissingFunction } from "./rpc-helpers";
 import {
+  KIOSK_INVITE_CODE_RE,
   defaultKioskRpc,
   kioskCall,
   type KioskCall,
@@ -64,6 +69,63 @@ export const revokeCard = (cardId: string, rpc: KioskRpc = defaultKioskRpc) =>
 export const resetKioskPin = (userId: string, rpc: KioskRpc = defaultKioskRpc) =>
   kioskCall(rpc, "kiosk_pin_reset", { _user: userId }, done);
 
+// ----------------------------------------------------------------------------------------------- zápisy z migrácie 0027
+
+const countOf = (data: unknown): number | null =>
+  typeof data === "number" && Number.isInteger(data) && data >= 0 ? data : null;
+
+/** Najviac zamestnancov v jednom volaní `app_punch_set_many` (limit databázy). */
+export const APP_PUNCH_MANY_MAX = 500;
+
+/** Voľba „razenie z aplikácie“ pre jedného zamestnanca. */
+export const setAppPunch = (userId: string, allowed: boolean, rpc: KioskRpc = defaultKioskRpc) =>
+  kioskCall(rpc, "app_punch_set", { _user: userId, _allowed: allowed }, done);
+
+/** Voľba pre zoznam zamestnancov jedným krokom (všetko alebo nič). Vráti počet zmenených. */
+export const setAppPunchMany = (
+  userIds: string[],
+  allowed: boolean,
+  rpc: KioskRpc = defaultKioskRpc,
+): Promise<KioskCall<number>> =>
+  kioskCall(rpc, "app_punch_set_many", { _users: userIds, _allowed: allowed }, countOf);
+
+/** Núdzovo: razenie z aplikácie sa zapne všetkým v organizácii. Vráti počet zamestnancov. */
+export const enableAppPunchAll = (rpc: KioskRpc = defaultKioskRpc): Promise<KioskCall<number>> =>
+  kioskCall(rpc, "app_punch_enable_all", {}, countOf);
+
+/** Voľby organizácie; vynechaná hodnota sa nemení. */
+export const setKioskOrgOptions = (
+  options: { appPunchDefault?: boolean; pinLogin?: boolean },
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_org_options_set",
+    { _app_punch_default: options.appPunchDefault ?? null, _pin_login: options.pinLogin ?? null },
+    done,
+  );
+
+export interface KioskPinInvite {
+  /** Osemmiestny kód. Databáza ho vráti jediný raz. */
+  code: string;
+  expiresAt: string;
+}
+
+function parseInvite(data: unknown): KioskPinInvite | null {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  const { code, expires_at: expiresAt } = data as Record<string, unknown>;
+  if (typeof code !== "string" || !KIOSK_INVITE_CODE_RE.test(code)) return null;
+  if (typeof expiresAt !== "string" || Number.isNaN(Date.parse(expiresAt))) return null;
+  return { code, expiresAt };
+}
+
+/** Vydá jednorazový kód na prvý PIN zamestnanca (platí 24 hodín). Správca ho odovzdá osobne. */
+export const inviteKioskPin = (
+  userId: string,
+  rpc: KioskRpc = defaultKioskRpc,
+): Promise<KioskCall<KioskPinInvite>> =>
+  kioskCall(rpc, "kiosk_pin_invite", { _user: userId }, parseInvite);
+
 /**
  * Text chyby pre správcu. Hlásenia, ktoré písala databáza (RAISE EXCEPTION, kód P0001), sú zrozumiteľné slovenské vety
  * („Kód neplatí alebo vypršal…“, „Zamestnanec má už dve aktívne karty…“), preto sa ukážu; ostatné chyby majú vlastný text,
@@ -73,6 +135,8 @@ export function describeAdminError(error: KioskCallError): string {
   if (error.kind === "transport" || error.kind === "certificate")
     return "Spojenie so serverom zlyhalo. Skúste to znova.";
   if (error.code === "P0001" && error.message.trim()) return error.message.trim().slice(0, 300);
+  if (error.code === "PGRST202")
+    return "Táto funkcia ešte nie je v databáze (chýba migrácia 0027). Obráťte sa na správcu servera.";
   if (error.code === "42501") return "Na túto akciu nemáte oprávnenie.";
   if (error.code === "28000") return "Prihlásenie vypršalo. Prihláste sa znova.";
   return "Akcia sa nepodarila. Skúste to znova.";
@@ -105,6 +169,32 @@ export interface AdminRevokedCard {
   revokedAt: string;
 }
 
+/** Voľby organizácie z migrácie 0027. */
+export interface KioskOrgOptions {
+  /** Predvolená hodnota „razenie z aplikácie“ pre zamestnancov bez vlastnej voľby. */
+  appPunchDefault: boolean;
+  /** Prihlásenie osobným číslom a PIN-om na kioskoch. */
+  pinLogin: boolean;
+}
+
+/** Vlastná voľba „razenie z aplikácie“ zamestnanca (chýbajúci riadok = predvolená hodnota organizácie). */
+export interface AdminPunchOption {
+  userId: string;
+  appPunch: boolean;
+}
+
+/** Zamestnanec so zámkom PIN-u; `untilReset` = zámok trvá, kým PIN nezruší správca (15 chýb za sebou). */
+export interface AdminPinLock {
+  userId: string;
+  untilReset: boolean;
+}
+
+/** Otvorený kód na prvý PIN (kód sa nikdy nevracia, len že existuje a dokedy platí). */
+export interface AdminPinInvite {
+  userId: string;
+  expiresAt: string;
+}
+
 export interface KioskAdminData {
   kiosks: AdminKiosk[];
   /** Len aktívne karty. */
@@ -113,7 +203,19 @@ export interface KioskAdminData {
   revokedCards: AdminRevokedCard[];
   /** Zamestnanci, ktorí majú nastavený kiosk PIN. */
   pinUsers: string[];
+  /** Migrácia 0027: voľby organizácie; `null` = databáza ešte nemá 0027 (panel razenia a PIN-u sa skryje). */
+  options: KioskOrgOptions | null;
+  /** Vlastné voľby „razenie z aplikácie“; so staršou databázou prázdne. */
+  punchOptions: AdminPunchOption[];
+  pinLocked: AdminPinLock[];
+  pinInvites: AdminPinInvite[];
 }
+
+/** Kľúč dopytu so zoznamami; zdieľajú ho `KioskAdmin` aj panel razenia, aby sa zoznamy načítali raz a obnovili spolu. */
+export const kioskAdminQueryKey = (
+  organizationId: string | undefined,
+  userId: string | undefined,
+) => ["kiosk-admin", organizationId, userId] as const;
 
 export const INVALID_KIOSK_ADMIN_MESSAGE =
   "Server vrátil neplatnú odpoveď pri načítaní kioskov a kariet.";
@@ -140,6 +242,11 @@ const revokedCardRows = z.array(
   }),
 );
 const pinRows = z.array(z.object({ user_id: z.string() }));
+// Polia z migrácie 0027; databáza len s 0026 ich nevracia.
+const optionsRow = z.object({ app_punch_default: z.boolean(), pin_login: z.boolean() });
+const punchOptionRows = z.array(z.object({ user_id: z.string(), app_punch: z.boolean() }));
+const pinLockedRows = z.array(z.object({ user_id: z.string(), until_reset: z.boolean() }));
+const pinInviteRows = z.array(z.object({ user_id: z.string(), expires_at: z.string() }));
 
 type Reply = PromiseLike<{
   data: unknown;
@@ -162,13 +269,19 @@ const overviewSchema = z.object({
   // Pole pribudlo v migrácii 0026; databáza len s 0025 ho nevracia, vtedy sa zrušené karty nezobrazia.
   revoked_cards: revokedCardRows.optional(),
   pin_users: z.array(z.string()),
+  options: optionsRow.optional(),
+  punch_options: punchOptionRows.optional(),
+  pin_locked: pinLockedRows.optional(),
+  pin_invites: pinInviteRows.optional(),
 });
+type Overview = z.infer<typeof overviewSchema>;
 
 function shape(
   kiosks: z.infer<typeof kioskRows>,
   cards: z.infer<typeof cardRows>,
   pins: string[],
   revoked: z.infer<typeof revokedCardRows> = [],
+  extra: Pick<Overview, "options" | "punch_options" | "pin_locked" | "pin_invites"> = {},
 ): KioskAdminData {
   return {
     kiosks: kiosks.flatMap((k) =>
@@ -193,6 +306,21 @@ function shape(
       revokedAt: c.revoked_at,
     })),
     pinUsers: pins,
+    options: extra.options
+      ? { appPunchDefault: extra.options.app_punch_default, pinLogin: extra.options.pin_login }
+      : null,
+    punchOptions: (extra.punch_options ?? []).map((o) => ({
+      userId: o.user_id,
+      appPunch: o.app_punch,
+    })),
+    pinLocked: (extra.pin_locked ?? []).map((l) => ({
+      userId: l.user_id,
+      untilReset: l.until_reset,
+    })),
+    pinInvites: (extra.pin_invites ?? []).map((i) => ({
+      userId: i.user_id,
+      expiresAt: i.expires_at,
+    })),
   };
 }
 
@@ -253,6 +381,7 @@ export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promi
         parsed.data.cards,
         parsed.data.pin_users,
         parsed.data.revoked_cards,
+        parsed.data,
       );
     }
     // Chyba spojenia, 401, oprávnenie, 500…: bez zálohy, chybu spracuje volajúci.
@@ -261,4 +390,49 @@ export async function loadKioskAdmin(reader: AdminReader = defaultReader): Promi
     rpcMissing = true;
   }
   return loadViaSelect(reader);
+}
+
+// ----------------------------------------------------------------------------------------------- stav zamestnanca na kiosku (migrácia 0027)
+
+export interface EmployeeKioskStatus {
+  /** Smie raziť v aplikácii (vlastná voľba, inak predvolená hodnota organizácie). */
+  appPunch: boolean;
+  /** Má vlastnú voľbu (inak platí predvolená hodnota organizácie). */
+  ownChoice: boolean;
+  hasCard: boolean;
+  hasPin: boolean;
+  /** `false` = bez zámku, `"temporary"` = dočasný zámok (15 minút), `"reset"` = zámok do zrušenia PIN-u správcom. */
+  pinLock: false | "temporary" | "reset";
+  /** Dokedy platí otvorený kód na prvý PIN (kód sa nikdy nevracia). */
+  inviteUntil: string | null;
+  /** PIN sa dá použiť: existuje, prihlásenie PIN-om je v organizácii zapnuté a zamestnanec nie je zamknutý do zrušenia. */
+  pinUsable: boolean;
+  /** Má aktívnu kartu alebo použiteľný PIN, teda sa dá vypnúť razenie z aplikácie bez straty možnosti raziť. */
+  ready: boolean;
+  /** Nemá žiadnu možnosť raziť: razenie z aplikácie vypnuté, bez aktívnej karty a bez použiteľného PIN-u. */
+  noWay: boolean;
+}
+
+/** Stav jedného zamestnanca podľa zoznamov zo Správy. Bez migrácie 0027 (`options` null) platí razenie z aplikácie a PIN sa nepoužíva. */
+export function kioskStatusOf(data: KioskAdminData, userId: string): EmployeeKioskStatus {
+  const own = data.punchOptions.find((o) => o.userId === userId);
+  const appPunch = own ? own.appPunch : (data.options?.appPunchDefault ?? true);
+  const hasCard = data.cards.some((c) => c.userId === userId);
+  const hasPin = data.pinUsers.includes(userId);
+  const lock = data.pinLocked.find((l) => l.userId === userId);
+  const pinLock = lock ? (lock.untilReset ? "reset" : "temporary") : false;
+  const invite = data.pinInvites.find((i) => i.userId === userId);
+  const pinUsable = hasPin && data.options?.pinLogin === true && pinLock !== "reset";
+  const ready = hasCard || pinUsable;
+  return {
+    appPunch,
+    ownChoice: own !== undefined,
+    hasCard,
+    hasPin,
+    pinLock,
+    inviteUntil: invite?.expiresAt ?? null,
+    pinUsable,
+    ready,
+    noWay: !appPunch && !ready,
+  };
 }

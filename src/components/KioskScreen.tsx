@@ -280,7 +280,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
 
   return (
-    <main className="flex min-h-screen flex-col bg-background text-foreground" data-testid="kiosk">
+    <main
+      className="kiosk-no-cursor flex min-h-screen flex-col bg-background text-foreground"
+      data-testid="kiosk"
+    >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
         <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
         <div className="text-sm font-semibold">{device.snapshot?.label ?? "Kiosk"}</div>

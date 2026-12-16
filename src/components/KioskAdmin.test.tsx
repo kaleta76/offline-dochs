@@ -45,6 +45,8 @@ const overviewReply = (): Reply => {
       // Pole z migrácie 0026; test bez neho napodobňuje databázu len s 0025.
       ...(tables["revoked_cards"] ? { revoked_cards: tables["revoked_cards"] } : {}),
       pin_users: (tables["kiosk_pins"] as Array<{ user_id: string }>).map((p) => p.user_id),
+      // Pole z migrácie 0027; bez neho test napodobňuje databázu len s 0026.
+      ...(tables["options"] ? { options: tables["options"] } : {}),
     },
     error: null,
   };
@@ -386,5 +388,14 @@ describe("KioskAdmin: zrušenia", () => {
     fireEvent.click(button);
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("kiosk_pin_reset", { _user: "u2" }));
     expect(screen.queryByRole("button", { name: "Zrušiť PIN 9000001" })).toBeNull();
+  });
+
+  it("po migrácii 0027 PIN-y spravuje panel „Razenie a kiosk PIN“, starý zoznam sa neukáže", async () => {
+    tables["kiosk_pins"] = [{ user_id: "u2" }];
+    tables["options"] = { app_punch_default: true, pin_login: false };
+    renderAdmin();
+    await screen.findByText("Vchod A");
+    expect(screen.queryByRole("button", { name: "Zrušiť PIN 9000002" })).toBeNull();
+    expect(screen.queryByText("Kiosk PIN")).toBeNull();
   });
 });

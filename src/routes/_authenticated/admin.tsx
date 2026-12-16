@@ -18,6 +18,7 @@ import { serviceVisibility } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
+import { KioskPunchAdmin } from "@/components/KioskPunchAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
 import { TestImport } from "@/components/TestImport";
 import { TestOrganization } from "@/components/TestOrganization";
@@ -120,6 +121,8 @@ function Admin() {
             <EmployeeAccess />
 
             <KioskAdmin people={people.data ?? []} />
+
+            <KioskPunchAdmin people={people.data ?? []} />
           </>
         }
         service={

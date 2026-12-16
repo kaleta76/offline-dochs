@@ -12,6 +12,7 @@ import {
   approveKiosk,
   assignCard,
   describeAdminError,
+  kioskAdminQueryKey,
   loadKioskAdmin,
   normalizeCode,
   resetKioskPin,
@@ -35,7 +36,7 @@ type Notice = { kind: "ok" | "error"; text: string } | null;
 export function KioskAdmin({ people }: { people: AdminPerson[] }) {
   const { organization, session } = useAuth();
   const qc = useQueryClient();
-  const queryKey = ["kiosk-admin", organization?.id, session?.user.id];
+  const queryKey = kioskAdminQueryKey(organization?.id, session?.user.id);
   const data = useQuery({ queryKey, queryFn: () => loadKioskAdmin() });
 
   const [pairCode, setPairCode] = useState("");
@@ -124,7 +125,8 @@ export function KioskAdmin({ people }: { people: AdminPerson[] }) {
   const kiosks = data.data?.kiosks ?? [];
   const cards = data.data?.cards ?? [];
   const revokedCards = data.data?.revokedCards ?? [];
-  const pinUsers = data.data?.pinUsers ?? [];
+  // Od migrácie 0027 spravuje PIN panel „Razenie a kiosk PIN“ (KioskPunchAdmin); tento zoznam ostáva len pre databázu bez nej.
+  const pinUsers = data.data?.options ? [] : (data.data?.pinUsers ?? []);
 
   return (
     <section className="space-y-6 rounded-sm border-2 border-foreground bg-card p-4">

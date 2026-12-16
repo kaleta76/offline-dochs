@@ -22,7 +22,12 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
 import type { KioskCall, KioskRegistration, KioskSync, KioskTap } from "@/lib/kiosk-api";
 import type { SocketLike } from "@/lib/card-reader";
 import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
-import { loadKioskSnapshot, saveKioskSnapshot, snapshotFromSync } from "@/lib/kiosk-device";
+import {
+  getKioskDeviceKey,
+  loadKioskSnapshot,
+  saveKioskSnapshot,
+  snapshotFromSync,
+} from "@/lib/kiosk-device";
 import { enqueueKioskPunch, listKioskQueue } from "@/lib/kiosk-queue";
 import { retryDelay } from "@/lib/use-kiosk-device";
 import { KioskScreen } from "./KioskScreen";
@@ -164,6 +169,106 @@ describe("KioskScreen: párovanie", () => {
     expect(screen.queryByText("Priložte kartu")).toBeNull();
     await waitFor(async () => expect(await loadKioskSnapshot()).toBeNull());
     expect(await listKioskQueue()).toHaveLength(1);
+  });
+});
+
+describe("KioskScreen: znovu-spárovanie zrušeného kiosku", () => {
+  /** Server zrušený kľúč vráti ako zrušený navždy; nový kľúč je pre neho nový kiosk, najprv čakajúci na schválenie. */
+  async function revokedKiosk() {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await enqueueKioskPunch({ fp: FP, code: "WORK", direction: "IN" });
+    let approved = false;
+    let oldKey: string | null = null;
+    api.register.mockImplementation(async (key: string) => {
+      oldKey ??= key;
+      if (key === oldKey) return ok(registration({ status: "revoked" }));
+      return ok(
+        approved
+          ? registration({ kioskId: "kiosk-2", status: "active" })
+          : registration({ kioskId: "kiosk-2", status: "pending", pairingCode: "715204" }),
+      );
+    });
+    api.sync.mockImplementation(async (key: string) =>
+      ok(syncOf({ kioskId: key === oldKey ? "kiosk-1" : "kiosk-2" })),
+    );
+    await renderKiosk();
+    await screen.findByText("Kiosk je odpojený");
+    return {
+      oldKey: oldKey!,
+      approve: () => {
+        approved = true;
+      },
+    };
+  }
+
+  it("zrušený kiosk vysvetlí, čo sa stalo, a spýta sa pred novým párovaním", async () => {
+    const { oldKey } = await revokedKiosk();
+    expect(screen.getByTestId("revoked-notice")).toHaveTextContent(/Správca tento kiosk odpojil/);
+    expect(screen.getByTestId("revoked-waiting")).toHaveTextContent("Čakajúce razenia (1)");
+
+    fireEvent.click(screen.getByRole("button", { name: "Spárovať znova" }));
+    expect(screen.getByText("Spárovať tento kiosk znova?")).toBeInTheDocument();
+
+    // „Späť“ nič nezmení: kľúč je ten istý a server sa na nový kľúč nepýtal.
+    fireEvent.click(screen.getByRole("button", { name: "Späť" }));
+    expect(screen.queryByText("Spárovať tento kiosk znova?")).toBeNull();
+    expect(await getKioskDeviceKey()).toBe(oldKey);
+    expect(api.register.mock.calls.every(([k]) => k === oldKey)).toBe(true);
+  });
+
+  it("po potvrdení vymení kľúč, ukáže nový párovací kód a nechá frontu razení", async () => {
+    const { oldKey } = await revokedKiosk();
+    fireEvent.click(screen.getByRole("button", { name: "Spárovať znova" }));
+    fireEvent.click(screen.getByRole("button", { name: "Áno, spárovať" }));
+
+    expect(await screen.findByTestId("pairing-code")).toHaveTextContent("715204");
+    expect(screen.queryByText("Kiosk je odpojený")).toBeNull();
+
+    const newKey = await getKioskDeviceKey();
+    expect(newKey).not.toBe(oldKey);
+    expect(newKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(api.register.mock.calls.some(([k]) => k === newKey)).toBe(true);
+    // Zoznam kariet starého kiosku sa nevrátil a razenie čaká ďalej.
+    expect(await loadKioskSnapshot()).toBeNull();
+    expect(await listKioskQueue()).toHaveLength(1);
+  });
+
+  it("po schválení kiosk pracuje s novým kľúčom a čakajúce razenie odošle ním", async () => {
+    const { oldKey, approve } = await revokedKiosk();
+    // Server zrušený kľúč neprijme, nový (schválený) áno: fronta sa vyprázdni len vtedy, ak sa razenie pošle novým kľúčom.
+    api.punch.mockImplementation(async (key: string) =>
+      key === oldKey ? down() : ok({ result: "ok", sapId: SAP }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Spárovať znova" }));
+    fireEvent.click(screen.getByRole("button", { name: "Áno, spárovať" }));
+    await screen.findByTestId("pairing-code");
+
+    approve();
+    // Schválenie kiosk zistí pri najbližšom dopyte (každých pár sekúnd); test ho vyvolá návratom siete.
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
+    const newKey = await getKioskDeviceKey();
+    expect(newKey).not.toBe(oldKey);
+    await waitFor(() => expect(api.punch.mock.calls.some(([k]) => k === newKey)).toBe(true));
+    await waitFor(async () => expect(await listKioskQueue()).toHaveLength(0));
+  });
+
+  it("keď sa kľúč nepodarí vymeniť, kiosk ostane odpojený a povie to", async () => {
+    const { oldKey } = await revokedKiosk();
+    const db = await import("@/lib/kiosk-db");
+    const put = vi.spyOn(db, "metaPut").mockRejectedValueOnce(new Error("úložisko zlyhalo"));
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Spárovať znova" }));
+      fireEvent.click(screen.getByRole("button", { name: "Áno, spárovať" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/nepodarilo pripraviť/);
+      expect(screen.getByText("Kiosk je odpojený")).toBeInTheDocument();
+      expect(await getKioskDeviceKey()).toBe(oldKey);
+    } finally {
+      put.mockRestore();
+    }
   });
 });
 

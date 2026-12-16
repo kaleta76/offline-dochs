@@ -174,6 +174,79 @@ function useKioskReader(
 const band = "w-full px-6 py-2 text-center text-sm font-bold";
 
 /**
+ * Okno zrušeného kiosku: povie, čo sa stalo a čo robiť. Znovu-spárovanie vymení kľúč zariadenia za nový a ukáže nový
+ * párovací kód, ktorý musí v Správe schváliť správca; samo nič nepovoľuje. Čakajúce razenia ostávajú v zariadení.
+ */
+function RevokedNotice({
+  waiting,
+  onRepair,
+}: {
+  waiting: number;
+  onRepair: () => Promise<boolean>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const repair = async () => {
+    setBusy(true);
+    setFailed(false);
+    const done = await onRepair();
+    // Po úspechu okno zmizne (kiosk prejde na párovanie), preto sa stav vracia len pri neúspechu.
+    if (!done) {
+      setBusy(false);
+      setFailed(true);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-2xl space-y-4" data-testid="revoked-notice">
+      <p className="text-4xl font-black uppercase">Kiosk je odpojený</p>
+      <p className="text-lg text-muted-foreground">
+        Správca tento kiosk odpojil, preto sa na ňom nedá raziť. Ak má kiosk ďalej slúžiť, spárujte
+        ho znova: zobrazí sa nový kód, ktorý správca zadá v Správe. Inak sa obráťte na správcu.
+      </p>
+      {waiting > 0 && (
+        <p className="text-base font-semibold" data-testid="revoked-waiting">
+          Čakajúce razenia ({waiting}) ostávajú uložené v kiosku a odošlú sa po novom schválení.
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="text-base font-bold text-destructive">
+          Nové párovanie sa nepodarilo pripraviť. Skúste to znova.
+        </p>
+      )}
+      {!confirming ? (
+        <Button size="lg" onClick={() => setConfirming(true)}>
+          Spárovať znova
+        </Button>
+      ) : (
+        <div className="space-y-3 border-2 border-foreground p-4">
+          <p className="text-lg font-bold">Spárovať tento kiosk znova?</p>
+          <p className="text-base text-muted-foreground">
+            Kiosk dostane nový párovací kód a nebude raziť, kým ho správca neschváli.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button size="lg" disabled={busy} onClick={() => void repair()}>
+              Áno, spárovať
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              Späť
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Obrazovka kiosku (/kiosk): zamestnanec priloží kartu, ukáže sa jeho osobné číslo a razenie sa zapíše až ťuknutím na tlačidlo.
  * Kiosk nemá účet ani reláciu (kľúč zariadenia, lokálna kópia kariet, pozri use-kiosk-device.ts). Razenie sa najprv uloží do
  * lokálnej fronty (kiosk-queue.ts) a odošle sa, keď server odpovedá; číslo karty sa nikam neukladá ani neposiela, len odtlačok.
@@ -341,10 +414,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         )}
 
         {device.phase === "revoked" && (
-          <div className="space-y-3">
-            <p className="text-4xl font-black uppercase">Kiosk je odpojený</p>
-            <p className="text-lg text-muted-foreground">Obráťte sa na správcu.</p>
-          </div>
+          <RevokedNotice waiting={queue.pending} onRepair={device.repair} />
         )}
 
         {device.phase === "active" && screen.kind === "idle" && (

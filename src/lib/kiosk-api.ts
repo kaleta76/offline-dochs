@@ -1,4 +1,5 @@
-// Klient funkcií kiosku (migrácia 0024): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set.
+// Klient funkcií kiosku (migrácie 0024 a 0027): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set a prihlásenie
+// PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll).
 //
 // Kiosk nemá účet ani reláciu: v každom volaní posiela kľúč zariadenia (64 hexadecimálnych znakov, uložený len na kiosku;
 // server pozná len jeho odtlačok). Funkcie volá neprihlásený klient (rola anon).
@@ -46,13 +47,23 @@ export interface KioskSync {
   label: string | null;
   cardKey: string | null;
   cards: KioskCard[];
+  /** Organizácia zapla prihlásenie PIN-om (migrácia 0027). Starší server pole nevracia: vtedy false. */
+  pinLogin: boolean;
+}
+
+export interface KioskLastPunch {
+  direction: "IN" | "OUT";
+  code: string;
+  clientTime: string;
 }
 
 export type KioskTap =
   | {
       known: true;
       sapId: string;
-      lastPunch: { direction: "IN" | "OUT"; code: string; clientTime: string } | null;
+      lastPunch: KioskLastPunch | null;
+      /** Má držiteľ karty kiosk PIN? null = server to nepovedal (starší server, migrácia 0027 chýba). */
+      hasPin: boolean | null;
     }
   | { known: false; claimCode: string; expiresAt: string };
 
@@ -70,6 +81,47 @@ export interface KioskPunchInput {
 }
 
 export type KioskPinSetResult = "ok" | "already_set" | "bad_pin" | "bad_request" | "unknown_card";
+
+/** Prihlásenie PIN-om: každý neúspech (číslo, PIN, zámok, zamestnanec bez PIN-u) má zámerne tú istú odpoveď `bad_login`. */
+export type KioskPinLogin =
+  | {
+      result: "ok";
+      loginId: string;
+      sapId: string;
+      lastPunch: KioskLastPunch | null;
+      expiresAt: string | null;
+    }
+  | { result: "bad_login" | "disabled" | "bad_request" };
+
+export const KIOSK_LOGIN_PUNCH_RESULTS = [
+  "ok",
+  "duplicate",
+  "bad_request",
+  "bad_code",
+  "closed_month",
+  "expired",
+  "not_valid",
+] as const;
+export type KioskLoginPunchResult = (typeof KIOSK_LOGIN_PUNCH_RESULTS)[number];
+
+export interface KioskLoginPunchOutcome {
+  result: KioskLoginPunchResult;
+  sapId: string | null;
+}
+
+export interface KioskLoginPunchInput {
+  loginId: string;
+  code: string;
+  direction: "IN" | "OUT";
+  clientUuid: string;
+}
+
+export type KioskPinEnrollResult = "ok" | "bad_pin" | "bad_login" | "disabled" | "bad_request";
+
+/** Osobné číslo, ktoré server pri prihlásení PIN-om prijme (7 až 8 číslic), a PIN (6 až 8 číslic). */
+export const KIOSK_SAP_RE = /^[0-9]{7,8}$/;
+export const KIOSK_PIN_RE = /^[0-9]{6,8}$/;
+export const KIOSK_INVITE_CODE_RE = /^[0-9]{8}$/;
 
 export interface KioskCallError {
   /** certificate/transport/other podľa classifySyncError, alebo bad_response, keď odpoveď nemá očakávaný tvar. */
@@ -131,6 +183,9 @@ export function parseSync(data: unknown): KioskSync | null {
   const rawKey = data["card_key"];
   if (rawKey !== null && rawKey !== undefined && !isCardKey(rawKey)) return null;
   if (!Array.isArray(data["cards"])) return null;
+  const rawPinLogin = data["pin_login"];
+  if (rawPinLogin !== undefined && rawPinLogin !== null && typeof rawPinLogin !== "boolean")
+    return null;
   const cards: KioskCard[] = [];
   for (const c of data["cards"]) {
     if (!isRecord(c)) return null;
@@ -144,7 +199,23 @@ export function parseSync(data: unknown): KioskSync | null {
     label: str(data["label"]),
     cardKey: (rawKey as string | null | undefined) ?? null,
     cards,
+    pinLogin: rawPinLogin === true,
   };
+}
+
+/** Posledné razenie dňa v odpovedi servera (`null`/chýba = žiadne); neplatný tvar je `undefined`. */
+function parseLastPunch(lp: unknown): KioskLastPunch | null | undefined {
+  if (lp === null || lp === undefined) return null;
+  if (!isRecord(lp)) return undefined;
+  const code = str(lp["code"]);
+  const clientTime = str(lp["client_time"]);
+  if (
+    (lp["direction"] !== "IN" && lp["direction"] !== "OUT") ||
+    code === null ||
+    clientTime === null
+  )
+    return undefined;
+  return { direction: lp["direction"], code, clientTime };
 }
 
 export function parseTap(data: unknown): KioskTap | null {
@@ -152,18 +223,17 @@ export function parseTap(data: unknown): KioskTap | null {
   if (data["known"] === true) {
     const sapId = str(data["sap_id"]);
     if (sapId === null) return null;
-    const lp = data["last_punch"];
-    if (lp === null || lp === undefined) return { known: true, sapId, lastPunch: null };
-    if (!isRecord(lp)) return null;
-    const code = str(lp["code"]);
-    const clientTime = str(lp["client_time"]);
-    if (
-      (lp["direction"] !== "IN" && lp["direction"] !== "OUT") ||
-      code === null ||
-      clientTime === null
-    )
+    const lastPunch = parseLastPunch(data["last_punch"]);
+    if (lastPunch === undefined) return null;
+    const rawHasPin = data["has_pin"];
+    if (rawHasPin !== undefined && rawHasPin !== null && typeof rawHasPin !== "boolean")
       return null;
-    return { known: true, sapId, lastPunch: { direction: lp["direction"], code, clientTime } };
+    return {
+      known: true,
+      sapId,
+      lastPunch,
+      hasPin: typeof rawHasPin === "boolean" ? rawHasPin : null,
+    };
   }
   if (data["known"] === false) {
     const claimCode = str(data["claim_code"]);
@@ -191,6 +261,38 @@ export function parsePinSet(data: unknown): KioskPinSetResult | null {
     r === "bad_pin" ||
     r === "bad_request" ||
     r === "unknown_card"
+    ? r
+    : null;
+}
+
+export function parsePinLogin(data: unknown): KioskPinLogin | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (r === "bad_login" || r === "disabled" || r === "bad_request") return { result: r };
+  if (r !== "ok") return null;
+  const loginId = str(data["login_id"]);
+  const sapId = str(data["sap_id"]);
+  if (loginId === null || sapId === null) return null;
+  const lastPunch = parseLastPunch(data["last_punch"]);
+  if (lastPunch === undefined) return null;
+  return { result: "ok", loginId, sapId, lastPunch, expiresAt: str(data["expires_at"]) };
+}
+
+export function parseLoginPunch(data: unknown): KioskLoginPunchOutcome | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (!(KIOSK_LOGIN_PUNCH_RESULTS as readonly string[]).includes(r)) return null;
+  return { result: r as KioskLoginPunchResult, sapId: str(data["sap_id"]) };
+}
+
+export function parsePinEnroll(data: unknown): KioskPinEnrollResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  return r === "ok" ||
+    r === "bad_pin" ||
+    r === "bad_login" ||
+    r === "disabled" ||
+    r === "bad_request"
     ? r
     : null;
 }
@@ -266,3 +368,45 @@ export const kioskPinSet = (
   pin: string,
   rpc: KioskRpc = defaultKioskRpc,
 ) => kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
+
+/** Prihlásenie osobným číslom a PIN-om. PIN sa nikde nezapisuje ani neloguje; volajúci ho po odpovedi zahodí. */
+export const kioskPinLogin = (
+  key: string,
+  sapId: string,
+  pin: string,
+  rpc: KioskRpc = defaultKioskRpc,
+) => kioskCall(rpc, "kiosk_pin_login", { _key: key, _sap: sapId, _pin: pin }, parsePinLogin);
+
+/** Razenie po prihlásení PIN-om (vstupenka platí 90 s a jedno razenie). Čas razenia určí server; opakovanie s tým istým `clientUuid` je bezpečné. */
+export const kioskLoginPunch = (
+  key: string,
+  p: KioskLoginPunchInput,
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_login_punch",
+    {
+      _key: key,
+      _login_id: p.loginId,
+      _code: p.code,
+      _direction: p.direction,
+      _client_uuid: p.clientUuid,
+    },
+    parseLoginPunch,
+  );
+
+/** Prvý PIN pre človeka bez karty podľa jednorazového kódu od správcu. */
+export const kioskPinEnroll = (
+  key: string,
+  sapId: string,
+  code: string,
+  pin: string,
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_pin_enroll",
+    { _key: key, _sap: sapId, _code: code, _pin: pin },
+    parsePinEnroll,
+  );

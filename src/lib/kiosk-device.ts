@@ -42,6 +42,8 @@ export interface KioskSnapshot {
   /** Kľúč organizácie na výpočet odtlačkov kariet (64 hex znakov). */
   cardKey: string;
   cards: KioskCard[];
+  /** Organizácia zapla prihlásenie PIN-om. Staršia uložená kópia pole nemá: berie sa ako false. */
+  pinLogin: boolean;
   /** Kedy kiosk kópiu stiahol (hodiny zariadenia, ISO 8601). */
   fetchedAt: string;
   /** Čas servera − čas zariadenia v čase stiahnutia (ms). Slúži len na upozornenie na chybné hodiny. */
@@ -60,6 +62,7 @@ export function snapshotFromSync(sync: KioskSync, now: Date = new Date()): Kiosk
     label: sync.label,
     cardKey: sync.cardKey,
     cards: sync.cards,
+    pinLogin: sync.pinLogin,
     fetchedAt: now.toISOString(),
     clockOffsetMs: Number.isFinite(server) ? server - now.getTime() : 0,
   };
@@ -83,7 +86,9 @@ const isSnapshot = (v: unknown): v is KioskSnapshot => {
 
 export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
   const value = await metaGet<unknown>(SYNC_META);
-  return isSnapshot(value) ? value : null;
+  if (!isSnapshot(value)) return null;
+  // Kópia uložená pred migráciou 0027 nemá `pinLogin`; kým sa nesynchronizuje, prihlásenie PIN-om sa neponúka.
+  return { ...value, pinLogin: (value as { pinLogin?: unknown }).pinLogin === true };
 }
 
 /** Zmaže lokálnu kópiu (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */

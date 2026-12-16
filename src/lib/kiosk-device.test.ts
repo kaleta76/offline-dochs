@@ -25,6 +25,7 @@ const sync = (over: Partial<KioskSync> = {}): KioskSync => ({
   label: "Vchod A",
   cardKey: CARD_KEY,
   cards: [{ fp: FP_A, sapId: "9000001" }],
+  pinLogin: false,
   ...over,
 });
 
@@ -82,6 +83,7 @@ describe("snapshot", () => {
       label: "Vchod A",
       cardKey: CARD_KEY,
       cards: [{ fp: FP_A, sapId: "9000001" }],
+      pinLogin: false,
       fetchedAt: "2026-12-15T08:00:00.000Z",
       clockOffsetMs: 5 * 60_000,
     });
@@ -90,6 +92,18 @@ describe("snapshot", () => {
     expect(await loadKioskSnapshot()).toEqual(snap);
     await clearKioskSnapshot();
     expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("keeps the pin_login switch and treats a snapshot stored before 0027 as switched off", async () => {
+    const on = snapshotFromSync(sync({ pinLogin: true }), new Date("2026-12-15T08:00:00.000Z"))!;
+    expect(on.pinLogin).toBe(true);
+    await saveKioskSnapshot(on);
+    expect((await loadKioskSnapshot())?.pinLogin).toBe(true);
+    // Kópia uložená staršou verziou kiosku pole nemá.
+    const { pinLogin: _omit, ...old } = on;
+    void _omit;
+    await metaPut("sync", old);
+    expect((await loadKioskSnapshot())?.pinLogin).toBe(false);
   });
 
   it("is not created when the server sent no card key (kiosk not approved or revoked)", () => {

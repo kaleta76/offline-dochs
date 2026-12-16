@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +108,19 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("KioskScreen: kurzor myši", () => {
+  it("stránka kiosku nesie triedu, ktorá skrýva ukazovateľ myši (aj nad tlačidlami)", async () => {
+    await renderKiosk();
+    expect(screen.getByTestId("kiosk")).toHaveClass("kiosk-no-cursor");
+    // jsdom štýly zo styles.css nenačíta, preto sa skontroluje pravidlo samo: bez !important by ho prebilo `cursor-pointer`
+    // z tlačidla a pri `disabled` aj `cursor-not-allowed`.
+    const css = readFileSync(join(process.cwd(), "src", "styles.css"), "utf-8");
+    expect(css).toMatch(
+      /\.kiosk-no-cursor\s*,\s*\.kiosk-no-cursor\s+\*\s*\{\s*cursor:\s*none\s*!important;?\s*\}/,
+    );
+  });
 });
 
 describe("KioskScreen: párovanie", () => {

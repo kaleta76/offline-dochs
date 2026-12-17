@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
   loginPunch: vi.fn(),
   pinEnroll: vi.fn(),
   pinSet: vi.fn(),
+  unverifiedList: vi.fn(),
+  unverifiedAct: vi.fn(),
+  forgot: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
@@ -25,6 +28,16 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskLoginPunch: api.loginPunch,
   kioskPinEnroll: api.pinEnroll,
   kioskPinSet: api.pinSet,
+  kioskUnverifiedList: api.unverifiedList,
+  kioskUnverifiedAct: api.unverifiedAct,
+  kioskForgotRequest: api.forgot,
+}));
+// Verejný kľúč a dodatočné overenie PIN-u sa v tomto súbore nepoužívajú; server sa tu ani nevolá (pozri KioskScreenOfflinePin.test.tsx).
+vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
+  kioskOfflinePublicKey: vi.fn(async () => ({ publicKey: null, keyId: null })),
+  kioskOfflinePinPunch: vi.fn(async () => {
+    throw new TypeError("Failed to fetch");
+  }),
 }));
 
 import type { KioskCall, KioskRegistration, KioskSync, KioskTap } from "@/lib/kiosk-api";
@@ -122,6 +135,9 @@ beforeEach(async () => {
   api.loginPunch.mockResolvedValue(down());
   api.pinEnroll.mockResolvedValue(ok("bad_login"));
   api.pinSet.mockResolvedValue(down());
+  api.unverifiedList.mockResolvedValue(down());
+  api.unverifiedAct.mockResolvedValue(down());
+  api.forgot.mockResolvedValue(down());
 });
 
 afterEach(() => {

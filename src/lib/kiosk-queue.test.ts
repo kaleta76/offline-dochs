@@ -1,16 +1,23 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { KioskCall, KioskPunchOutcome, KioskPunchResult } from "./kiosk-api";
+import { OFFLINE_PIN_MAX_QUEUE, type OfflinePinOutcome } from "./kiosk-offline-pin";
+import type { KioskPinSender } from "./kiosk-pin-send";
 import {
+  DEFERRED_RETRY_MS,
   discardParkedKioskPunch,
+  enqueueKioskPinPunch,
   enqueueKioskPunch,
   getKioskQueueStatus,
+  isPinItem,
+  KioskPinQueueFullError,
   listKioskQueue,
   refreshStatus,
   startKioskSync,
   syncKioskQueue,
   triggerKioskSync,
   type KioskPunchSender,
+  type KioskQueuedPin,
 } from "./kiosk-queue";
 import { backoffDelay } from "./offline-queue";
 
@@ -102,7 +109,14 @@ describe("syncKioskQueue", () => {
     };
     const report = await syncKioskQueue(KEY, send);
     expect(sent).toEqual([early.client_uuid, late.client_uuid]);
-    expect(report).toEqual({ sent: 1, duplicates: 1, parked: 0, failed: null, remaining: 0 });
+    expect(report).toEqual({
+      sent: 1,
+      duplicates: 1,
+      parked: 0,
+      failed: null,
+      deferred: 0,
+      remaining: 0,
+    });
     expect(await listKioskQueue()).toEqual([]);
   });
 
@@ -290,5 +304,244 @@ describe("startKioskSync runtime", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(active()).toHaveLength(0);
     expect(await listKioskQueue()).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// PIN na kiosku bez siete (migrácia 0028)
+// ---------------------------------------------------------------------------------------------
+
+// Zapečatená dávka má v skutočnosti 344 znakov base64; test ju nahrádza vymysleným reťazcom rovnakého tvaru.
+const SEALED = "A".repeat(340) + "bcd=";
+const pinUuid = (i: number) => `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`;
+const addPin = (i = 1, minute = 0, direction: "IN" | "OUT" = "IN") =>
+  enqueueKioskPinPunch(
+    { sealed: SEALED, clientUuid: pinUuid(i), code: "PRICHOD", direction },
+    new Date(Date.UTC(2026, 11, 17, 6, minute)),
+  );
+const pinOutcome = (r: OfflinePinOutcome): KioskCall<OfflinePinOutcome> => ({ ok: true, value: r });
+const pinFailure = (): KioskCall<OfflinePinOutcome> => ({
+  ok: false,
+  error: { kind: "transport", message: "Failed to fetch", code: null },
+});
+const neverCard: KioskPunchSender = async () => {
+  throw new Error("kartové razenie sa tu nemalo poslať");
+};
+
+describe("enqueueKioskPinPunch", () => {
+  it("stores only the sealed batch (never a readable PIN or personal number) and counts as pending", async () => {
+    const item = await addPin(1, 5, "OUT");
+    const rows = await listKioskQueue();
+    expect(rows).toEqual([item]);
+    expect(Object.keys(item).sort()).toEqual(
+      [
+        "client_time",
+        "client_uuid",
+        "code",
+        "created_at",
+        "direction",
+        "kind",
+        "result",
+        "sealed",
+        "state",
+      ].sort(),
+    );
+    expect(item).toMatchObject({
+      kind: "pin",
+      state: "pending",
+      result: null,
+      direction: "OUT",
+      client_time: "2026-12-17T06:05:00.000Z",
+    });
+    expect(isPinItem(rows[0]!)).toBe(true);
+    expect(getKioskQueueStatus().pending).toBe(1);
+  });
+
+  it("rejects a malformed sealed batch, uuid, direction or code instead of queueing it", async () => {
+    const base = {
+      sealed: SEALED,
+      clientUuid: pinUuid(1),
+      code: "PRICHOD",
+      direction: "IN" as const,
+    };
+    await expect(enqueueKioskPinPunch({ ...base, sealed: "123456" })).rejects.toThrow();
+    await expect(
+      enqueueKioskPinPunch({ ...base, sealed: "x".repeat(344) + "!" }),
+    ).rejects.toThrow();
+    await expect(enqueueKioskPinPunch({ ...base, clientUuid: "nie-uuid" })).rejects.toThrow();
+    await expect(enqueueKioskPinPunch({ ...base, direction: "X" as "IN" })).rejects.toThrow();
+    await expect(enqueueKioskPinPunch({ ...base, code: "" })).rejects.toThrow();
+    expect(await listKioskQueue()).toEqual([]);
+  });
+
+  it("accepts at most the maximum of waiting PIN entries; card punches do not count and parked ones free a place", async () => {
+    for (let i = 1; i <= OFFLINE_PIN_MAX_QUEUE; i++) await addPin(i, i % 50);
+    await expect(addPin(OFFLINE_PIN_MAX_QUEUE + 1)).rejects.toBeInstanceOf(KioskPinQueueFullError);
+    // kartové razenie sa dá uložiť aj pri plnej fronte PIN-ov
+    await add();
+    expect(await listKioskQueue()).toHaveLength(OFFLINE_PIN_MAX_QUEUE + 1);
+    // zaparkovaná položka už nečaká, takže uvoľní miesto
+    await syncKioskQueue(
+      KEY,
+      async () => outcome("ok"),
+      async (_k, input) => pinOutcome(input.clientUuid === pinUuid(1) ? "bad_code" : "throttled"),
+    );
+    const rows = await listKioskQueue();
+    expect(rows.filter((r) => r.state === "parked")).toHaveLength(1);
+    await expect(addPin(OFFLINE_PIN_MAX_QUEUE + 1)).resolves.toMatchObject({ kind: "pin" });
+  });
+});
+
+describe("syncKioskQueue with PIN entries", () => {
+  it("sends PIN entries and card punches together, oldest first, with exact arguments", async () => {
+    const pin = await addPin(1, 1, "OUT");
+    const card = await add(FP_A, 30);
+    const order: string[] = [];
+    const sendPin = vi.fn<KioskPinSender>(async (key, input) => {
+      expect(key).toBe(KEY);
+      expect(input).toEqual({
+        sealed: SEALED,
+        code: "PRICHOD",
+        direction: "OUT",
+        clientUuid: pin.client_uuid,
+        clientTime: "2026-12-17T06:01:00.000Z",
+      });
+      order.push("pin");
+      return pinOutcome("accepted");
+    });
+    const send: KioskPunchSender = async () => {
+      order.push("card");
+      return outcome("ok");
+    };
+    const report = await syncKioskQueue(KEY, send, sendPin);
+    // PIN (2026-12-17 06:01) je novší ako kartové razenie z 15. 12., takže karta ide prvá
+    expect(card.client_time < pin.client_time).toBe(true);
+    expect(order).toEqual(["card", "pin"]);
+    expect(report).toMatchObject({ sent: 2, failed: null, deferred: 0, remaining: 0 });
+    expect(await listKioskQueue()).toEqual([]);
+  });
+
+  it("deletes an accepted PIN entry (accepted never reveals whether the PIN matched)", async () => {
+    await addPin();
+    const report = await syncKioskQueue(KEY, neverCard, async () => pinOutcome("accepted"));
+    expect(report).toMatchObject({ sent: 1, parked: 0, failed: null });
+    expect(await listKioskQueue()).toEqual([]);
+  });
+
+  it("parks definite rejections, never resends them and never drops them by itself", async () => {
+    for (const r of ["bad_request", "bad_code", "bad_time", "disabled", "bad_seal"] as const) {
+      globalThis.indexedDB = new IDBFactory();
+      await refreshStatus();
+      const item = await addPin();
+      const sendPin = vi.fn<KioskPinSender>(async () => pinOutcome(r));
+      const first = await syncKioskQueue(KEY, neverCard, sendPin);
+      expect(first).toMatchObject({ parked: 1, sent: 0, failed: null, remaining: 0 });
+      const rows = await listKioskQueue();
+      expect(rows[0]).toMatchObject({ client_uuid: item.client_uuid, state: "parked", result: r });
+      expect((rows[0] as KioskQueuedPin).sealed).toBe(SEALED);
+      await syncKioskQueue(KEY, neverCard, sendPin);
+      expect(sendPin).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("defers a throttled entry without blocking the entries behind it and without counting a failure", async () => {
+    const throttled = await addPin(1, 1);
+    const other = await addPin(2, 2);
+    const card = await add(FP_B, 40);
+    const sentPins: string[] = [];
+    const sendPin: KioskPinSender = async (_k, input) => {
+      sentPins.push(input.clientUuid);
+      return pinOutcome(input.clientUuid === throttled.client_uuid ? "throttled" : "accepted");
+    };
+    const report = await syncKioskQueue(KEY, async () => outcome("ok"), sendPin);
+    expect(sentPins).toEqual([throttled.client_uuid, other.client_uuid]);
+    expect(report).toMatchObject({ sent: 2, deferred: 1, failed: null, remaining: 1 });
+    const rows = await listKioskQueue();
+    expect(rows.map((r) => r.client_uuid)).toEqual([throttled.client_uuid]);
+    expect(rows[0]?.state).toBe("pending");
+    expect(rows.some((r) => r.client_uuid === card.client_uuid)).toBe(false);
+  });
+
+  it("stops at a connection failure and keeps everything, then resumes", async () => {
+    const first = await addPin(1, 1);
+    const second = await addPin(2, 2);
+    const down = vi.fn<KioskPinSender>(async () => pinFailure());
+    const report = await syncKioskQueue(KEY, neverCard, down);
+    expect(report.failed?.kind).toBe("transport");
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(report.remaining).toBe(2);
+    const order: string[] = [];
+    await syncKioskQueue(KEY, neverCard, async (_k, input) => {
+      order.push(input.clientUuid);
+      return pinOutcome("accepted");
+    });
+    expect(order).toEqual([first.client_uuid, second.client_uuid]);
+    expect(await listKioskQueue()).toEqual([]);
+  });
+
+  it("treats 'unavailable' (server has no key), an unknown result and a thrown error as 'try later', never as success", async () => {
+    await addPin();
+    const none = await syncKioskQueue(KEY, neverCard, async () => pinOutcome("unavailable"));
+    expect(none.failed).not.toBeNull();
+    const odd = await syncKioskQueue(KEY, neverCard, async () =>
+      pinOutcome("hocico" as OfflinePinOutcome),
+    );
+    expect(odd.failed).not.toBeNull();
+    const thrown = await syncKioskQueue(KEY, neverCard, async () => {
+      throw new Error("boom");
+    });
+    expect(thrown.failed).toMatchObject({ kind: "other", message: "boom" });
+    const rows = await listKioskQueue();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.state).toBe("pending");
+  });
+
+  it("does not put the sealed batch or the device key into a failure message of the queue", async () => {
+    await addPin();
+    const report = await syncKioskQueue(KEY, neverCard, async () => pinOutcome("unavailable"));
+    const text = JSON.stringify(report);
+    expect(text).not.toContain(SEALED);
+    expect(text).not.toContain(KEY);
+  });
+});
+
+describe("startKioskSync with deferred PIN entries", () => {
+  const scheduled: Array<{ fn: () => unknown; ms: number; cancelled: boolean }> = [];
+  const schedule = (fn: () => unknown, ms: number) => {
+    const entry = { fn, ms, cancelled: false };
+    scheduled.push(entry);
+    return entry;
+  };
+  const cancel = (h: unknown) => {
+    (h as { cancelled: boolean }).cancelled = true;
+  };
+  const active = () => scheduled.filter((e) => !e.cancelled);
+  beforeEach(() => {
+    scheduled.length = 0;
+  });
+
+  it("tries a throttled entry again later without showing a failure", async () => {
+    await addPin();
+    let throttled = true;
+    const sendPin = vi.fn<KioskPinSender>(async () =>
+      pinOutcome(throttled ? "throttled" : "accepted"),
+    );
+    const stop = startKioskSync(() => KEY, {
+      send: neverCard,
+      sendPin,
+      random: () => 0.5,
+      schedule,
+      cancel,
+    });
+    await vi.waitFor(() => expect(sendPin).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(getKioskQueueStatus().syncing).toBe(false));
+    expect(getKioskQueueStatus()).toMatchObject({ failures: 0, lastError: null, pending: 1 });
+    expect(active()).toHaveLength(1);
+    expect(active()[0]?.ms).toBe(DEFERRED_RETRY_MS);
+    throttled = false;
+    await active()[0]?.fn();
+    expect(sendPin).toHaveBeenCalledTimes(2);
+    expect(getKioskQueueStatus().pending).toBe(0);
+    stop();
   });
 });

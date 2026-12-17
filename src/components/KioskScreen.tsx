@@ -26,13 +26,29 @@ import {
   type ReaderSnapshot,
   type SocketLike,
 } from "@/lib/card-reader";
-import { KioskPinFlow, type PinFlowKind, type PinLoggedIn } from "@/components/KioskPin";
-import { kioskLoginPunch, kioskTap, type KioskTap } from "@/lib/kiosk-api";
+import {
+  KioskPinFlow,
+  type PinFlowKind,
+  type PinLoggedIn,
+  type PinSealed,
+} from "@/components/KioskPin";
+import { KioskForgot } from "@/components/KioskForgot";
+import { KioskUnverified } from "@/components/KioskUnverified";
+import {
+  kioskLoginPunch,
+  kioskTap,
+  kioskUnverifiedList,
+  type KioskIdentity,
+  type KioskTap,
+  type KioskUnverifiedItem,
+} from "@/lib/kiosk-api";
 import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
 import { clockLooksWrong, clockSkewMinutes, findKioskCard } from "@/lib/kiosk-device";
 import {
+  enqueueKioskPinPunch,
   enqueueKioskPunch,
   getKioskQueueStatus,
+  KioskPinQueueFullError,
   subscribeKioskQueue,
   triggerKioskSync,
 } from "@/lib/kiosk-queue";
@@ -42,6 +58,7 @@ import {
   type TerminalIcon,
 } from "@/lib/terminal-actions";
 import { useKioskDevice } from "@/lib/use-kiosk-device";
+import { useOfflinePinKey } from "@/lib/use-offline-pin-key";
 
 const ICONS: Record<TerminalIcon, typeof LogIn> = {
   in: LogIn,
@@ -58,25 +75,41 @@ const ICONS: Record<TerminalIcon, typeof LogIn> = {
 
 type LastPunch = Extract<KioskTap, { known: true }>["lastPunch"];
 
+interface KnownScreen {
+  kind: "known";
+  /** Odtlačok priloženej karty; po prihlásení PIN-om (`login`) a po PIN-e bez siete (`offline`) ho niet. */
+  fp: string | null;
+  sapId: string;
+  last: LastPunch;
+  /** Má držiteľ karty kiosk PIN (z odpovede servera); null = nevieme. */
+  hasPin: boolean | null;
+  /** Vstupenka po prihlásení PIN-om: razenie ide priamo na server (nie cez frontu). */
+  login: { loginId: string } | null;
+  /** Nepotvrdené razenia zamestnanca (PIN bez siete, ktorý server neprijal); null = žiadne alebo ešte nevieme. */
+  unverified: KioskUnverifiedItem[] | null;
+  /** PIN zadaný bez siete: zapečatená dávka čaká na razenie, ktoré sa uloží do fronty (migrácia 0028). */
+  offline: { sealed: string; clientUuid: string } | null;
+}
+
 type Screen =
   | { kind: "idle" }
   | { kind: "checking" }
-  | {
-      kind: "known";
-      /** Odtlačok priloženej karty; po prihlásení PIN-om (`login`) ho niet. */
-      fp: string | null;
-      sapId: string;
-      last: LastPunch;
-      /** Má držiteľ karty kiosk PIN (z odpovede servera); null = nevieme. */
-      hasPin: boolean | null;
-      /** Vstupenka po prihlásení PIN-om: razenie ide priamo na server (nie cez frontu). */
-      login: { loginId: string } | null;
-    }
+  | KnownScreen
+  | { kind: "unverified"; from: KnownScreen; items: KioskUnverifiedItem[] }
+  | { kind: "forgot"; from: KnownScreen }
   | { kind: "pin"; flow: PinFlowKind }
   | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
   | { kind: "unknown-offline"; short: string }
-  | { kind: "done"; label: string; sapId: string; time: Date; direct: boolean }
+  | {
+      kind: "done";
+      label: string;
+      sapId: string;
+      time: Date;
+      direct: boolean;
+      /** Razenie z PIN-u zadaného bez siete: server ho ešte neoveril. */
+      pinOffline?: boolean;
+    }
   | { kind: "error"; message: string };
 
 const IDLE: Screen = { kind: "idle" };
@@ -89,6 +122,13 @@ const SCREEN_TTL_MS: Partial<Record<Screen["kind"], number>> = {
   done: 3_500,
   error: 6_000,
 };
+
+/** Dlhšie hlásenie po PIN-e bez siete sa číta dlhšie. */
+const PIN_OFFLINE_DONE_MS = 10_000;
+
+/** Ako sa zamestnanec na obrazovke preukázal serveru; null = nijako (PIN bez siete sa overí až dodatočne). */
+const identityOf = (s: KnownScreen): KioskIdentity | null =>
+  s.fp !== null ? { fp: s.fp } : s.login ? { loginId: s.login.loginId } : null;
 
 const timeOf = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
 
@@ -287,7 +327,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   }, []);
 
   useEffect(() => {
-    const ttl = SCREEN_TTL_MS[screen.kind];
+    const ttl =
+      screen.kind === "done" && screen.pinOffline
+        ? PIN_OFFLINE_DONE_MS
+        : SCREEN_TTL_MS[screen.kind];
     if (!ttl) return;
     const t = setTimeout(() => {
       seq.current += 1;
@@ -296,54 +339,91 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     return () => clearTimeout(t);
   }, [screen]);
 
-  const handleCard = useCallback(async (event: CardEvent) => {
-    const d = deviceRef.current;
-    if (d.phase !== "active" || !d.snapshot || !d.key) return;
-    const n = ++seq.current;
-    const short = shortUid(event.uid);
-    let fp: string | null;
-    try {
-      fp = await cardFingerprint(d.snapshot.cardKey, event.uid);
-    } catch {
-      setScreen({ kind: "error", message: "Kartu sa nepodarilo spracovať. Skúste znova." });
-      return;
-    }
-    if (fp === null || n !== seq.current) return;
-    const local = findKioskCard(d.snapshot, fp);
-    if (local) {
-      setScreen({ kind: "known", fp, sapId: local.sapId, last: null, hasPin: null, login: null });
-      // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
-      void kioskTap(d.key, fp).then((tap) => {
-        if (n !== seq.current || !tap.ok || !tap.value.known) return;
-        const { lastPunch: last, hasPin } = tap.value;
-        setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
+  // Nepotvrdené razenia zamestnanca (len informácia navyše: bez servera sa nezobrazia). Výsledok staršieho dopytu obrazovku neprepíše.
+  const fetchUnverified = useCallback((identity: KioskIdentity, n: number) => {
+    const key = deviceRef.current.key;
+    if (!key) return;
+    void kioskUnverifiedList(key, identity).then((res) => {
+      if (n !== seq.current || !res.ok || res.value.result !== "ok") return;
+      const items = res.value.items;
+      if (items.length === 0) return;
+      setScreen((s) => {
+        if (s.kind !== "known") return s;
+        const mine = identityOf(s);
+        const same =
+          mine !== null &&
+          ("fp" in identity
+            ? "fp" in mine && mine.fp === identity.fp
+            : "loginId" in mine && mine.loginId === identity.loginId);
+        return same ? { ...s, unverified: items } : s;
       });
-      return;
-    }
-    // Karta nie je v lokálnom zozname: zoznam môže byť starý, preto sa spýtame servera (ak odpovedá).
-    setScreen({ kind: "checking" });
-    const tap = await kioskTap(d.key, fp);
-    if (n !== seq.current) return;
-    if (!tap.ok) {
-      setScreen({ kind: "unknown-offline", short });
-    } else if (tap.value.known) {
-      setScreen({
-        kind: "known",
-        fp,
-        sapId: tap.value.sapId,
-        last: tap.value.lastPunch,
-        hasPin: tap.value.hasPin,
-        login: null,
-      });
-    } else {
-      setScreen({
-        kind: "unknown",
-        claimCode: tap.value.claimCode,
-        expiresAt: tap.value.expiresAt,
-        short,
-      });
-    }
+    });
   }, []);
+
+  const handleCard = useCallback(
+    async (event: CardEvent) => {
+      const d = deviceRef.current;
+      if (d.phase !== "active" || !d.snapshot || !d.key) return;
+      const n = ++seq.current;
+      const short = shortUid(event.uid);
+      let fp: string | null;
+      try {
+        fp = await cardFingerprint(d.snapshot.cardKey, event.uid);
+      } catch {
+        setScreen({ kind: "error", message: "Kartu sa nepodarilo spracovať. Skúste znova." });
+        return;
+      }
+      if (fp === null || n !== seq.current) return;
+      const local = findKioskCard(d.snapshot, fp);
+      if (local) {
+        setScreen({
+          kind: "known",
+          fp,
+          sapId: local.sapId,
+          last: null,
+          hasPin: null,
+          login: null,
+          unverified: null,
+          offline: null,
+        });
+        fetchUnverified({ fp }, n);
+        // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
+        void kioskTap(d.key, fp).then((tap) => {
+          if (n !== seq.current || !tap.ok || !tap.value.known) return;
+          const { lastPunch: last, hasPin } = tap.value;
+          setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
+        });
+        return;
+      }
+      // Karta nie je v lokálnom zozname: zoznam môže byť starý, preto sa spýtame servera (ak odpovedá).
+      setScreen({ kind: "checking" });
+      const tap = await kioskTap(d.key, fp);
+      if (n !== seq.current) return;
+      if (!tap.ok) {
+        setScreen({ kind: "unknown-offline", short });
+      } else if (tap.value.known) {
+        setScreen({
+          kind: "known",
+          fp,
+          sapId: tap.value.sapId,
+          last: tap.value.lastPunch,
+          hasPin: tap.value.hasPin,
+          login: null,
+          unverified: null,
+          offline: null,
+        });
+        fetchUnverified({ fp }, n);
+      } else {
+        setScreen({
+          kind: "unknown",
+          claimCode: tap.value.claimCode,
+          expiresAt: tap.value.expiresAt,
+          short,
+        });
+      }
+    },
+    [fetchUnverified],
+  );
 
   const { reader, connect } = useKioskReader(handleCard, createSocket);
 
@@ -403,8 +483,28 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     if (locked.current || screen.kind !== "known") return;
     locked.current = true;
     setBusy(true);
-    const { fp, sapId, login } = screen;
+    const { fp, sapId, login, offline } = screen;
     try {
+      if (offline) {
+        // PIN zadaný bez siete: do fronty ide len zapečatená dávka, server PIN overí dodatočne (migrácia 0028).
+        const item = await enqueueKioskPinPunch({
+          sealed: offline.sealed,
+          clientUuid: offline.clientUuid,
+          code: a.code,
+          direction: a.dir,
+        });
+        void triggerKioskSync();
+        seq.current += 1;
+        setScreen({
+          kind: "done",
+          label: a.label,
+          sapId,
+          time: new Date(item.client_time),
+          direct: false,
+          pinOffline: true,
+        });
+        return;
+      }
       if (login) {
         await punchWithLogin(a, login.loginId, sapId);
         return;
@@ -421,12 +521,17 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         time: new Date(item.client_time),
         direct: false,
       });
-    } catch {
+    } catch (e) {
       setScreen({
         kind: "error",
-        message: login
-          ? "Razenie sa nepodarilo zapísať. Prihláste sa znova."
-          : "Záznam sa nepodarilo uložiť. Priložte kartu a skúste znova.",
+        message:
+          e instanceof KioskPinQueueFullError
+            ? "Čaká priveľa PIN-ov na overenie. Priložte kartu."
+            : login
+              ? "Razenie sa nepodarilo zapísať. Prihláste sa znova."
+              : offline
+                ? "Záznam sa nepodarilo uložiť. Zadajte PIN znova alebo priložte kartu."
+                : "Záznam sa nepodarilo uložiť. Priložte kartu a skúste znova.",
       });
     } finally {
       locked.current = false;
@@ -441,23 +546,55 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     setScreen(IDLE);
   }, []);
 
-  const onLoggedIn = useCallback((login: PinLoggedIn) => {
+  const onLoggedIn = useCallback(
+    (login: PinLoggedIn) => {
+      seq.current += 1;
+      pendingLoginPunch.current = null;
+      setLoginNotice(null);
+      setScreen({
+        kind: "known",
+        fp: null,
+        sapId: login.sapId,
+        last: login.lastPunch,
+        hasPin: true,
+        login: { loginId: login.loginId },
+        unverified: null,
+        offline: null,
+      });
+      fetchUnverified({ loginId: login.loginId }, seq.current);
+    },
+    [fetchUnverified],
+  );
+
+  // PIN zadaný bez siete (alebo pri zlyhaní spojenia): zapečatená dávka čaká, kým zamestnanec vyberie razenie.
+  const onSealed = useCallback((sealed: PinSealed) => {
     seq.current += 1;
     pendingLoginPunch.current = null;
     setLoginNotice(null);
     setScreen({
       kind: "known",
       fp: null,
-      sapId: login.sapId,
-      last: login.lastPunch,
-      hasPin: true,
-      login: { loginId: login.loginId },
+      sapId: sealed.sapId,
+      last: null,
+      hasPin: null,
+      login: null,
+      unverified: null,
+      offline: { sealed: sealed.sealed, clientUuid: sealed.clientUuid },
     });
   }, []);
 
   const serverDown = device.serverReachable === false || queue.failures > 0;
   // PIN sa overuje na serveri, preto sa ponúka len keď organizácia prihlásenie PIN-om zapla a server odpovedá.
   const pinAvailable = device.snapshot?.pinLogin === true && device.serverReachable !== false;
+  // Bez servera sa PIN ponúka, keď kiosk má verejný kľúč servera: PIN sa zapečatí a server ho overí dodatočne (migrácia 0028).
+  const offlineKey = useOfflinePinKey(
+    device.phase === "active" && device.snapshot?.pinLogin === true,
+    device.serverReachable === true ? (device.snapshot?.fetchedAt ?? null) : null,
+  );
+  const offlinePinAvailable =
+    device.snapshot?.pinLogin === true && device.serverReachable === false && offlineKey !== null;
+  const subIdentity =
+    screen.kind === "unverified" || screen.kind === "forgot" ? identityOf(screen.from) : null;
   const skew =
     device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
 
@@ -537,7 +674,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               {now?.toLocaleDateString("sk-SK", { weekday: "long", day: "numeric", month: "long" })}
             </div>
             <ReaderLine reader={reader} onConnect={connect} />
-            {pinAvailable && (
+            {(pinAvailable || offlinePinAvailable) && (
               <Button
                 variant="outline"
                 size="lg"
@@ -559,7 +696,33 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             kind={screen.flow}
             deviceKey={device.key}
             onLoggedIn={onLoggedIn}
+            offlineKey={offlineKey}
+            offline={device.serverReachable === false}
+            onSealed={onSealed}
             onSwitch={(to) => setScreen({ kind: "pin", flow: to })}
+            onExit={exitToIdle}
+          />
+        )}
+
+        {device.phase === "active" && screen.kind === "unverified" && device.key && subIdentity && (
+          <KioskUnverified
+            deviceKey={device.key}
+            identity={subIdentity}
+            sapId={screen.from.sapId}
+            items={screen.items}
+            onBack={(remaining) =>
+              setScreen({ ...screen.from, unverified: remaining.length > 0 ? remaining : null })
+            }
+            onExit={exitToIdle}
+          />
+        )}
+
+        {device.phase === "active" && screen.kind === "forgot" && device.key && subIdentity && (
+          <KioskForgot
+            deviceKey={device.key}
+            identity={subIdentity}
+            sapId={screen.from.sapId}
+            onBack={() => setScreen(screen.from)}
             onExit={exitToIdle}
           />
         )}
@@ -596,6 +759,31 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                 </div>
               )}
             </div>
+            {screen.unverified && screen.unverified.length > 0 && (
+              <div
+                role="status"
+                className="space-y-2 border-2 border-foreground bg-warning p-3 text-warning-foreground"
+                data-testid="unverified-banner"
+              >
+                <p className="text-xl font-black">
+                  Máte nepotvrdené razenia: {screen.unverified.length}
+                </p>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "unverified", from: screen, items: screen.unverified ?? [] });
+                  }}
+                >
+                  Pozrieť a doplniť
+                </Button>
+              </div>
+            )}
+            {screen.offline && (
+              <p className="text-base text-muted-foreground" data-testid="offline-note">
+                Bez spojenia: PIN sa overí po obnovení spojenia.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {DEFAULT_TERMINAL_ACTIONS.map((a, i) => {
                 const Icon = ICONS[a.icon];
@@ -629,6 +817,18 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="flex flex-wrap justify-center gap-3">
+              {device.serverReachable !== false && identityOf(screen) !== null && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "forgot", from: screen });
+                  }}
+                >
+                  Zabudnuté razenie
+                </Button>
+              )}
               {pinAvailable && screen.fp !== null && screen.hasPin === false && (
                 <Button
                   variant="ghost"
@@ -681,10 +881,12 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             <p className="text-5xl font-black uppercase">{screen.label}</p>
             <div className="num text-7xl font-bold">{timeOf(screen.time)}</div>
             <p className="num text-2xl font-bold">{screen.sapId}</p>
-            <p role="status" className="text-lg text-muted-foreground">
-              {serverDown && !screen.direct
-                ? "Zaevidované v kiosku, odošle sa po obnovení spojenia."
-                : "Zaevidované."}
+            <p role="status" className="text-lg text-muted-foreground" data-testid="done-note">
+              {screen.pinOffline
+                ? "Uložené bez spojenia, zatiaľ nepotvrdené. PIN sa overí po obnovení spojenia. Ak nesedí, doplníte razenie ako zabudnuté."
+                : serverDown && !screen.direct
+                  ? "Zaevidované v kiosku, odošle sa po obnovení spojenia."
+                  : "Zaevidované."}
             </p>
           </div>
         )}

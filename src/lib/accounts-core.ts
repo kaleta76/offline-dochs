@@ -86,10 +86,12 @@ async function patch(port: AccountsPort, user: CoreUser, changes: Meta, password
   if (!ok) throw new Error("Účet sa nepodarilo upraviť.");
 }
 
-async function issuePin(now: number) {
+async function issuePin(now: number, expired = false) {
   const pin = randomCode(PIN_LENGTH);
   const salt = randomSalt();
-  const expires = now + PIN_TTL_MS;
+  // `expired`: účet bez použiteľného PIN-u do aplikácie (len kiosk). PIN nikto nepozná a už aj vypršal; neskôr ho správca
+  // vydá bežným „Vydať PIN“ (účet je ešte nedokončený, dostane nový PIN).
+  const expires = expired ? now - 1 : now + PIN_TTL_MS;
   const meta: Meta = {
     onboarding_pending: true,
     pin_hash: await hashSecret(normalizeCode(pin), salt),
@@ -299,23 +301,28 @@ export type ProvisionContext = { adminUserId: string; org: string; inviteCode: s
  * Nové čísla dostanú účet a jednorazový PIN. Účty, ktoré ešte nedokončili prvé prihlásenie, dostanú
  * nový PIN. Účty s dokončenou registráciou sa preskočia, ak správca výslovne nepožiada o obnovu
  * (reset): vtedy sa heslo zruší, odhlásia sa všetky zariadenia a vydá sa nový PIN.
+ * Pri `kioskOnly` (zamestnanec bude raziť len na kiosku) vznikne nový účet bez PIN-u do aplikácie
+ * a existujúce účty sa nemenia.
  */
 export async function provisionCore(
   port: AccountsPort,
   ctx: ProvisionContext,
-  input: { numbers: string[]; reset: boolean },
+  input: { numbers: string[]; reset: boolean; kioskOnly?: boolean | undefined },
   now: number,
 ): Promise<ProvisionRow[]> {
+  const kioskOnly = input.kioskOnly === true;
   async function one(number: string): Promise<ProvisionRow> {
     try {
       const existing = await findAccount(port, ctx.org, number);
-      const issued = await issuePin(now);
+      const issued = await issuePin(now, kioskOnly);
       const warnings: string[] = [];
       let status: ProvisionRow["status"];
       let userId: string;
 
       if (existing) {
         if (existing.id === ctx.adminUserId) return { number, status: "self" };
+        // Len kiosk: existujúci účet sa nemení (nemá sa mu vydať nový PIN do aplikácie ani zrušiť heslo).
+        if (kioskOnly) return { number, status: "exists" };
         const pending = Boolean(existing.meta["onboarding_pending"]);
         if (!pending && !input.reset) return { number, status: "exists" };
         const temp = randomCode(32);
@@ -343,8 +350,7 @@ export async function provisionCore(
       return {
         number,
         status,
-        pin: formatCode(issued.pin),
-        expiresAt: issued.expires,
+        ...(kioskOnly ? {} : { pin: formatCode(issued.pin), expiresAt: issued.expires }),
         userId,
         ...(warnings.length > 0 ? { warning: warnings.join(" ") } : {}),
       };

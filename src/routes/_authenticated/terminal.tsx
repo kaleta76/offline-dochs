@@ -25,6 +25,7 @@ import { DeviceRegistration } from "@/components/DeviceRegistration";
 import { dayKey, hm, labelOf } from "@/lib/month";
 import { buildTodayList, lastActiveEntry } from "@/lib/today-list";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
+import { useAppPunch } from "@/lib/use-app-punch";
 import {
   fullDayCodes,
   needsApprovalCodes,
@@ -67,6 +68,10 @@ function Terminal() {
   const { session, profile } = useAuth();
   const { items, online } = useQueue(session?.user.id);
   const terminalConfig = useTerminalConfig(session?.user.id, profile?.organization_id, online);
+  // Voľba „razenie z aplikácie“ po zamestnancoch (migrácia 0027). Vypnutá = tlačidlá razenia sa neukážu a zariadenie sa neregistruje;
+  // razenie, ktoré už je vo fronte zariadenia, sa odošle ako doteraz. Neznáma voľba (bez spojenia a bez uloženej hodnoty) razenie nezakazuje.
+  const appPunch = useAppPunch(session?.user.id, online);
+  const punchDenied = appPunch.state === "denied";
   const actions = terminalActions(terminalConfig);
   const fullDay = fullDayCodes(terminalConfig);
   const approval = needsApprovalCodes(terminalConfig);
@@ -122,7 +127,7 @@ function Terminal() {
   }, [pressed]);
 
   async function punch(a: TerminalAction) {
-    if (!uid || locked.current) return;
+    if (!uid || locked.current || punchDenied) return;
     locked.current = true;
     setPressed(`${a.code}:${a.dir}`);
     setBusy(true);
@@ -176,7 +181,9 @@ function Terminal() {
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
       <section>
-        {uid && <DeviceRegistration userId={uid} online={online} />}
+        {uid && !punchDenied && !appPunch.pending && (
+          <DeviceRegistration userId={uid} online={online} />
+        )}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground pb-4">
           <div>
             <div className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
@@ -202,7 +209,7 @@ function Terminal() {
             </div>
           </div>
         </div>
-        {fullDayToday && (
+        {fullDayToday && !punchDenied && (
           <p
             role="alert"
             className="mb-4 rounded-sm border-2 border-warning bg-muted px-3 py-2 text-sm font-semibold"
@@ -212,37 +219,50 @@ function Terminal() {
             rozhodne dochádzkový systém.
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {actions.map((a, i) => {
-            const id = `${a.code}:${a.dir}`;
-            const isPressed = pressed === id;
-            const Icon = isPressed ? CheckCircle2 : ICONS[a.icon];
-            const cls =
-              a.icon === "in"
-                ? "bg-success text-success-foreground"
-                : a.icon === "out"
-                  ? "bg-secondary text-secondary-foreground"
-                  : "bg-card text-foreground border-2 border-foreground";
-            return (
-              <Button
-                key={id}
-                disabled={busy || !!pressed || !uid}
-                aria-label={a.label}
-                aria-busy={isPressed || undefined}
-                onClick={() => punch(a)}
-                className={`h-auto min-h-40 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-8 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:py-12" : ""} ${isPressed ? "translate-x-1 translate-y-1 shadow-none ring-4 ring-ring" : ""}`}
-              >
-                <Icon className="h-9 w-9 shrink-0" />
-                <span className="w-full break-words">{a.label}</span>
-                {isPressed && (
-                  <span role="status" className="text-sm font-bold normal-case">
-                    Zaevidované
-                  </span>
-                )}
-              </Button>
-            );
-          })}
-        </div>
+        {punchDenied ? (
+          <div
+            role="status"
+            className="rounded-sm border-2 border-foreground bg-card p-6 text-lg font-semibold"
+          >
+            <p className="text-2xl font-black uppercase">Razenie z aplikácie je vypnuté</p>
+            <p className="mt-2">Razte na kiosku.</p>
+            <p className="mt-2 text-base font-normal text-muted-foreground">
+              Zabudnuté alebo chybné razenie môžete doplniť žiadosťou v časti Môj mesiac.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {actions.map((a, i) => {
+              const id = `${a.code}:${a.dir}`;
+              const isPressed = pressed === id;
+              const Icon = isPressed ? CheckCircle2 : ICONS[a.icon];
+              const cls =
+                a.icon === "in"
+                  ? "bg-success text-success-foreground"
+                  : a.icon === "out"
+                    ? "bg-secondary text-secondary-foreground"
+                    : "bg-card text-foreground border-2 border-foreground";
+              return (
+                <Button
+                  key={id}
+                  disabled={busy || !!pressed || !uid}
+                  aria-label={a.label}
+                  aria-busy={isPressed || undefined}
+                  onClick={() => punch(a)}
+                  className={`h-auto min-h-40 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-8 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:py-12" : ""} ${isPressed ? "translate-x-1 translate-y-1 shadow-none ring-4 ring-ring" : ""}`}
+                >
+                  <Icon className="h-9 w-9 shrink-0" />
+                  <span className="w-full break-words">{a.label}</span>
+                  {isPressed && (
+                    <span role="status" className="text-sm font-bold normal-case">
+                      Zaevidované
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
+          </div>
+        )}
         {saveError && (
           <p role="alert" className="mt-3 text-destructive">
             {saveError}
@@ -259,7 +279,9 @@ function Terminal() {
               className="flex items-center justify-between gap-2 border-b border-border pb-1.5 text-sm"
             >
               <span
-                className={p.voided ? "font-semibold text-muted-foreground line-through" : "font-semibold"}
+                className={
+                  p.voided ? "font-semibold text-muted-foreground line-through" : "font-semibold"
+                }
                 title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
               >
                 {actionLabel(p.code, p.dir)}
@@ -283,7 +305,9 @@ function Terminal() {
                     vyžaduje schválenie
                   </span>
                 )}
-                <span className={p.voided ? "num text-muted-foreground line-through" : "num"}>{hm(p.time)}</span>
+                <span className={p.voided ? "num text-muted-foreground line-through" : "num"}>
+                  {hm(p.time)}
+                </span>
               </span>
               {p.error && <span className="w-full text-xs text-destructive">{p.error}</span>}
             </li>

@@ -57,6 +57,12 @@ describe("MonthTable: zneplatnené razenia", () => {
     expect(screen.queryByText("zneplatniť")).toBeNull();
   });
 
+  it("medzi razeniami je medzera, aby sa dlhý riadok zalomil (bez tlačidiel by inak pretekal a pri tlači sa orezal)", () => {
+    render(<MonthTable data={data} compact hideVoided />);
+    const cell = screen.getByText(/07:00/).closest("td");
+    expect(cell?.textContent).toMatch(/07:00 Odchod 15:00/);
+  });
+
   it("s hideVoided ostane aj bez onVoid deň bez razení, ak boli všetky zneplatnené", () => {
     const only = {
       ...data,

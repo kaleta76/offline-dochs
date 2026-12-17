@@ -255,9 +255,10 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
           <span>
             <strong>Predvolene sa smie raziť v aplikácii</strong>
             <span className="block text-xs text-muted-foreground">
-              Platí pre zamestnancov bez vlastnej voľby, aj pre nových. Voľba sa v aplikácii
-              zamestnancov zatiaľ neprejaví (príde neskôr); dnes rozhoduje o tom, kto sa smie na
-              kiosku prihlásiť PIN-om, a Správa podľa nej upozorňuje.
+              Platí pre zamestnancov bez vlastnej voľby, aj pre nových. Zamestnancovi s vypnutou
+              voľbou aplikácia neukáže tlačidlá razenia a nezačne registrovať jeho zariadenie
+              (server razenie z aplikácie zatiaľ neodmieta). Voľba rozhoduje aj o tom, kto sa smie
+              na kiosku prihlásiť PIN-om, a Správa podľa nej upozorňuje.
             </span>
           </span>
         </label>

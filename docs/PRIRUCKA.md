@@ -60,6 +60,10 @@ Na stránke *Terminál* vidíte hodiny, svoje osobné číslo, stav (*Dnes bez z
 
 *Obrázok 5 – Po razení príchodu: záznam v zozname a stav Na pracovisku*
 
+### Ak je razenie z aplikácie vypnuté
+
+Správca môže niektorým zamestnancom vypnúť razenie z aplikácie (razia len na kiosku, kartou alebo osobným číslom a PIN-om). Takému zamestnancovi *Terminál* namiesto tlačidiel ukáže *Razenie z aplikácie je vypnuté* a zariadenie sa nezačne registrovať. Dnešné záznamy, *Môj mesiac*, žiadosť o korekciu aj zneplatnenie razenia fungujú ďalej. Razenia, ktoré už boli v zariadení uložené pred vypnutím, sa odošlú ako vždy. Bez spojenia aplikácia použije poslednú známu voľbu; ak ju ešte nepozná, tlačidlá ukáže. Server voľbu zatiaľ nevynucuje, tlačidlá sa len skrývajú.
+
 ### Overené zariadenie
 
 Každé zariadenie má vlastný kľúč, ktorý potvrdzuje, že razíte vy. Pri prvom použití na novom zariadení uvidíte *Zariadenie čaká na schválenie*: povedzte vedúcemu alebo správcovi šesticiferný kód (platí 10 minút) a štvorznakové označenie zariadenia. Kým ich neschváli, môžete raziť, záznamy sa však označia ako neoverené. Tlačidlo *Skontrolovať stav* zistí, či už zariadenie schválili. Po vymazaní údajov prehliadača alebo na novom zariadení použijete *Nahraď pôvodné zariadenie*; nové zariadenie opäť schváli vedúci.
@@ -246,6 +250,7 @@ Terminál sa dá nainštalovať ako aplikácia (Chrome, Edge), vtedy sa spustí 
 | --- | --- |
 | Zabudol(a) som heslo | Požiadajte správcu o nový PIN a pri prvom prihlásení si nastavte nové heslo. |
 | Zabudol(a) som raziť príchod alebo odchod | V Môj mesiac pošlite žiadosť o korekciu. Ak vedúci zapol automatické schvaľovanie, schváli sa hneď; inak čaká na vedúceho. |
+| Terminál hlási *Razenie z aplikácie je vypnuté* | Správca vám vypol razenie z aplikácie. Razte na kiosku (kartou alebo osobným číslom a PIN-om). Zabudnuté razenie doplníte žiadosťou v Môj mesiac. |
 | Razil(a) som omylom | V Môj mesiac kliknite pri zázname na *zneplatniť*. Rozhodne vedúci. |
 | Pri dni vidím červené *chýba odchod* | Deň nemá uzavretý odchod. Pošlite žiadosť o korekciu typu *Odchod*. |
 | Terminál hlási *Zariadenie čaká na schválenie* | Povedzte vedúcemu šesticiferný kód a štvorznakové označenie zariadenia, potom kliknite na *Skontrolovať stav*. |

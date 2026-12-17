@@ -4,12 +4,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PUNCH_COOLDOWN_MS, Route } from "./terminal";
 import { terminalCacheKey } from "@/lib/terminal-actions";
+import { appPunchCacheKey, resetAppPunchStateForTests } from "@/lib/app-punch";
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   enqueue: vi.fn(),
   online: true,
+  /** Odpoveď RPC my_app_punch: áno/nie, chyba spojenia alebo databáza bez migrácie 0027. */
+  appPunch: true as boolean | "error" | "missing",
+  queueItems: [] as { client_uuid: string; code: string; direction: string; client_time: string }[],
   userId: "owner",
   organizationId: "company",
   today: [] as {
@@ -31,10 +35,12 @@ vi.mock("@/lib/auth", () => ({
   }),
 }));
 vi.mock("@/lib/offline-queue", () => ({
-  useQueue: () => ({ items: [], online: mocks.online }),
+  useQueue: () => ({ items: mocks.queueItems, online: mocks.online }),
   enqueue: mocks.enqueue,
 }));
-vi.mock("@/components/DeviceRegistration", () => ({ DeviceRegistration: () => null }));
+vi.mock("@/components/DeviceRegistration", () => ({
+  DeviceRegistration: () => <div data-testid="device-registration" />,
+}));
 
 function mount() {
   const Component = Route.options.component;
@@ -56,6 +62,9 @@ describe("terminal configured punching", () => {
     mocks.userId = "owner";
     mocks.organizationId = "company";
     mocks.today = [];
+    mocks.appPunch = true;
+    mocks.queueItems = [];
+    resetAppPunchStateForTests();
     const config = JSON.parse(readFileSync("contract/examples/config_example.json", "utf8"));
     mocks.from.mockImplementation((table: string) => {
       const query = {
@@ -72,26 +81,38 @@ describe("terminal configured punching", () => {
     const { employees: _employees, ...model } = config;
     mocks.rpc.mockImplementation((fn: string) =>
       Promise.resolve(
-        fn === "settings_for_month"
-          ? {
-              data: {
-                month: "2026-11",
-                version: {
-                  id: "22222222-2222-4222-8222-222222222222",
-                  ord: 2,
-                  origin: "access",
-                  valid_from: "2026-11",
-                  reason: "import",
-                  config_version: "2026.11.04.1200",
-                  created_at: "2026-11-13T09:00:00Z",
+        fn === "my_app_punch"
+          ? mocks.appPunch === "error"
+            ? { data: null, error: { message: "Network unavailable" } }
+            : mocks.appPunch === "missing"
+              ? {
+                  data: null,
+                  error: {
+                    code: "PGRST202",
+                    message: "Could not find the function public.my_app_punch",
+                  },
+                }
+              : { data: mocks.appPunch, error: null }
+          : fn === "settings_for_month"
+            ? {
+                data: {
+                  month: "2026-11",
+                  version: {
+                    id: "22222222-2222-4222-8222-222222222222",
+                    ord: 2,
+                    origin: "access",
+                    valid_from: "2026-11",
+                    reason: "import",
+                    config_version: "2026.11.04.1200",
+                    created_at: "2026-11-13T09:00:00Z",
+                  },
+                  config: model,
+                  max_drift_min: 10,
+                  closure: null,
                 },
-                config: model,
-                max_drift_min: 10,
-                closure: null,
-              },
-              error: null,
-            }
-          : { data: null, error: { message: "mock" } },
+                error: null,
+              }
+            : { data: null, error: { message: "mock" } },
       ),
     );
     mocks.enqueue.mockResolvedValue({ client_time: "2026-11-05T10:00:00Z" });
@@ -218,5 +239,119 @@ describe("terminal configured punching", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  describe("voľba „razenie z aplikácie“ (migrácia 0027)", () => {
+    const punchButtons = () => screen.queryAllByRole("button");
+
+    it("zapnutá: tlačidlá razenia aj registrácia zariadenia, odpoveď sa uloží do zariadenia podľa účtu", async () => {
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+      await waitFor(() => expect(screen.getByTestId("device-registration")).toBeTruthy());
+      await waitFor(() => expect(localStorage.getItem(appPunchCacheKey("owner"))).toBe("1"));
+      expect(mocks.rpc).toHaveBeenCalledWith("my_app_punch");
+    });
+
+    it("vypnutá: žiadne tlačidlá razenia, vysvetlenie, žiadna registrácia zariadenia, dnešné záznamy ostávajú", async () => {
+      mocks.appPunch = false;
+      mount();
+      expect(await screen.findByText("Razenie z aplikácie je vypnuté")).toBeTruthy();
+      expect(screen.getByText("Razte na kiosku.")).toBeTruthy();
+      expect(punchButtons()).toHaveLength(0);
+      expect(screen.queryByTestId("device-registration")).toBeNull();
+      expect(screen.getByText("Dnešné záznamy")).toBeTruthy();
+      await waitFor(() => expect(localStorage.getItem(appPunchCacheKey("owner"))).toBe("0"));
+      expect(mocks.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("vypnutá: razenie, ktoré už čaká vo fronte zariadenia, ostáva v dnešných záznamoch (odošle sa ako doteraz)", async () => {
+      mocks.appPunch = false;
+      mocks.queueItems = [
+        {
+          client_uuid: "cakajuce",
+          code: "WORK",
+          direction: "IN",
+          client_time: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ];
+      mount();
+      await screen.findByText("Razenie z aplikácie je vypnuté");
+      expect(screen.getByText("Príchod")).toBeTruthy();
+      expect(screen.getByText("čaká")).toBeTruthy();
+    });
+
+    it("vypnutá: pri odchode z celodennej absencie sa nehlási „razenie sa prijme“", async () => {
+      mocks.appPunch = false;
+      mocks.today = [
+        {
+          client_uuid: "full-day-today",
+          code: "LEAVE",
+          direction: "OUT",
+          client_time: new Date().toISOString(),
+          drift_minutes: 0,
+          voided_at: null,
+        },
+      ];
+      mount();
+      await screen.findByText("Razenie z aplikácie je vypnuté");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("chyba spojenia s databázou razenie nezakáže (tlačidlá aj registrácia zariadenia ostanú)", async () => {
+      mocks.appPunch = "error";
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+      await waitFor(() => expect(screen.getByTestId("device-registration")).toBeTruthy());
+      expect(localStorage.getItem(appPunchCacheKey("owner"))).toBeNull();
+    });
+
+    it("databáza bez migrácie 0027 (chýbajúca funkcia) razenie nezakáže", async () => {
+      mocks.appPunch = "missing";
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+      await waitFor(() => expect(screen.getByTestId("device-registration")).toBeTruthy());
+    });
+
+    it("chyba spojenia ponechá poslednú známu hodnotu: uložené „vypnuté“ ostane vypnuté", async () => {
+      localStorage.setItem(appPunchCacheKey("owner"), "0");
+      mocks.appPunch = "error";
+      mount();
+      expect(await screen.findByText("Razenie z aplikácie je vypnuté")).toBeTruthy();
+      await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("my_app_punch"));
+      expect(screen.getByText("Razenie z aplikácie je vypnuté")).toBeTruthy();
+      expect(punchButtons()).toHaveLength(0);
+    });
+
+    it("bez spojenia platí uložená hodnota a server sa nepýta: vypnuté ostane vypnuté", async () => {
+      localStorage.setItem(appPunchCacheKey("owner"), "0");
+      mocks.online = false;
+      mount();
+      expect(await screen.findByText("Razenie z aplikácie je vypnuté")).toBeTruthy();
+      expect(punchButtons()).toHaveLength(0);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it("bez spojenia a bez uloženej hodnoty sa razenie nezakazuje a server sa nepýta", async () => {
+      mocks.online = false;
+      mocks.appPunch = false;
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it("uložená hodnota iného účtu na tom istom zariadení neplatí", async () => {
+      localStorage.setItem(appPunchCacheKey("niekto-iny"), "0");
+      mocks.online = false;
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+    });
+
+    it("po zapnutí zo servera sa tlačidlá vrátia a uložená hodnota sa prepíše", async () => {
+      localStorage.setItem(appPunchCacheKey("owner"), "0");
+      mocks.appPunch = true;
+      mount();
+      expect(await screen.findByRole("button", { name: "Príchod" })).toBeEnabled();
+      await waitFor(() => expect(localStorage.getItem(appPunchCacheKey("owner"))).toBe("1"));
+      expect(screen.queryByText("Razenie z aplikácie je vypnuté")).toBeNull();
+    });
   });
 });

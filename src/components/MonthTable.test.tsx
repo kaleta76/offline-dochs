@@ -1,0 +1,69 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { MonthTable } from "./MonthTable";
+import type { MonthData } from "@/lib/month";
+
+function punch(id: number, hour: number, voided: boolean) {
+  return {
+    id,
+    code: "WORK",
+    direction: id % 2 ? "IN" : "OUT",
+    time: new Date(2026, 11, 16, hour, 0),
+    drift: 0,
+    source: "terminal",
+    voided,
+    voidPending: false,
+    verification: "verified",
+  };
+}
+
+const data = {
+  unverifiedCount: 0,
+  closedAt: null,
+  maxDrift: 5,
+  totals: { expected: 450, work: 0, credit: 0, total: 0, balance: 0 },
+  days: [
+    {
+      key: "2026-12-16",
+      date: new Date(2026, 11, 16),
+      holiday: null,
+      weekend: false,
+      future: false,
+      open: false,
+      punches: [punch(1, 7, false), punch(2, 15, false), punch(3, 21, true)],
+      workMin: 0,
+      creditMin: 0,
+      totalMin: 0,
+      balanceMin: 0,
+    },
+  ],
+} as unknown as MonthData;
+
+describe("MonthTable: zneplatnené razenia", () => {
+  it("v bežnom zobrazení ukáže zneplatnené razenie preškrtnuté a odkaz zneplatniť len pri platných", () => {
+    render(<MonthTable data={data} onVoid={vi.fn()} />);
+    const voided = screen.getByTitle("Razenie je zneplatnené a nepočíta sa");
+    expect(voided.textContent).toContain("21:00");
+    expect(voided.className).toContain("line-through");
+    expect(screen.getAllByRole("button", { name: /Požiadať o zneplatnenie/ })).toHaveLength(2);
+  });
+
+  it("s hideVoided zneplatnené razenie nevykreslí a odkaz zneplatniť sa neukáže", () => {
+    render(<MonthTable data={data} compact hideVoided />);
+    expect(screen.getByText(/07:00/)).toBeTruthy();
+    expect(screen.getByText(/15:00/)).toBeTruthy();
+    expect(screen.queryByText(/21:00/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /zneplatnenie/i })).toBeNull();
+    expect(screen.queryByText("zneplatniť")).toBeNull();
+  });
+
+  it("s hideVoided ostane aj bez onVoid deň bez razení, ak boli všetky zneplatnené", () => {
+    const only = {
+      ...data,
+      days: [{ ...data.days[0], punches: [punch(3, 21, true)] }],
+    } as unknown as MonthData;
+    render(<MonthTable data={only} compact hideVoided />);
+    expect(screen.getByText(/^St 16\./)).toBeTruthy();
+    expect(screen.queryByText(/21:00/)).toBeNull();
+  });
+});

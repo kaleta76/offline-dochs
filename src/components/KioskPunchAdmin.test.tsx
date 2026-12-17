@@ -375,7 +375,8 @@ describe("KioskPunchAdmin: hromadné zmeny", () => {
       screen.getByRole("button", { name: /Vypnúť razenie z aplikácie vybraným \(501\)/ }),
     ).toBeDisabled();
     expect(writeCalls()).toHaveLength(0);
-  });
+    // 501 riadkov sa vykresľuje ~4 až 5 s, čo je na hranici predvoleného limitu 5 s (v CI občas vyprší); dlhší limit len pre tento test
+  }, 30_000);
 });
 
 describe("KioskPunchAdmin: kód na prvý PIN", () => {

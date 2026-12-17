@@ -20,6 +20,10 @@ import {
 } from "@/lib/kiosk-admin";
 import { personnelLabel } from "@/lib/personnel";
 
+// Bunka tabuľky Zamestnanci na mobile: celý riadok karty, popis z `data-label` pred hodnotou (na PC sa nepoužije).
+const CARD_CELL =
+  "max-md:col-span-2 max-md:before:text-xs max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]";
+
 const fmt = (iso: string | null) => {
   if (!iso || Number.isNaN(Date.parse(iso))) return "—";
   return new Date(iso).toLocaleString("sk-SK", { dateStyle: "short", timeStyle: "short" });
@@ -370,11 +374,12 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
               „Pripravený“ = má aktívnu kartu alebo použiteľný PIN (PIN je zapnutý v organizácii a
               nie je zablokovaný do zrušenia). Razenie z aplikácie vypínajte až pripraveným.
             </p>
+            {/* Na mobile (pod md) sa riadok tabuľky zobrazí ako karta, aby tlačidlá neboli odrezané za pravým okrajom. */}
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b-2 border-foreground text-left text-xs uppercase">
-                    <th className="py-1">
+              <table className="block w-full text-sm md:table">
+                <thead className="max-md:block">
+                  <tr className="border-b-2 border-foreground text-left text-xs uppercase max-md:flex">
+                    <th className="py-1 max-md:flex max-md:items-center max-md:gap-2 max-md:after:text-xs max-md:after:font-normal max-md:after:normal-case max-md:after:content-['Vybrať_všetkých']">
                       <input
                         type="checkbox"
                         aria-label="Vybrať všetkých"
@@ -387,16 +392,19 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
                         }
                       />
                     </th>
-                    <th>Osobné číslo</th>
-                    <th>Razenie z aplikácie</th>
-                    <th>Karta</th>
-                    <th>Kiosk PIN</th>
-                    <th />
+                    <th className="max-md:hidden">Osobné číslo</th>
+                    <th className="max-md:hidden">Razenie z aplikácie</th>
+                    <th className="max-md:hidden">Karta</th>
+                    <th className="max-md:hidden">Kiosk PIN</th>
+                    <th className="max-md:hidden" />
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block">
                   {rows.map((r) => (
-                    <tr key={r.person.id} className="border-b border-border">
+                    <tr
+                      key={r.person.id}
+                      className="border-b border-border max-md:grid max-md:grid-cols-[auto_1fr] max-md:items-center max-md:gap-x-2 max-md:gap-y-1 max-md:py-2"
+                    >
                       <td className="py-1.5 pr-2">
                         <input
                           type="checkbox"
@@ -407,7 +415,7 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
                         />
                       </td>
                       <td className="num pr-2 font-semibold">{r.who}</td>
-                      <td className="pr-2">
+                      <td data-label="Razenie z aplikácie: " className={`pr-2 ${CARD_CELL}`}>
                         {r.st.appPunch ? "Áno" : "Nie"}
                         {!r.st.ownChoice && (
                           <span className="text-xs text-muted-foreground"> (predvolené)</span>
@@ -422,8 +430,10 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
                           {r.st.appPunch ? "Vypnúť" : "Zapnúť"}
                         </Button>
                       </td>
-                      <td className="pr-2">{r.st.hasCard ? "Má aktívnu" : "—"}</td>
-                      <td className="pr-2">
+                      <td data-label="Karta: " className={`pr-2 ${CARD_CELL}`}>
+                        {r.st.hasCard ? "Má aktívnu" : "—"}
+                      </td>
+                      <td data-label="Kiosk PIN: " className={`pr-2 ${CARD_CELL}`}>
                         {r.st.hasPin
                           ? r.st.pinLock === "reset"
                             ? "Zablokovaný, kým ho nezrušíte"
@@ -439,7 +449,7 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
                           </span>
                         )}
                       </td>
-                      <td className="text-right">
+                      <td className="text-right max-md:col-span-2 max-md:text-left">
                         {r.st.hasPin ? (
                           <Button
                             variant="outline"

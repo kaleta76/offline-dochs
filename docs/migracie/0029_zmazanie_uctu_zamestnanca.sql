@@ -142,6 +142,8 @@ GRANT EXECUTE ON FUNCTION public.employee_delete_summary(uuid), public.employee_
 
 COMMENT ON FUNCTION public.employee_delete(uuid, text) IS 'Zmaže účet zamestnanca bez razení (správca vlastnej organizácie). Nevratné. Migrácia 0029.';
 
+NOTIFY pgrst, 'reload schema';
+
 -- Kontrola po spustení (výsledky majú byť true):
 --   SELECT has_function_privilege('anon', 'public.employee_delete(uuid, text)', 'EXECUTE') = false;
 --   SELECT has_function_privilege('authenticated', 'public.employee_delete(uuid, text)', 'EXECUTE');

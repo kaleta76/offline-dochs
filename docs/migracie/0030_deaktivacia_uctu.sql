@@ -395,6 +395,8 @@ BEGIN
   RETURN uid;
 END $$;
 
+NOTIFY pgrst, 'reload schema';
+
 -- Kontrola po spustení (výsledky majú byť true):
 --   SELECT has_function_privilege('anon', 'public.employee_set_active(uuid, boolean)', 'EXECUTE') = false;
 --   SELECT has_function_privilege('authenticated', 'public.employee_set_active(uuid, boolean)', 'EXECUTE');

@@ -197,6 +197,7 @@ Tu zamestnancom otvoríte prístup. Výsledok je kód organizácie a odkaz na pr
 2. Skontrolujte *Platných čísel* a kliknite na *Vydať PIN*.
 3. PIN odovzdajte zamestnancovi osobne. PIN platí 24 hodín a slúži na prvé prihlásenie (zamestnanec si nastaví vlastné heslo).
 4. Ak zamestnanec zabudol heslo, vydajte mu nový PIN. Voľbou *Obnoviť aj účty, ktoré už majú heslo* sa heslo zruší a zamestnanca odhlási zo zariadení; použite ju len pri hromadnom obnovení.
+5. Ak zamestnanci budú razit na kiosku PIN-om (bez karty), zaškrtnite pred vydaním *Vydať aj kód na kiosk PIN (len pre nové účty)*. Pri každom novom účte sa vydá aj osemmiestny kód, ktorý zamestnanec zadá na kiosku a vyberie si vlastný PIN. Kód platí 24 hodín, zobrazí sa len raz a nikde sa neukladá v čitateľnej podobe; v CSV pribudne stĺpec `kod_kiosk`. Existujúcim účtom (aj tým, ktorým ste len vydali nový PIN) kód vydáte v časti *Razenie a kiosk PIN* tlačidlom *Vydať kód*. Ak sa kód pri niektorom zamestnancovi nepodarilo vydať, účet aj PIN ostávajú platné a pri riadku je dôvod; kód vydáte neskôr tam istým tlačidlom. Kód zaberie, až keď je v *Razenie a kiosk PIN* zapnuté prihlásenie PIN-om na kioskoch.
 
 ![Konfigurácia z Accessu a prístup zamestnancov](prirucka/obr-13-sprava-pristup-zamestnancov.jpg)
 

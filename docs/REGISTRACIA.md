@@ -35,6 +35,7 @@ V administrácii je sekcia **Prístup zamestnancov**:
 
 1. Vložiť osobné čísla (riadok = číslo) alebo nahrať CSV z Accessu. Stačia čísla, mená netreba. Neplatné a duplicitné čísla ukáže náhľad.
 2. „Vydať PIN“ vytvorí účet a PIN (12 znakov, platí 24 hodín). Zobrazí sa **raz**, dá sa stiahnuť ako CSV (`osobne_cislo;pin;platne_do`). Správca ho odovzdá osobne a súbor zmaže.
+   Voliteľne (políčko „Vydať aj kód na kiosk PIN“) dostane každý **nový** účet aj jednorazový kód na prvý PIN na kiosku (`kiosk_pin_invite`, migrácia 0027, osem číslic, 24 hodín, 5 pokusov). Volá ho prehliadač správcu hneď po vydaní účtu (`src/lib/provision-kiosk.ts`; server funkcia `provisionEmployees` len vráti identifikátor účtu v riadku výsledku). Kód vráti databáza jediný raz, preto žije len v pamäti stránky: nejde do logov, úložiska ani dopytovej pamäte a po „Skryť“ zmizne; CSV dostane stĺpec `kod_kiosk` (`osobne_cislo;pin;platne_do;kod_kiosk`) len pri zaškrtnutom políčku. Účty, ktoré už existovali (aj s novým PIN-om, aj po obnove), kód nedostanú, lebo môžu mať kartu alebo kiosk PIN; ich kód vydá správca v Správe → Razenie a kiosk PIN. Chyba pri jednom kóde nezastaví ostatné, účet a PWA PIN ostávajú platné.
 3. Zamestnanec na `/auth` zvolí „Mám PIN od správcu“, zadá kód organizácie, osobné číslo, PIN a nové heslo (aspoň 12 znakov).
 4. Zabudnuté heslo: správca zadá číslo znova a zaškrtne „Obnoviť aj účty, ktoré už majú heslo“. Staré heslo aj prihlásenia na všetkých zariadeniach sa zrušia a vydá sa nový PIN.
 

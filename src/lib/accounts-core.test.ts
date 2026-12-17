@@ -398,6 +398,17 @@ describe("správa účtov správcom", () => {
     expect(rows[1]!.status).toBe("created");
   });
 
+  it("riadok nového a znova vydaného účtu nesie identifikátor účtu (na kód na kiosk PIN), preskočené riadky nie", async () => {
+    const { port, adminId, org } = await setup();
+    const [created, self] = await issue(port, adminId, org, ["2000001", "1000001"]);
+    expect(created!.userId).toBe(port.profiles.find((p) => p.number === "2000001")!.id);
+    expect(self!.status).toBe("self");
+    expect(self!.userId).toBeUndefined();
+    const [again] = await issue(port, adminId, org, ["2000001"]);
+    expect(again!.status).toBe("reissued");
+    expect(again!.userId).toBe(created!.userId);
+  });
+
   it("rovnaké číslo v dvoch firmách sú dva samostatné účty", async () => {
     const a = await setup();
     const hash = await sha256Hex(normalizeCode(REG_CODE));

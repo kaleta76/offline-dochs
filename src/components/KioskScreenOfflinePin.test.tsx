@@ -237,7 +237,8 @@ describe("KioskScreen: PIN bez siete", () => {
 
   it("bez uloženého verejného kľúča sa „Zabudnutá karta“ bez servera neponúka", async () => {
     await startOffline(false);
-    expect(screen.getByText("Priložte kartu")).toBeInTheDocument();
+    // Text sa objaví až po vykreslení stavu bez siete; na pomalšom stroji (CI) ho okamžité čítanie nestihne.
+    expect(await screen.findByText("Priložte kartu", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Zabudnutá karta/ })).toBeNull();
   });
 

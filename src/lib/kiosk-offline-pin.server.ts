@@ -98,7 +98,7 @@ export type OfflinePinRpc = (
 ) => PromiseLike<{ data: unknown; error: unknown }>;
 
 /**
- * Rozpečatí PIN a zavolá databázovú funkciu `kiosk_offline_pin_punch` (smie ju volať len service_role). Odpoveď nikdy neprezradí,
+ * Rozpečatí PIN a zavolá databázovú funkciu `kiosk_offline_pin_punch` (smie ju volať len serverová funkcia s kľúčom služby). Odpoveď nikdy neprezradí,
  * či PIN sedel: `accepted` znamená len „spracované“ (razenie vzniklo, alebo sa zapísalo ako nepotvrdené). Výnimka znamená
  * „skús neskôr“ (zrušený kiosk, výpadok databázy) a nenesie žiadne údaje.
  */

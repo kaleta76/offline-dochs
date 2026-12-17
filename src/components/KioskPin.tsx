@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { sealOfflinePin } from "@/lib/kiosk-offline-pin";
+import type { OfflinePinKeyHandle } from "@/lib/kiosk-offline-key";
 import {
   KIOSK_INVITE_CODE_RE,
   KIOSK_PIN_RE,
@@ -15,6 +17,10 @@ import {
 /**
  * Obrazovky kiosku s číselnou klávesnicou (migrácia 0027): prihlásenie osobným číslom a PIN-om (keď zamestnanec nemá kartu
  * pri sebe), prvý PIN podľa jednorazového kódu od správcu a nastavenie PIN-u držiteľom karty.
+ *
+ * PIN bez siete (migrácia 0028): keď server nie je dostupný a kiosk má verejný kľúč servera, prihlásenie osobným číslom a PIN-om
+ * PIN nikam neposiela: zapečatí ho (kiosk-offline-pin.ts) a odovzdá obrazovke zapečatenú dávku (`onSealed`). Čitateľný PIN sa
+ * nikdy neukladá. To isté sa stane, keď sa pokus o online prihlásenie nepodarí kvôli chybe spojenia.
  *
  * Číslo, kód ani PIN sa nikde neukladajú: ostávajú len v pamäti tejto obrazovky a po odchode (priložená karta, vypršaný čas,
  * hotovo) zaniknú. Po odoslaní sa PIN z pamäte hneď zahodí. Odpovede servera sa zámerne nerozlišujú viac, než server povie:
@@ -52,11 +58,22 @@ const TITLE_NEW_PIN: Record<"pin" | "pin2", string> = {
 const MSG_BAD_LOGIN =
   "Číslo alebo PIN nesedí, alebo je prihlásenie dočasne zablokované. Skúste znova alebo priložte kartu.";
 const MSG_OFFLINE = "Server je nedostupný. PIN sa dá použiť len s pripojením. Priložte kartu.";
+const MSG_SEAL_FAILED = "PIN sa nepodarilo uložiť. Priložte kartu.";
+const MSG_OFFLINE_HINT =
+  "Server je nedostupný. PIN sa overí po obnovení spojenia. Ak nesedí, razenie doplníte ako zabudnuté.";
 const MSG_DISABLED =
   "Prihlásenie PIN-om nie je zapnuté. Priložte kartu alebo sa obráťte na správcu.";
 const MSG_WEAK_PIN =
   "Tento PIN je príliš jednoduchý (samé rovnaké číslice, rad čísel alebo časť osobného čísla). Zvoľte iný.";
 const MSG_MISMATCH = "PIN-y sa nezhodujú. Zadajte nový PIN znova.";
+
+/** PIN zapečatený na kiosku bez siete: server ho overí dodatočne (migrácia 0028). */
+export interface PinSealed {
+  sapId: string;
+  sealed: string;
+  /** client_uuid razenia, ku ktorému je dávka zviazaná (použije sa pri uložení do fronty). */
+  clientUuid: string;
+}
 
 export interface PinLoggedIn {
   loginId: string;
@@ -72,6 +89,11 @@ interface Props {
   /** Osobné číslo držiteľa karty (len pre `set`, na zobrazenie). */
   sapId?: string;
   onLoggedIn?: (login: PinLoggedIn) => void;
+  /** Verejný kľúč servera pre PIN bez siete (len pre `login`); null = offline PIN nie je k dispozícii. */
+  offlineKey?: OfflinePinKeyHandle | null;
+  /** Server je teraz nedostupný: online pokus sa preskočí a PIN sa rovno zapečatí (potrebuje `offlineKey` a `onSealed`). */
+  offline?: boolean;
+  onSealed?: (sealed: PinSealed) => void;
   /** Prepnutie medzi „prihlásiť sa“ a „mám kód od správcu“. */
   onSwitch?: (to: "login" | "enroll") => void;
   onExit: () => void;
@@ -85,7 +107,7 @@ const stepOk = (step: Step, value: string): boolean =>
       ? KIOSK_INVITE_CODE_RE.test(value)
       : KIOSK_PIN_RE.test(value);
 
-function Keypad({
+export function Keypad({
   onDigit,
   onBackspace,
   onOk,
@@ -137,6 +159,9 @@ export function KioskPinFlow({
   fp,
   sapId,
   onLoggedIn,
+  offlineKey,
+  offline,
+  onSealed,
   onSwitch,
   onExit,
   rpc,
@@ -175,6 +200,9 @@ export function KioskPinFlow({
     return () => clearTimeout(t);
   }, [touched, busy, success]);
 
+  const canSeal = kind === "login" && !!offlineKey && !!onSealed;
+  const sealOnly = canSeal && offline === true;
+
   const step = steps[stepIdx]!;
   const value = values[step];
   const secret = SECRET[step];
@@ -204,6 +232,20 @@ export function KioskPinFlow({
     if (!res.ok) restart(to, MSG_OFFLINE, clear);
   };
 
+  /** Zapečatí PIN a odovzdá dávku obrazovke. Čitateľný PIN a osobné číslo zo stavu zmiznú hneď. */
+  async function seal(sap: string, pin: string) {
+    if (!offlineKey || !onSealed) return;
+    const clientUuid = crypto.randomUUID();
+    try {
+      const sealed = await sealOfflinePin(offlineKey.publicKey, { p: pin, s: sap, u: clientUuid });
+      if (!mounted.current) return;
+      setValues({ sap: "", code: "", pin: "", pin2: "" });
+      onSealed({ sapId: sap, sealed, clientUuid });
+    } catch {
+      if (mounted.current) restart("sap", MSG_SEAL_FAILED, ["sap", "pin"]);
+    }
+  }
+
   async function submit() {
     if (busy) return;
     const last = stepIdx === steps.length - 1;
@@ -223,9 +265,20 @@ export function KioskPinFlow({
     setNotice(null);
     try {
       if (kind === "login") {
+        if (sealOnly) {
+          await seal(sap, pin);
+          return;
+        }
         const res = await kioskPinLogin(deviceKey, sap, pin, rpc);
         if (!mounted.current) return;
-        if (!res.ok) return fail(res, "sap", ["sap", "pin"]);
+        if (!res.ok) {
+          // Chyba spojenia: server PIN možno nedostal. S verejným kľúčom sa PIN zapečatí a overí sa dodatočne.
+          if (canSeal) {
+            await seal(sap, pin);
+            return;
+          }
+          return fail(res, "sap", ["sap", "pin"]);
+        }
         const r = res.value;
         if (r.result === "ok") {
           onLoggedIn?.({ loginId: r.loginId, sapId: r.sapId, lastPunch: r.lastPunch });
@@ -318,6 +371,11 @@ export function KioskPinFlow({
           Kód vám vydal správca. Platí 24 hodín a po piatich chybách zanikne.
         </p>
       )}
+      {sealOnly && step === "sap" && (
+        <p className="text-base text-muted-foreground" data-testid="pin-offline-hint">
+          {MSG_OFFLINE_HINT}
+        </p>
+      )}
       <div
         className="num mx-auto min-h-16 max-w-sm border-2 border-foreground px-4 py-3 text-5xl font-black tracking-widest"
         data-testid="pin-display"
@@ -348,7 +406,7 @@ export function KioskPinFlow({
             {revealed ? "Skryť číslice" : "Ukázať číslice"}
           </Button>
         )}
-        {kind === "login" && step === "sap" && onSwitch && (
+        {kind === "login" && step === "sap" && onSwitch && !sealOnly && (
           <Button variant="ghost" disabled={busy} onClick={() => onSwitch("enroll")}>
             Mám kód od správcu
           </Button>

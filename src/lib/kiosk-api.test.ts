@@ -3,6 +3,7 @@ import {
   generateDeviceKey,
   isDeviceKey,
   isFinalRejection,
+  kioskForgotRequest,
   kioskLoginPunch,
   kioskPinEnroll,
   kioskPinLogin,
@@ -11,6 +12,9 @@ import {
   kioskRegister,
   kioskSync,
   kioskTap,
+  kioskUnverifiedAct,
+  kioskUnverifiedList,
+  parseForgot,
   parseLoginPunch,
   parsePinEnroll,
   parsePinLogin,
@@ -18,6 +22,8 @@ import {
   parseRegistration,
   parseSync,
   parseTap,
+  parseUnverifiedAct,
+  parseUnverifiedList,
   type KioskRpc,
 } from "./kiosk-api";
 
@@ -444,5 +450,154 @@ describe("kioskPinLogin, kioskLoginPunch, kioskPinEnroll", () => {
   it("neznáma odpoveď servera je bad_response", async () => {
     const res = await kioskPinLogin(DEVICE_KEY, "9000003", "264913", ok({ result: "locked" }));
     expect(res).toMatchObject({ ok: false, error: { kind: "bad_response" } });
+  });
+});
+
+describe("nepotvrdené razenia a zabudnuté razenie (migrácia 0028)", () => {
+  const LOGIN_ID = "00000000-0000-4000-8000-0000000000bb";
+  const REJECT_ID = "00000000-0000-4000-8000-0000000000dd";
+  const item = {
+    id: REJECT_ID,
+    direction: "IN",
+    code: "WORK",
+    client_time: "2026-12-17T06:45:00Z",
+    can_request: true,
+  };
+
+  it("parseUnverifiedList prijme zoznam a not_valid, všetko ostatné je neplatné", () => {
+    expect(parseUnverifiedList({ result: "ok", items: [item] })).toEqual({
+      result: "ok",
+      items: [
+        {
+          id: REJECT_ID,
+          direction: "IN",
+          code: "WORK",
+          clientTime: "2026-12-17T06:45:00Z",
+          canRequest: true,
+        },
+      ],
+    });
+    expect(parseUnverifiedList({ result: "ok", items: [] })).toEqual({ result: "ok", items: [] });
+    expect(parseUnverifiedList({ result: "not_valid" })).toEqual({ result: "not_valid" });
+    expect(parseUnverifiedList({ result: "ok" })).toBeNull();
+    expect(parseUnverifiedList({ result: "ok", items: [{ ...item, direction: "X" }] })).toBeNull();
+    expect(
+      parseUnverifiedList({ result: "ok", items: [{ ...item, client_time: "zle" }] }),
+    ).toBeNull();
+    expect(
+      parseUnverifiedList({ result: "ok", items: [{ ...item, can_request: "áno" }] }),
+    ).toBeNull();
+    expect(parseUnverifiedList({ result: "ok", items: [null] })).toBeNull();
+    expect(parseUnverifiedList({ result: "iné" })).toBeNull();
+    expect(parseUnverifiedList(null)).toBeNull();
+  });
+
+  it("parseUnverifiedAct a parseForgot prijmú len známe výsledky", () => {
+    for (const r of [
+      "ok",
+      "duplicate",
+      "not_valid",
+      "not_found",
+      "bad_request",
+      "closed_month",
+      "bad_time",
+      "too_many",
+    ])
+      expect(parseUnverifiedAct({ result: r })).toBe(r);
+    for (const r of [
+      "ok",
+      "duplicate",
+      "not_valid",
+      "bad_request",
+      "bad_code",
+      "bad_time",
+      "closed_month",
+      "too_many",
+    ])
+      expect(parseForgot({ result: r })).toBe(r);
+    expect(parseUnverifiedAct({ result: "bad_code" })).toBeNull();
+    expect(parseForgot({ result: "not_found" })).toBeNull();
+    expect(parseForgot({})).toBeNull();
+    expect(parseUnverifiedAct("ok")).toBeNull();
+  });
+
+  it("kioskUnverifiedList posiela kartu alebo vstupenku (nikdy obe)", async () => {
+    const rpc = ok({ result: "ok", items: [] });
+    await kioskUnverifiedList(DEVICE_KEY, { fp: FP1 }, rpc);
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_unverified_list", {
+      _key: DEVICE_KEY,
+      _fp: FP1,
+      _login_id: null,
+    });
+    await kioskUnverifiedList(DEVICE_KEY, { loginId: LOGIN_ID }, rpc);
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_unverified_list", {
+      _key: DEVICE_KEY,
+      _fp: null,
+      _login_id: LOGIN_ID,
+    });
+  });
+
+  it("kioskUnverifiedAct posiela id razenia a akciu", async () => {
+    const rpc = ok({ result: "ok" });
+    expect(await kioskUnverifiedAct(DEVICE_KEY, { fp: FP1 }, REJECT_ID, "request", rpc)).toEqual({
+      ok: true,
+      value: "ok",
+    });
+    expect(rpc).toHaveBeenCalledWith("kiosk_unverified_act", {
+      _key: DEVICE_KEY,
+      _fp: FP1,
+      _login_id: null,
+      _reject_id: REJECT_ID,
+      _action: "request",
+    });
+    await kioskUnverifiedAct(DEVICE_KEY, { loginId: LOGIN_ID }, REJECT_ID, "dismiss", rpc);
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_unverified_act", {
+      _key: DEVICE_KEY,
+      _fp: null,
+      _login_id: LOGIN_ID,
+      _reject_id: REJECT_ID,
+      _action: "dismiss",
+    });
+  });
+
+  it("kioskForgotRequest posiela kód, smer a čas", async () => {
+    const rpc = ok({ result: "duplicate" });
+    expect(
+      await kioskForgotRequest(
+        DEVICE_KEY,
+        { loginId: LOGIN_ID },
+        { code: "WORK", direction: "OUT", atTime: "2026-12-17T14:30:00.000Z" },
+        rpc,
+      ),
+    ).toEqual({ ok: true, value: "duplicate" });
+    expect(rpc).toHaveBeenCalledWith("kiosk_forgot_request", {
+      _key: DEVICE_KEY,
+      _fp: null,
+      _login_id: LOGIN_ID,
+      _code: "WORK",
+      _direction: "OUT",
+      _at_time: "2026-12-17T14:30:00.000Z",
+    });
+  });
+
+  it("chyba spojenia je chyba a neobsahuje kľúč ani odtlačok; neznáma odpoveď je bad_response", async () => {
+    const down: KioskRpc = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const res = await kioskUnverifiedList(DEVICE_KEY, { fp: FP1 }, down);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.kind).toBe("transport");
+      expect(JSON.stringify(res.error)).not.toContain(DEVICE_KEY);
+      expect(JSON.stringify(res.error)).not.toContain(FP1);
+    }
+    const odd = await kioskForgotRequest(
+      DEVICE_KEY,
+      { fp: FP1 },
+      { code: "WORK", direction: "IN", atTime: "2026-12-17T06:45:00.000Z" },
+      ok({ result: "hocico" }),
+    );
+    expect(odd.ok).toBe(false);
+    if (!odd.ok) expect(odd.error.kind).toBe("bad_response");
   });
 });

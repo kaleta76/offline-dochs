@@ -289,6 +289,8 @@ export type ProvisionRow = {
   pin?: string;
   expiresAt?: number;
   warning?: string;
+  /** Identifikátor účtu (len pre správcu): potrebný na vydanie kódu na kiosk PIN (`kiosk_pin_invite`) hneď po vydaní účtu. Nie je to tajomstvo. */
+  userId?: string;
 };
 
 export type ProvisionContext = { adminUserId: string; org: string; inviteCode: string };
@@ -343,6 +345,7 @@ export async function provisionCore(
         status,
         pin: formatCode(issued.pin),
         expiresAt: issued.expires,
+        userId,
         ...(warnings.length > 0 ? { warning: warnings.join(" ") } : {}),
       };
     } catch {

@@ -8,6 +8,13 @@
 //   4. Všetko ostatné (výnimka, zlyhanie spojenia, nečitateľná odpoveď) je „skús neskôr“: razenie ostáva
 //      vo fronte, ďalšie razenia sa neposielajú predbehnutím a opakuje sa s odstupom `backoffDelay`.
 // Číslo karty (UID) sa nikdy neukladá ani neposiela; vo fronte je len odtlačok (64 hex znakov).
+//
+// PIN na kiosku bez siete (migrácia 0028): vo fronte sú aj položky `kind: "pin"` so zapečatenou dávkou (PIN + osobné číslo,
+// pozri kiosk-offline-pin.ts); čitateľný PIN sa nikdy neukladá. Platia pre ne tie isté pravidlá, plus:
+//   5. Server vždy odpovie `accepted` (neprezradí, či PIN sedel); zlé PIN-y a nepovolené razenia zapíše ako nepotvrdené
+//      a zamestnanec ich po prihlásení doplní ako zabudnuté razenie.
+//   6. `throttled` (kiosk mal veľa zlých PIN-ov) položku odloží: ostáva čakať, ale neblokuje razenia za ňou.
+//   7. Najviac OFFLINE_PIN_MAX_QUEUE čakajúcich PIN-ov; viac sa nepríjme (obmedzuje hádanie naslepo).
 
 import { backoffDelay } from "./offline-queue";
 import {
@@ -20,6 +27,8 @@ import {
   type KioskPunchRejection,
 } from "./kiosk-api";
 import { QUEUE_STORE, withStore } from "./kiosk-db";
+import { OFFLINE_PIN_MAX_QUEUE, SEALED_RE, type OfflinePinOutcome } from "./kiosk-offline-pin";
+import { sendKioskPin, type KioskPinSender } from "./kiosk-pin-send";
 
 export type KioskDirection = "IN" | "OUT";
 
@@ -38,6 +47,43 @@ export interface KioskQueuedPunch {
 }
 
 const FP = /^[0-9a-f]{64}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Položka fronty s PIN-om na dodatočné overenie. Žiadny čitateľný PIN ani osobné číslo: len zapečatená dávka. */
+export interface KioskQueuedPin {
+  kind: "pin";
+  client_uuid: string;
+  sealed: string;
+  code: string;
+  direction: KioskDirection;
+  client_time: string;
+  created_at: string;
+  state: "pending" | "parked";
+  /** Dôvod zaparkovania (výsledok servera), inak null. */
+  result: KioskPinParkReason | null;
+}
+
+/** Výsledky servera, po ktorých sa PIN-položka zaparkuje (neopakuje sa). */
+export const KIOSK_PIN_PARK_RESULTS = [
+  "bad_request",
+  "bad_code",
+  "bad_time",
+  "disabled",
+  "bad_seal",
+] as const;
+export type KioskPinParkReason = (typeof KIOSK_PIN_PARK_RESULTS)[number];
+
+export type KioskQueueItem = KioskQueuedPunch | KioskQueuedPin;
+export const isPinItem = (item: KioskQueueItem): item is KioskQueuedPin =>
+  "kind" in item && item.kind === "pin";
+
+/** Fronta už má najviac povolený počet čakajúcich PIN-ov. */
+export class KioskPinQueueFullError extends Error {
+  constructor() {
+    super("Fronta PIN-ov je plná.");
+    this.name = "KioskPinQueueFullError";
+  }
+}
 
 export interface EnqueueInput {
   fp: string;
@@ -73,9 +119,48 @@ export async function enqueueKioskPunch(
   return item;
 }
 
+export interface EnqueuePinInput {
+  /** Zapečatená dávka (kiosk-offline-pin.ts), zviazaná s `clientUuid`. */
+  sealed: string;
+  clientUuid: string;
+  code: string;
+  direction: KioskDirection;
+}
+
+/**
+ * Uloží do fronty PIN na dodatočné overenie serverom. Vráti až po úspešnom zápise; pri plnej fronte vyhodí
+ * `KioskPinQueueFullError` a obrazovka nesmie potvrdiť nič. Čas razenia je čas na hodinách kiosku.
+ */
+export async function enqueueKioskPinPunch(
+  input: EnqueuePinInput,
+  now: Date = new Date(),
+): Promise<KioskQueuedPin> {
+  if (!SEALED_RE.test(input.sealed)) throw new Error("Zapečatená dávka má neplatný tvar.");
+  if (!UUID_RE.test(input.clientUuid)) throw new Error("Neplatný identifikátor razenia.");
+  if (input.direction !== "IN" && input.direction !== "OUT")
+    throw new Error("Neplatný smer razenia.");
+  if (!input.code || input.code.length > 20) throw new Error("Neplatný kód razenia.");
+  const waiting = (await listKioskQueue()).filter((p) => isPinItem(p) && p.state === "pending");
+  if (waiting.length >= OFFLINE_PIN_MAX_QUEUE) throw new KioskPinQueueFullError();
+  const item: KioskQueuedPin = {
+    kind: "pin",
+    client_uuid: input.clientUuid,
+    sealed: input.sealed,
+    code: input.code,
+    direction: input.direction,
+    client_time: now.toISOString(),
+    created_at: now.toISOString(),
+    state: "pending",
+    result: null,
+  };
+  await withStore(QUEUE_STORE, "readwrite", (s) => s.add(item));
+  await refreshStatus();
+  return item;
+}
+
 /** Všetky razenia vo fronte od najstaršieho. */
-export async function listKioskQueue(): Promise<KioskQueuedPunch[]> {
-  const rows = await withStore<KioskQueuedPunch[]>(QUEUE_STORE, "readonly", (s) => s.getAll());
+export async function listKioskQueue(): Promise<KioskQueueItem[]> {
+  const rows = await withStore<KioskQueueItem[]>(QUEUE_STORE, "readonly", (s) => s.getAll());
   return rows.sort(
     (a, b) =>
       a.client_time.localeCompare(b.client_time) ||
@@ -86,7 +171,7 @@ export async function listKioskQueue(): Promise<KioskQueuedPunch[]> {
 
 /** Zahodenie zaparkovaného razenia: len na pokyn používateľa po potvrdení. Čakajúce razenie sa takto zahodiť nedá. */
 export async function discardParkedKioskPunch(uuid: string): Promise<boolean> {
-  const row = await withStore<KioskQueuedPunch | undefined>(QUEUE_STORE, "readonly", (s) =>
+  const row = await withStore<KioskQueueItem | undefined>(QUEUE_STORE, "readonly", (s) =>
     s.get(uuid),
   );
   if (!row || row.state !== "parked") return false;
@@ -104,6 +189,8 @@ export interface KioskSyncReport {
   parked: number;
   /** Prvá chyba, pri ktorej sa odosielanie zastavilo (zvyšok ostáva vo fronte); inak null. */
   failed: KioskCallError | null;
+  /** PIN-položky, ktoré server odložil (`throttled`): ostali čakať, neblokujú ostatné a skúsia sa neskôr. */
+  deferred: number;
   /** Čakajúce razenia, ktoré ostali vo fronte. */
   remaining: number;
 }
@@ -122,19 +209,36 @@ let running: Promise<KioskSyncReport> | null = null;
 export function syncKioskQueue(
   key: string,
   send: KioskPunchSender = kioskPunch,
+  sendPin: KioskPinSender = sendKioskPin,
 ): Promise<KioskSyncReport> {
   if (!running) {
-    running = runSync(key, send).finally(() => {
+    running = runSync(key, send, sendPin).finally(() => {
       running = null;
     });
   }
   return running;
 }
 
-async function runSync(key: string, send: KioskPunchSender): Promise<KioskSyncReport> {
-  const report: KioskSyncReport = { sent: 0, duplicates: 0, parked: 0, failed: null, remaining: 0 };
+async function runSync(
+  key: string,
+  send: KioskPunchSender,
+  sendPin: KioskPinSender,
+): Promise<KioskSyncReport> {
+  const report: KioskSyncReport = {
+    sent: 0,
+    duplicates: 0,
+    parked: 0,
+    failed: null,
+    deferred: 0,
+    remaining: 0,
+  };
   const pending = (await listKioskQueue()).filter((p) => p.state === "pending");
   for (const item of pending) {
+    if (isPinItem(item)) {
+      const outcome = await sendPinItem(key, item, sendPin, report);
+      if (outcome === "stop") break;
+      continue;
+    }
     let call: KioskCall<KioskPunchOutcome>;
     try {
       call = await send(key, {
@@ -176,6 +280,65 @@ async function runSync(key: string, send: KioskPunchSender): Promise<KioskSyncRe
   }
   report.remaining = (await listKioskQueue()).filter((p) => p.state === "pending").length;
   return report;
+}
+
+/**
+ * Odošle jednu PIN-položku a upraví hlásenie. Vráti "stop", keď sa odosielanie má zastaviť (chyba spojenia alebo neznámy
+ * výsledok, razenia sa neposielajú mimo poradia), inak "next". `throttled` položku len odloží.
+ */
+async function sendPinItem(
+  key: string,
+  item: KioskQueuedPin,
+  sendPin: KioskPinSender,
+  report: KioskSyncReport,
+): Promise<"next" | "stop"> {
+  let call: KioskCall<OfflinePinOutcome>;
+  try {
+    call = await sendPin(key, {
+      sealed: item.sealed,
+      code: item.code,
+      direction: item.direction,
+      clientUuid: item.client_uuid,
+      clientTime: item.client_time,
+    });
+  } catch (e) {
+    call = {
+      ok: false,
+      error: { kind: "other", message: e instanceof Error ? e.message : String(e), code: null },
+    };
+  }
+  if (!call.ok) {
+    report.failed = call.error;
+    return "stop";
+  }
+  const result = call.value;
+  if (result === "accepted") {
+    await withStore(QUEUE_STORE, "readwrite", (s) => s.delete(item.client_uuid));
+    report.sent += 1;
+    return "next";
+  }
+  if (result === "throttled") {
+    report.deferred += 1;
+    return "next";
+  }
+  if ((KIOSK_PIN_PARK_RESULTS as readonly string[]).includes(result)) {
+    await withStore(QUEUE_STORE, "readwrite", (s) =>
+      s.put({
+        ...item,
+        state: "parked",
+        result: result as KioskPinParkReason,
+      } satisfies KioskQueuedPin),
+    );
+    report.parked += 1;
+    return "next";
+  }
+  // `unavailable` (server nemá kľúč) alebo neznámy výsledok: nikdy to nie je úspech ani trvalé odmietnutie.
+  report.failed = {
+    kind: "other",
+    message: "Server zatiaľ nevie overiť PIN.",
+    code: null,
+  };
+  return "stop";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -230,9 +393,13 @@ export async function refreshStatus(): Promise<void> {
   }
 }
 
+/** Po akej dobe sa skúsia znova PIN-položky, ktoré server odložil (`throttled`). */
+export const DEFERRED_RETRY_MS = 5 * 60_000;
+
 interface Runtime {
   getKey: () => string | null;
   send: KioskPunchSender;
+  sendPin: KioskPinSender;
   random: () => number;
   schedule: (fn: () => unknown, ms: number) => unknown;
   cancel: (handle: unknown) => void;
@@ -263,7 +430,7 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
   publish({ syncing: true });
   let report: KioskSyncReport;
   try {
-    report = await syncKioskQueue(key, rt.send);
+    report = await syncKioskQueue(key, rt.send, rt.sendPin);
   } finally {
     publish({ syncing: false });
   }
@@ -277,12 +444,16 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
     timer = rt.schedule(() => triggerKioskSync(), delay);
   } else {
     publish({ failures: 0, lastError: null });
+    // Odložené PIN-položky (server hlási veľa zlých PIN-ov z tohto kiosku) sa skúsia znova o niekoľko minút.
+    if (report.deferred > 0 && runtime === rt)
+      timer = rt.schedule(() => triggerKioskSync(), DEFERRED_RETRY_MS);
   }
   return report;
 }
 
 export interface StartKioskSyncOptions {
   send?: KioskPunchSender;
+  sendPin?: KioskPinSender;
   random?: () => number;
   /** Plánovač opakovania (predvolene setTimeout); testy ho nahrádzajú, lebo IndexedDB nezničí falošné časovače. */
   schedule?: (fn: () => unknown, ms: number) => unknown;
@@ -300,6 +471,7 @@ export function startKioskSync(
   runtime = {
     getKey,
     send: options.send ?? kioskPunch,
+    sendPin: options.sendPin ?? sendKioskPin,
     random: options.random ?? Math.random,
     schedule: options.schedule ?? ((fn, ms) => setTimeout(fn, ms)),
     cancel: options.cancel ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>)),

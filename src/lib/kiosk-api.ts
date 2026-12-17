@@ -1,5 +1,6 @@
-// Klient funkcií kiosku (migrácie 0024 a 0027): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set a prihlásenie
-// PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll).
+// Klient funkcií kiosku (migrácie 0024, 0027 a 0028): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set, prihlásenie
+// PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll) a nepotvrdené razenia a zabudnuté razenie (kiosk_unverified_list,
+// kiosk_unverified_act, kiosk_forgot_request).
 //
 // Kiosk nemá účet ani reláciu: v každom volaní posiela kľúč zariadenia (64 hexadecimálnych znakov, uložený len na kiosku;
 // server pozná len jeho odtlačok). Funkcie volá neprihlásený klient (rola anon).
@@ -409,4 +410,139 @@ export const kioskPinEnroll = (
     "kiosk_pin_enroll",
     { _key: key, _sap: sapId, _code: code, _pin: pin },
     parsePinEnroll,
+  );
+
+// ---------------------------------------------------------------------------------------------
+// Nepotvrdené razenia a zabudnuté razenie (migrácia 0028)
+// ---------------------------------------------------------------------------------------------
+
+/** Ako sa zamestnanec na kiosku preukazuje: priloženou kartou (odtlačok), alebo vstupenkou z prihlásenia PIN-om. */
+export type KioskIdentity = { fp: string } | { loginId: string };
+
+const identityArgs = (id: KioskIdentity): Record<string, unknown> =>
+  "fp" in id ? { _fp: id.fp, _login_id: null } : { _fp: null, _login_id: id.loginId };
+
+export interface KioskUnverifiedItem {
+  id: string;
+  direction: "IN" | "OUT";
+  code: string;
+  clientTime: string;
+  /** Dá sa požiadať o doplnenie (nie je starší ako 14 dní a mesiac nie je uzavretý). */
+  canRequest: boolean;
+}
+
+export type KioskUnverifiedList =
+  { result: "ok"; items: KioskUnverifiedItem[] } | { result: "not_valid" };
+
+export const KIOSK_UNVERIFIED_ACT_RESULTS = [
+  "ok",
+  "duplicate",
+  "not_valid",
+  "not_found",
+  "bad_request",
+  "closed_month",
+  "bad_time",
+  "too_many",
+] as const;
+export type KioskUnverifiedActResult = (typeof KIOSK_UNVERIFIED_ACT_RESULTS)[number];
+
+export const KIOSK_FORGOT_RESULTS = [
+  "ok",
+  "duplicate",
+  "not_valid",
+  "bad_request",
+  "bad_code",
+  "bad_time",
+  "closed_month",
+  "too_many",
+] as const;
+export type KioskForgotResult = (typeof KIOSK_FORGOT_RESULTS)[number];
+
+export function parseUnverifiedList(data: unknown): KioskUnverifiedList | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  if (data["result"] === "not_valid") return { result: "not_valid" };
+  if (data["result"] !== "ok" || !Array.isArray(data["items"])) return null;
+  const items: KioskUnverifiedItem[] = [];
+  for (const raw of data["items"]) {
+    if (!isRecord(raw)) return null;
+    const id = str(raw["id"]);
+    const code = str(raw["code"]);
+    const clientTime = str(raw["client_time"]);
+    const direction = raw["direction"];
+    if (
+      id === null ||
+      code === null ||
+      clientTime === null ||
+      Number.isNaN(Date.parse(clientTime)) ||
+      (direction !== "IN" && direction !== "OUT") ||
+      typeof raw["can_request"] !== "boolean"
+    )
+      return null;
+    items.push({ id, direction, code, clientTime, canRequest: raw["can_request"] });
+  }
+  return { result: "ok", items };
+}
+
+export function parseUnverifiedAct(data: unknown): KioskUnverifiedActResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_UNVERIFIED_ACT_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskUnverifiedActResult)
+    : null;
+}
+
+export function parseForgot(data: unknown): KioskForgotResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_FORGOT_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskForgotResult)
+    : null;
+}
+
+/** Nepotvrdené razenia zamestnanca (PIN z offline fronty, ktorý server neprijal). Odpoveď nehovorí, prečo sa neprijali. */
+export const kioskUnverifiedList = (
+  key: string,
+  id: KioskIdentity,
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(rpc, "kiosk_unverified_list", { _key: key, ...identityArgs(id) }, parseUnverifiedList);
+
+/** Žiadosť o doplnenie nepotvrdeného razenia (`request`, rozhodne vedúci) alebo jeho zahodenie (`dismiss`, „nebolo moje“). */
+export const kioskUnverifiedAct = (
+  key: string,
+  id: KioskIdentity,
+  rejectId: string,
+  action: "request" | "dismiss",
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_unverified_act",
+    { _key: key, ...identityArgs(id), _reject_id: rejectId, _action: action },
+    parseUnverifiedAct,
+  );
+
+export interface KioskForgotInput {
+  code: string;
+  direction: "IN" | "OUT";
+  /** Čas zabudnutého razenia (ISO 8601). */
+  atTime: string;
+}
+
+/** Zabudnuté razenie zadané na kiosku: vznikne len žiadosť o opravu, ktorú schváli vedúci. */
+export const kioskForgotRequest = (
+  key: string,
+  id: KioskIdentity,
+  p: KioskForgotInput,
+  rpc: KioskRpc = defaultKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_forgot_request",
+    {
+      _key: key,
+      ...identityArgs(id),
+      _code: p.code,
+      _direction: p.direction,
+      _at_time: p.atTime,
+    },
+    parseForgot,
   );

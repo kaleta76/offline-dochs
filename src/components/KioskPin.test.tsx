@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 
 import type { KioskRpc } from "@/lib/kiosk-api";
+import type { OfflinePinKeyHandle } from "@/lib/kiosk-offline-key";
 import { KioskPinFlow, PIN_IDLE_MS, PIN_RESULT_MS, type PinFlowKind } from "./KioskPin";
 
 // Všetky hodnoty sú vymyslené (osobné čísla v rade 9000001 až 9000099, PIN-y a kódy len pre tento test).
@@ -346,5 +347,101 @@ describe("KioskPinFlow: nečinnosť", () => {
       vi.advanceTimersByTime(1_500);
     });
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("KioskPinFlow: PIN bez siete (migrácia 0028)", () => {
+  // Skutočný verejný kľúč nie je potrebný: zapečatenie ide cez WebCrypto, ktoré sa tu nahradí; testuje sa tok obrazovky
+  // (čo sa pošle serveru, čo sa odovzdá, čo ostane v pamäti). Skutočné zapečatenie a rozpečatenie je v KioskScreenOfflinePin.test.tsx.
+  let handle: OfflinePinKeyHandle;
+  beforeEach(async () => {
+    const pair = await crypto.subtle.generateKey(
+      {
+        name: "RSA-OAEP",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["encrypt", "decrypt"],
+    );
+    handle = { publicKey: pair.publicKey, keyId: "0123456789abcdef" };
+  });
+
+  function typeLogin() {
+    press(SAP);
+    ok();
+    press(PIN);
+    ok();
+  }
+
+  it("bez servera (`offline`) sa PIN rovno zapečatí a server sa nevolá; čitateľný PIN sa nikde neodovzdá", async () => {
+    const rpc = rpcReturning(reply({ result: "bad_login" }));
+    const onSealed = vi.fn();
+    setup("login", rpc, { offlineKey: handle, offline: true, onSealed });
+    expect(screen.getByTestId("pin-offline-hint")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mám kód od správcu/ })).toBeNull();
+    typeLogin();
+    await waitFor(() => expect(onSealed).toHaveBeenCalledTimes(1));
+    expect(rpc).not.toHaveBeenCalled();
+    const arg = onSealed.mock.calls[0]![0];
+    expect(arg.sapId).toBe(SAP);
+    expect(arg.clientUuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(arg.sealed).toHaveLength(344);
+    expect(JSON.stringify(arg)).not.toContain(PIN);
+  });
+
+  it("keď server odpovie, PIN ide serveru; až po chybe spojenia sa zapečatí", async () => {
+    const rpc = rpcReturning(new TypeError("Failed to fetch"));
+    const onSealed = vi.fn();
+    setup("login", rpc, { offlineKey: handle, onSealed });
+    expect(screen.queryByTestId("pin-offline-hint")).toBeNull();
+    expect(screen.getByRole("button", { name: /Mám kód od správcu/ })).toBeInTheDocument();
+    typeLogin();
+    await waitFor(() => expect(onSealed).toHaveBeenCalledTimes(1));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("pin-notice")).toBeNull();
+  });
+
+  it("zlý PIN podľa servera sa nezapečatí (server odpovedal, nie je dôvod odkladať)", async () => {
+    const rpc = rpcReturning(reply({ result: "bad_login" }));
+    const onSealed = vi.fn();
+    setup("login", rpc, { offlineKey: handle, onSealed });
+    typeLogin();
+    expect(await screen.findByTestId("pin-notice")).toHaveTextContent(/Číslo alebo PIN nesedí/);
+    expect(onSealed).not.toHaveBeenCalled();
+  });
+
+  it("bez verejného kľúča ostáva chyba spojenia chybou", async () => {
+    const rpc = rpcReturning(new TypeError("Failed to fetch"));
+    const onSealed = vi.fn();
+    setup("login", rpc, { offlineKey: null, onSealed });
+    typeLogin();
+    expect(await screen.findByTestId("pin-notice")).toHaveTextContent(/Server je nedostupný/);
+    expect(onSealed).not.toHaveBeenCalled();
+  });
+
+  it("nepodarené zapečatenie: hlásenie, nič sa neodovzdá a človek začne od čísla", async () => {
+    const rpc = rpcReturning(reply({ result: "bad_login" }));
+    const onSealed = vi.fn();
+    const broken = { ...handle, publicKey: {} as CryptoKey };
+    setup("login", rpc, { offlineKey: broken, offline: true, onSealed });
+    typeLogin();
+    expect(await screen.findByTestId("pin-notice")).toHaveTextContent(/Priložte kartu/);
+    expect(onSealed).not.toHaveBeenCalled();
+    expect(screen.getByText("Zadajte osobné číslo")).toBeInTheDocument();
+    expect(display()).toBe("");
+  });
+
+  it("ostatné toky (kód od správcu, nastavenie PIN-u) sa nikdy nezapečatia", async () => {
+    const rpc = rpcReturning(new TypeError("Failed to fetch"));
+    const onSealed = vi.fn();
+    setup("set", rpc, { offlineKey: handle, offline: true, onSealed, fp: FP, sapId: SAP });
+    press(PIN);
+    ok();
+    press(PIN);
+    ok();
+    expect(await screen.findByTestId("pin-notice")).toHaveTextContent(/Server je nedostupný/);
+    expect(onSealed).not.toHaveBeenCalled();
   });
 });

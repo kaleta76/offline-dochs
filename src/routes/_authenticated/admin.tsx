@@ -18,6 +18,7 @@ import { serviceVisibility } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
+import { EmployeeDeleteDialog } from "@/components/EmployeeDeleteDialog";
 import { KioskPunchAdmin } from "@/components/KioskPunchAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
 import { TestImport } from "@/components/TestImport";
@@ -45,6 +46,8 @@ function Admin() {
   const qc = useQueryClient();
   // Adresu čítame až v prehliadači (na serveri nie je window), preto najprv prázdna a po načítaní skutočná.
   const [search, setSearch] = useState("");
+  // Zmazanie účtu bez razení (migrácia 0029): okno s potvrdením osobným číslom.
+  const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);
   useEffect(() => {
     setSearch(window.location.search);
   }, []);
@@ -145,7 +148,7 @@ function Admin() {
                   {people.error && <p role="alert" className="text-destructive">Zoznam zamestnancov sa nepodarilo načítať.</p>}
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead><tr className="border-b-2 border-foreground text-left text-xs uppercase"><th className="py-1">Zamestnanec</th><th>Stredisko</th><th>Osobné číslo SAP</th><th>Fond h</th><th>Manažér</th><th>Roly</th></tr></thead>
+                      <thead><tr className="border-b-2 border-foreground text-left text-xs uppercase"><th className="py-1">Zamestnanec</th><th>Stredisko</th><th>Osobné číslo SAP</th><th>Fond h</th><th>Manažér</th><th>Roly</th><th>Účet</th></tr></thead>
                       <tbody>
                         {(people.data ?? []).map((p) => (
                           <tr key={p.id} className="border-b border-border align-middle">
@@ -169,11 +172,24 @@ function Admin() {
                                 </label>
                               ))}
                             </td>
+                            <td className="whitespace-nowrap">
+                              {p.id !== session?.user.id && (
+                                <Button variant="outline" size="sm" onClick={() => setDeleting({ id: p.id, label: personnelLabel(p) })}>Zmazať účet…</Button>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                  <EmployeeDeleteDialog
+                    target={deleting}
+                    onClose={() => setDeleting(null)}
+                    onDeleted={() => {
+                      qc.invalidateQueries({ queryKey: ["people"] });
+                      qc.invalidateQueries({ queryKey: ["kiosk-admin"] });
+                    }}
+                  />
                 </section>
 
                 <div className="grid gap-8 lg:grid-cols-2">

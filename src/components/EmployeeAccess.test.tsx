@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn(), provision: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
 vi.mock("@/lib/accounts.functions", () => ({ provisionEmployees: mocks.provision }));
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ organization: { id: "12345678-aaaa-bbbb-cccc-1234567890ab" } }),
+  useAuth: () => ({
+    organization: { id: "12345678-aaaa-bbbb-cccc-1234567890ab" },
+    session: { user: { id: "admin-1" } },
+  }),
 }));
 
 import { EmployeeAccess } from "./EmployeeAccess";
@@ -36,8 +39,16 @@ const ROWS = [
     userId: "u4",
   },
 ];
+// Režim „len kiosk“: server nevráti PIN do aplikácie.
+const KIOSK_ROWS = [
+  { number: "9000001", status: "created", userId: "u1" },
+  { number: "9000002", status: "created", userId: "u2" },
+  { number: "9000003", status: "exists", userId: undefined },
+];
 
-let invites: Record<string, { data: unknown; error: { message?: string; code?: string } | null }>;
+type Reply = { data: unknown; error: { message?: string; code?: string } | null };
+let invites: Record<string, Reply>;
+let appPunchReply: Reply;
 
 beforeEach(() => {
   mocks.rpc.mockReset();
@@ -47,14 +58,17 @@ beforeEach(() => {
     u1: { data: { code: "04817392", expires_at: "2026-12-18T10:00:00Z" }, error: null },
     u2: { data: { code: "55501234", expires_at: "2026-12-18T10:00:00Z" }, error: null },
   };
+  appPunchReply = { data: 2, error: null };
   mocks.rpc.mockImplementation(async (fn: string, args: { _user?: string }) => {
     if (fn === "kiosk_pin_invite") return invites[args._user ?? ""] ?? { data: null, error: null };
+    if (fn === "app_punch_set_many") return appPunchReply;
     return { data: null, error: null };
   });
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 let client: QueryClient;
@@ -67,11 +81,14 @@ const renderAccess = () => {
   );
 };
 
-const fill = () => {
+const fill = (numbers = "9000001\n9000002\n9000003\n9000004") => {
   fireEvent.change(screen.getByLabelText("Osobné čísla zamestnancov"), {
-    target: { value: "9000001\n9000002\n9000003\n9000004" },
+    target: { value: numbers },
   });
 };
+const chooseMode = (name: RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
+const issueButton = (name: RegExp) => screen.getByRole("button", { name });
+
 // jsdom nepozná Blob.text().
 const readBlob = (b: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -87,30 +104,48 @@ const readBytes = (b: Blob) =>
     reader.onerror = () => reject(reader.error);
     reader.readAsArrayBuffer(b);
   });
-const inviteCalls = () => mocks.rpc.mock.calls.filter(([fn]) => fn === "kiosk_pin_invite");
+const callsOf = (name: string) => mocks.rpc.mock.calls.filter(([fn]) => fn === name);
+const captureCsv = () => {
+  const blobs: Blob[] = [];
+  URL.createObjectURL = vi.fn((b: Blob) => {
+    blobs.push(b);
+    return "blob:x";
+  });
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  return blobs;
+};
 
-describe("EmployeeAccess: kód na kiosk PIN", () => {
-  it("bez zaškrtnutia sa kód na kiosk nevydáva a stĺpec sa neukáže", async () => {
+describe("EmployeeAccess: ako bude zamestnanec raziť", () => {
+  it("predvolene len aplikácia: kód na kiosk sa nevydáva a stĺpec sa neukáže", async () => {
     renderAccess();
+    expect(screen.getByRole("radio", { name: /Len v aplikácii/ })).toBeChecked();
     fill();
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    fireEvent.click(issueButton(/Vydať PIN \(/));
     expect(await screen.findByText("AAAA-BBBB-CCCC")).toBeInTheDocument();
-    expect(inviteCalls()).toHaveLength(0);
+    expect(callsOf("kiosk_pin_invite")).toHaveLength(0);
+    expect(callsOf("app_punch_set_many")).toHaveLength(0);
     expect(screen.queryByText("Kód na kiosk")).not.toBeInTheDocument();
+    expect(mocks.provision).toHaveBeenCalledWith({
+      data: { numbers: ["9000001", "9000002", "9000003", "9000004"], reset: false },
+    });
   });
 
-  it("po zaškrtnutí dostanú kód len nové účty, existujúci sa preskočí", async () => {
+  it("aplikácia aj kiosk: kód dostanú len nové účty, razenie z aplikácie ostáva", async () => {
     renderAccess();
     fill();
-    fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    chooseMode(/V aplikácii aj na kiosku/);
+    fireEvent.click(issueButton(/Vydať PIN a kód na kiosk \(/));
     expect(await screen.findByText("04817392")).toBeInTheDocument();
     expect(screen.getByText("55501234")).toBeInTheDocument();
+    expect(screen.getByText("AAAA-BBBB-CCCC")).toBeInTheDocument();
     expect(screen.getByText("Kód na kiosk")).toBeInTheDocument();
-    expect(inviteCalls().map(([, args]) => (args as { _user: string })._user)).toEqual([
+    // „reissued“ (9000004) ani „exists“ (9000003) kód nedostanú.
+    expect(callsOf("kiosk_pin_invite").map(([, a]) => (a as { _user: string })._user)).toEqual([
       "u1",
       "u2",
     ]);
+    expect(callsOf("app_punch_set_many")).toHaveLength(0);
   });
 
   it("chyba jedného kódu nezastaví ostatné a ukáže sa pri riadku", async () => {
@@ -120,26 +155,56 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     };
     renderAccess();
     fill();
-    fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    chooseMode(/V aplikácii aj na kiosku/);
+    fireEvent.click(issueButton(/Vydať PIN a kód na kiosk \(/));
     expect(await screen.findByText("55501234")).toBeInTheDocument();
     expect(screen.getByText(/už má kiosk PIN/)).toBeInTheDocument();
     expect(screen.getByText("AAAA-BBBB-CCCC")).toBeInTheDocument();
   });
 
-  it("CSV má stĺpec kod_kiosk len keď sa kódy pýtali a „Skryť“ kódy zahodí", async () => {
-    const blobs: Blob[] = [];
-    URL.createObjectURL = vi.fn((b: Blob) => {
-      blobs.push(b);
-      return "blob:x";
+  it("len kiosk: server dostane kioskOnly a bez obnovy hesiel, PIN do aplikácie sa neukáže, razenie z aplikácie sa vypne", async () => {
+    mocks.provision.mockResolvedValue({ ok: true, rows: KIOSK_ROWS, organizationCode: "X" });
+    renderAccess();
+    fill("9000001\n9000002\n9000003");
+    fireEvent.click(screen.getByLabelText(/Obnoviť aj účty/));
+    chooseMode(/Len na kiosku/);
+    expect(screen.getByLabelText(/Obnoviť aj účty/)).toBeDisabled();
+    fireEvent.click(issueButton(/Vydať kód na kiosk \(/));
+    expect(await screen.findByText("04817392")).toBeInTheDocument();
+    expect(screen.getByText("55501234")).toBeInTheDocument();
+    expect(mocks.provision).toHaveBeenCalledWith({
+      data: { numbers: ["9000001", "9000002", "9000003"], reset: false, kioskOnly: true },
     });
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    expect(screen.queryByRole("columnheader", { name: "PIN" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Kód na kiosk" })).toBeInTheDocument();
+    await waitFor(() => expect(callsOf("app_punch_set_many")).toHaveLength(1));
+    expect(callsOf("app_punch_set_many")[0]![1]).toEqual({
+      _users: ["u1", "u2"],
+      _allowed: false,
+    });
+    expect(screen.queryByText(/nepodarilo vypnúť/)).not.toBeInTheDocument();
+  });
 
+  it("len kiosk: ak sa razenie z aplikácie nepodarilo vypnúť, ukáže sa to pri novom účte", async () => {
+    mocks.provision.mockResolvedValue({ ok: true, rows: KIOSK_ROWS, organizationCode: "X" });
+    appPunchReply = {
+      data: null,
+      error: { code: "P0001", message: "Niektorý zamestnanec neexistuje v tejto organizácii." },
+    };
+    renderAccess();
+    fill("9000001\n9000002\n9000003");
+    chooseMode(/Len na kiosku/);
+    fireEvent.click(issueButton(/Vydať kód na kiosk \(/));
+    expect(await screen.findByText("04817392")).toBeInTheDocument();
+    expect(await screen.findAllByText(/Razenie z aplikácie sa nepodarilo vypnúť/)).toHaveLength(2);
+  });
+
+  it("CSV pri aplikácii aj kiosku má stĺpec kod_kiosk a „Skryť“ kódy zahodí", async () => {
+    const blobs = captureCsv();
     renderAccess();
     fill();
-    fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    chooseMode(/V aplikácii aj na kiosku/);
+    fireEvent.click(issueButton(/Vydať PIN a kód na kiosk \(/));
     await screen.findByText("04817392");
     fireEvent.click(screen.getByRole("button", { name: /Stiahnuť CSV/ }));
     const text = await readBlob(blobs[0]!);
@@ -154,18 +219,28 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     expect(screen.queryByText("AAAA-BBBB-CCCC")).not.toBeInTheDocument();
   });
 
-  it("CSV bez kódov na kiosk má pôvodné tri stĺpce", async () => {
-    const blobs: Blob[] = [];
-    URL.createObjectURL = vi.fn((b: Blob) => {
-      blobs.push(b);
-      return "blob:x";
-    });
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  it("CSV len pre kiosk má stĺpce osobne_cislo;kod_kiosk;platne_do a žiadny PIN", async () => {
+    mocks.provision.mockResolvedValue({ ok: true, rows: KIOSK_ROWS, organizationCode: "X" });
+    const blobs = captureCsv();
+    renderAccess();
+    fill("9000001\n9000002\n9000003");
+    chooseMode(/Len na kiosku/);
+    fireEvent.click(issueButton(/Vydať kód na kiosk \(/));
+    await screen.findByText("04817392");
+    fireEvent.click(screen.getByRole("button", { name: /Stiahnuť CSV s kódmi na kiosk/ }));
+    const text = await readBlob(blobs[0]!);
+    const lines = text.split("\r\n");
+    expect(lines[0]).toBe("osobne_cislo;kod_kiosk;platne_do");
+    expect(lines[1]).toMatch(/^9000001;04817392;.+$/);
+    expect(lines[2]).toMatch(/^9000002;55501234;.+$/);
+    expect(text).not.toContain("9000003");
+  });
 
+  it("CSV pri režime len aplikácia má pôvodné tri stĺpce a BOM", async () => {
+    const blobs = captureCsv();
     renderAccess();
     fill();
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    fireEvent.click(issueButton(/Vydať PIN \(/));
     await screen.findByText("AAAA-BBBB-CCCC");
     fireEvent.click(screen.getByRole("button", { name: /Stiahnuť CSV/ }));
     const text = await readBlob(blobs[0]!);
@@ -176,15 +251,19 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     expect(text).not.toContain("kod_kiosk");
   });
 
-  it("po vydaní účtov sa obnoví zoznam zamestnancov (kľúč people)", async () => {
+  it("po vydaní účtov sa obnoví zoznam zamestnancov aj prehľad kioskov", async () => {
     const spy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     renderAccess();
     fill();
-    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    fireEvent.click(issueButton(/Vydať PIN \(/));
     await screen.findByText("AAAA-BBBB-CCCC");
-    await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["people"] })),
-    );
-    spy.mockRestore();
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["people"] }));
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queryKey: ["kiosk-admin", "12345678-aaaa-bbbb-cccc-1234567890ab", "admin-1"],
+        }),
+      );
+    });
   });
 });

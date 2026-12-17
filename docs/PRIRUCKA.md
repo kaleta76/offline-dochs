@@ -197,7 +197,12 @@ Tu zamestnancom otvoríte prístup. Výsledok je kód organizácie a odkaz na pr
 2. Skontrolujte *Platných čísel* a kliknite na *Vydať PIN*.
 3. PIN odovzdajte zamestnancovi osobne. PIN platí 24 hodín a slúži na prvé prihlásenie (zamestnanec si nastaví vlastné heslo).
 4. Ak zamestnanec zabudol heslo, vydajte mu nový PIN. Voľbou *Obnoviť aj účty, ktoré už majú heslo* sa heslo zruší a zamestnanca odhlási zo zariadení; použite ju len pri hromadnom obnovení.
-5. Ak zamestnanci budú razit na kiosku PIN-om (bez karty), zaškrtnite pred vydaním *Vydať aj kód na kiosk PIN (len pre nové účty)*. Pri každom novom účte sa vydá aj osemmiestny kód, ktorý zamestnanec zadá na kiosku a vyberie si vlastný PIN. Kód platí 24 hodín, zobrazí sa len raz a nikde sa neukladá v čitateľnej podobe; v CSV pribudne stĺpec `kod_kiosk`. Existujúcim účtom (aj tým, ktorým ste len vydali nový PIN) kód vydáte v časti *Razenie a kiosk PIN* tlačidlom *Vydať kód*. Ak sa kód pri niektorom zamestnancovi nepodarilo vydať, účet aj PIN ostávajú platné a pri riadku je dôvod; kód vydáte neskôr tam istým tlačidlom. Kód zaberie, až keď je v *Razenie a kiosk PIN* zapnuté prihlásenie PIN-om na kioskoch.
+5. Pri vydávaní zvoľte *Ako bude zamestnanec raziť* (platí pre nové účty):
+   - *Len v aplikácii* (predvolené): vydá sa PIN do aplikácie ako doteraz.
+   - *V aplikácii aj na kiosku*: vydá sa PIN do aplikácie aj osemmiestny kód na kiosk. Zamestnanec kód zadá na kiosku (*Zabudnutá karta* → *Mám kód od správcu*) a vyberie si vlastný PIN. Razenie z aplikácie ostane zapnuté; na kiosku sa PIN-om prihlási, až keď mu ho vypnete v časti *Razenie a kiosk PIN*.
+   - *Len na kiosku*: účet vznikne bez PIN-u do aplikácie, vydá sa len kód na kiosk a razenie z aplikácie sa mu hneď vypne. Existujúce účty sa nemenia. Zamestnanec bez aplikácie nevidí svoj mesiac a nepodá žiadosť o opravu (vedúci a správca aplikáciu potrebujú vždy). PIN do aplikácie mu môžete vydať neskôr bežným *Vydať PIN*.
+
+   Kód na kiosk platí 24 hodín, zobrazí sa len raz a nikde sa neukladá v čitateľnej podobe; v CSV je stĺpec `kod_kiosk`. Kód dostanú len nové účty; existujúcim (aj tým, ktorým ste len vydali nový PIN) ho vydáte v časti *Razenie a kiosk PIN* tlačidlom *Vydať kód*. Ak sa kód alebo vypnutie razenia z aplikácie pri niektorom zamestnancovi nepodarilo, účet ostáva a pri riadku je dôvod; urobíte to neskôr v tej istej časti. Kód zaberie, až keď je v *Razenie a kiosk PIN* zapnuté prihlásenie PIN-om na kioskoch.
 
 ![Konfigurácia z Accessu a prístup zamestnancov](prirucka/obr-13-sprava-pristup-zamestnancov.jpg)
 

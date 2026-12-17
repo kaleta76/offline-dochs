@@ -48,4 +48,6 @@ export const recoverSchema = z.object({
 export const provisionSchema = z.object({
   numbers: z.array(personnelNumberSchema).min(1).max(25),
   reset: z.boolean(),
+  /** Nové účty len pre kiosk: bez PIN-u do aplikácie; existujúce účty sa nemenia. */
+  kioskOnly: z.boolean().optional(),
 });

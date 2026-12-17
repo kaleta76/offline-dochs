@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
 import { fmtMin } from "@/lib/engine";
 import { hm, labelOf, UNCONFIRMED_TEXT, WEEKDAYS, type MonthData } from "@/lib/month";
@@ -29,7 +30,7 @@ export function MonthTable({
   approvalCodes?: ReadonlySet<string>;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto print:overflow-visible">
       {data.unverifiedCount > 0 && (
         <p
           role="status"
@@ -61,63 +62,71 @@ export function MonthTable({
                   {WEEKDAYS[d.date.getDay()]} {d.date.getDate()}.
                 </td>
                 <td className="py-1.5 pr-2">
-                  {d.holiday && <span className="mr-2 text-xs font-semibold">{d.holiday}</span>}
+                  {d.holiday && (
+                    <>
+                      <span className="mr-2 text-xs font-semibold">{d.holiday}</span>{" "}
+                    </>
+                  )}
+                  {/* Medzi razeniami je medzera: bez nej (a bez tlačidla „zneplatniť“) by sa riadok nikde nezalomil a výkaz by pretekal. */}
                   {(hideVoided ? d.punches.filter((p) => !p.voided) : d.punches).map((p, i) => (
-                    <span
-                      key={i}
-                      className={`mr-2 whitespace-nowrap text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
-                      title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
-                    >
-                      {labelOf(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
-                      {!compact && p.source === "terminal" && Math.abs(p.drift) > data.maxDrift && (
-                        <span
-                          title={`Odoslané o ${p.drift} min neskôr (offline)`}
-                          className="ml-0.5 inline-flex text-warning-foreground"
-                        >
-                          <AlertTriangle className="inline h-3 w-3 text-warning" />
-                        </span>
-                      )}
-                      {p.source === "correction" && (
-                        <sup className="ml-0.5 font-bold text-primary">K</sup>
-                      )}
-                      {p.verification === "unverified" && !p.voided && (
-                        <span
-                          className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
-                          title="Razenie z neschváleného zariadenia. Počíta sa, kým ho vedúci nepotvrdí."
-                        >
-                          neoverené
-                        </span>
-                      )}
-                      {p.voidPending && (
-                        <span className="ml-1 font-semibold text-warning-foreground">
-                          (čaká na zneplatnenie)
-                        </span>
-                      )}
-                      {!p.voided && approvalCodes?.has(p.code) && (
-                        <span
-                          className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
-                          title="Toto prerušenie schvaľuje vedúci; terminál stav schválenia nepozná."
-                        >
-                          vyžaduje schválenie
-                        </span>
-                      )}
-                      {onVoid && !p.voided && !p.voidPending && !data.closedAt && (
-                        <button
-                          type="button"
-                          className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"
-                          aria-label={`Požiadať o zneplatnenie: ${labelOf(p.code, p.direction)} ${hm(p.time)}`}
-                          onClick={() =>
-                            onVoid({
-                              id: p.id,
-                              label: labelOf(p.code, p.direction),
-                              time: hm(p.time),
-                            })
-                          }
-                        >
-                          zneplatniť
-                        </button>
-                      )}
-                    </span>
+                    <Fragment key={i}>
+                      <span
+                        className={`mr-2 whitespace-nowrap text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
+                        title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
+                      >
+                        {labelOf(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
+                        {!compact &&
+                          p.source === "terminal" &&
+                          Math.abs(p.drift) > data.maxDrift && (
+                            <span
+                              title={`Odoslané o ${p.drift} min neskôr (offline)`}
+                              className="ml-0.5 inline-flex text-warning-foreground"
+                            >
+                              <AlertTriangle className="inline h-3 w-3 text-warning" />
+                            </span>
+                          )}
+                        {p.source === "correction" && (
+                          <sup className="ml-0.5 font-bold text-primary">K</sup>
+                        )}
+                        {p.verification === "unverified" && !p.voided && (
+                          <span
+                            className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
+                            title="Razenie z neschváleného zariadenia. Počíta sa, kým ho vedúci nepotvrdí."
+                          >
+                            neoverené
+                          </span>
+                        )}
+                        {p.voidPending && (
+                          <span className="ml-1 font-semibold text-warning-foreground">
+                            (čaká na zneplatnenie)
+                          </span>
+                        )}
+                        {!p.voided && approvalCodes?.has(p.code) && (
+                          <span
+                            className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
+                            title="Toto prerušenie schvaľuje vedúci; terminál stav schválenia nepozná."
+                          >
+                            vyžaduje schválenie
+                          </span>
+                        )}
+                        {onVoid && !p.voided && !p.voidPending && !data.closedAt && (
+                          <button
+                            type="button"
+                            className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"
+                            aria-label={`Požiadať o zneplatnenie: ${labelOf(p.code, p.direction)} ${hm(p.time)}`}
+                            onClick={() =>
+                              onVoid({
+                                id: p.id,
+                                label: labelOf(p.code, p.direction),
+                                time: hm(p.time),
+                              })
+                            }
+                          >
+                            zneplatniť
+                          </button>
+                        )}
+                      </span>{" "}
+                    </Fragment>
                   ))}
                   {d.open && !d.future && (
                     <span className="text-xs font-bold text-destructive">

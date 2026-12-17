@@ -3,7 +3,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { loadMonth, MONTHS } from "@/lib/month";
 import { MonthPicker, MonthTable } from "@/components/MonthTable";
-import { useVoidRequest } from "@/components/VoidRequest";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/vykaz/$userId/$ym")({
@@ -16,8 +15,6 @@ function Report() {
   const [y = 2026, m = 1] = ym.split("-").map(Number);
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ["month", userId, y, m], queryFn: () => loadMonth(userId, y, m) });
-  // vedúci alebo správca môže za zamestnanca požiadať o zneplatnenie duplicitného razenia (rozhoduje sa v Môj tím)
-  const voidRequest = useVoidRequest();
   const d = q.data;
   return (
     <div className="mx-auto max-w-3xl bg-card p-6 print:p-0">
@@ -43,8 +40,8 @@ function Report() {
             </div>
             <div className="text-right text-lg font-bold">{MONTHS[m - 1]} {y}</div>
           </div>
-          {voidRequest.panel}
-          <MonthTable data={d} compact onVoid={voidRequest.open} />
+          {/* Výkaz na podpis: bez zneplatnených razení a bez tlačidla na zneplatnenie (to je v Môj mesiac). */}
+          <MonthTable data={d} compact hideVoided />
           <p className="mt-2 text-xs text-muted-foreground">K = záznam doplnený schválenou korekciou. {d.closedAt ? `Uzavreté ${new Date(d.closedAt).toLocaleDateString("sk-SK")}.` : "Mesiac nie je uzavretý."}</p>
           <div className="mt-16 grid grid-cols-2 gap-12 text-center text-sm">
             <div className="border-t border-foreground pt-1">Podpis zamestnanca</div>

@@ -208,7 +208,7 @@ Zvoľte mesiac a kliknite na *Stiahnuť .csv*. Súbor obsahuje len osobné čís
 
 ### Výkazy dochádzky na tlač
 
-Pre tých, čo nepoužívajú Access. Zvoľte mesiac a kliknite na osobné číslo zamestnanca. Výkaz sa otvorí na samostatnej stránke a vytlačíte ho tlačidlom *Tlačiť*. Obsahuje osobné číslo, razenia, salda za mesiac a miesto na podpisy; meno a priezvisko doplňte ručne.
+Pre tých, čo nepoužívajú Access. Zvoľte mesiac a kliknite na osobné číslo zamestnanca. Výkaz sa otvorí na samostatnej stránke a vytlačíte ho tlačidlom *Tlačiť*. Obsahuje osobné číslo, razenia, salda za mesiac a miesto na podpisy; meno a priezvisko doplňte ručne. Zneplatnené razenia a tlačidlo *zneplatniť* sa vo výkaze neukazujú (zneplatnenie sa žiada v *Môj mesiac*).
 
 ### Konfigurácia z Accessu
 

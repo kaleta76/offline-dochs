@@ -11,16 +11,19 @@ export interface VoidTarget {
 
 /**
  * Mesačná tabuľka. S `onVoid` sa pri každom razení ukáže odkaz „zneplatniť“ (žiadosť o zneplatnenie, napr. pri duplicite).
- * Zneplatnené razenia sú preškrtnuté a do výpočtu sa nezapočítavajú.
+ * Zneplatnené razenia sú preškrtnuté a do výpočtu sa nezapočítavajú; s `hideVoided` (výkaz na tlač) sa neukážu vôbec.
  */
 export function MonthTable({
   data,
   compact = false,
+  hideVoided = false,
   onVoid,
   approvalCodes,
 }: {
   data: MonthData;
   compact?: boolean;
+  /** Zneplatnené razenia sa v riadkoch nevykreslia (výpočet ich nezapočítava tak či tak). */
+  hideVoided?: boolean;
   onVoid?: (target: VoidTarget) => void;
   /** Kódy prerušení z konfigurácie Accessu s needs_approval = true; označenie nevyjadruje stav schválenia. */
   approvalCodes?: ReadonlySet<string>;
@@ -59,7 +62,7 @@ export function MonthTable({
                 </td>
                 <td className="py-1.5 pr-2">
                   {d.holiday && <span className="mr-2 text-xs font-semibold">{d.holiday}</span>}
-                  {d.punches.map((p, i) => (
+                  {(hideVoided ? d.punches.filter((p) => !p.voided) : d.punches).map((p, i) => (
                     <span
                       key={i}
                       className={`mr-2 whitespace-nowrap text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}

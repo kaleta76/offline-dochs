@@ -409,6 +409,61 @@ describe("správa účtov správcom", () => {
     expect(again!.userId).toBe(created!.userId);
   });
 
+  it("len kiosk: nový účet vznikne bez PIN-u do aplikácie a PIN sa dá vydať neskôr", async () => {
+    const { port, adminId, org, orgCode } = await setup();
+    const invite = port.orgs.find((o) => o.id === org)!.invite;
+    const [row] = await provisionCore(
+      port,
+      { adminUserId: adminId, org, inviteCode: invite },
+      { numbers: ["2000001"], reset: false, kioskOnly: true },
+      NOW,
+    );
+    expect(row!.status).toBe("created");
+    expect(row!.pin).toBeUndefined();
+    expect(row!.expiresAt).toBeUndefined();
+    const id = port.profiles.find((p) => p.number === "2000001")!.id;
+    expect(row!.userId).toBe(id);
+    const meta = port.users.get(id)!.meta;
+    expect(meta["onboarding_pending"]).toBe(true);
+    expect(Number(meta["pin_expires"])).toBeLessThan(NOW);
+
+    // Neskôr ho správca zaradí bežným „Vydať PIN“: účet je nedokončený, dostane nový PIN a zamestnanec sa vie zaregistrovať.
+    const [later] = await issue(port, adminId, org, ["2000001"]);
+    expect(later!.status).toBe("reissued");
+    const enrolled = await enrollCore(
+      port,
+      { orgCode, number: "2000001", pin: later!.pin!, password: PASS },
+      NOW + 1,
+    );
+    expect(enrolled.ok).toBe(true);
+  });
+
+  it("len kiosk: existujúce účty sa nemenia ani pri požiadavke na obnovu hesla", async () => {
+    const { port, adminId, org, orgCode } = await setup();
+    const [created] = await issue(port, adminId, org, ["2000001", "2000002"]);
+    await enrollCore(
+      port,
+      { orgCode, number: "2000001", pin: created!.pin!, password: PASS },
+      NOW + 1,
+    );
+    const idDone = port.profiles.find((p) => p.number === "2000001")!.id;
+    const idPending = port.profiles.find((p) => p.number === "2000002")!.id;
+    const before = JSON.stringify([port.users.get(idDone)!.meta, port.users.get(idPending)!.meta]);
+    const invite = port.orgs.find((o) => o.id === org)!.invite;
+    const rows = await provisionCore(
+      port,
+      { adminUserId: adminId, org, inviteCode: invite },
+      { numbers: ["2000001", "2000002", "1000001"], reset: true, kioskOnly: true },
+      NOW + 2,
+    );
+    expect(rows.map((r) => r.status)).toEqual(["exists", "exists", "self"]);
+    expect(rows.every((r) => r.pin === undefined)).toBe(true);
+    expect(JSON.stringify([port.users.get(idDone)!.meta, port.users.get(idPending)!.meta])).toBe(
+      before,
+    );
+    expect(await port.signIn(port.users.get(idDone)!.email, PASS)).not.toBeNull();
+  });
+
   it("rovnaké číslo v dvoch firmách sú dva samostatné účty", async () => {
     const a = await setup();
     const hash = await sha256Hex(normalizeCode(REG_CODE));

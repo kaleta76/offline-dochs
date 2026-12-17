@@ -5,7 +5,14 @@ import type { ProvisionRow } from "@/lib/accounts-core";
 import { provisionEmployees } from "@/lib/accounts.functions";
 import { formatCode, orgCodeOf } from "@/lib/credentials";
 import { parseNumberList } from "@/lib/onboarding-logic";
-import { attachKioskCodes, provisionCsv, type IssuedRow } from "@/lib/provision-kiosk";
+import { kioskAdminQueryKey } from "@/lib/kiosk-admin";
+import {
+  attachKioskCodes,
+  disableAppPunchForNew,
+  provisionCsv,
+  type AccessMode,
+  type IssuedRow,
+} from "@/lib/provision-kiosk";
 import { useAuth } from "@/lib/auth";
 
 const STATUS_LABELS: Record<ProvisionRow["status"], string> = {
@@ -19,15 +26,40 @@ const STATUS_LABELS: Record<ProvisionRow["status"], string> = {
 
 const CHUNK = 25;
 
+const CSV_LABELS: Record<AccessMode, string> = {
+  app: "Stiahnuť CSV s PIN-mi",
+  both: "Stiahnuť CSV s PIN-mi a kódmi",
+  kiosk: "Stiahnuť CSV s kódmi na kiosk",
+};
+const HIDE_LABELS: Record<AccessMode, string> = {
+  app: "Skryť PIN-y",
+  both: "Skryť PIN-y a kódy",
+  kiosk: "Skryť kódy",
+};
+
+const ISSUE_LABELS: Record<AccessMode, string> = {
+  app: "Vydať PIN",
+  both: "Vydať PIN a kód na kiosk",
+  kiosk: "Vydať kód na kiosk",
+};
+
+const MODES: { value: AccessMode; label: string }[] = [
+  { value: "app", label: "Len v aplikácii (PIN do aplikácie)" },
+  { value: "both", label: "V aplikácii aj na kiosku (PIN do aplikácie a kód na kiosk)" },
+  { value: "kiosk", label: "Len na kiosku (kód na kiosk, bez aplikácie)" },
+];
+
 // Správca pridá osobné čísla (vložením alebo CSV z Accessu) a dostane jednorazové PIN-y.
 export function EmployeeAccess() {
-  const { organization } = useAuth();
+  const { organization, session } = useAuth();
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [reset, setReset] = useState(false);
-  const [withKiosk, setWithKiosk] = useState(false);
-  // Či výsledok vznikol s kódmi na kiosk: určuje stĺpec v tabuľke aj v CSV (zmena políčka po vydaní ho nesmie prepísať).
-  const [shownKiosk, setShownKiosk] = useState(false);
+  const [mode, setMode] = useState<AccessMode>("app");
+  // Režim, v ktorom výsledok vznikol: určuje stĺpce v tabuľke aj v CSV (zmena výberu po vydaní ich nesmie prepísať).
+  const [shownMode, setShownMode] = useState<AccessMode>("app");
+  const showPin = shownMode !== "kiosk";
+  const showKiosk = shownMode !== "app";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<IssuedRow[] | null>(null);
@@ -48,23 +80,28 @@ export function EmployeeAccess() {
     setBusy(true);
     setError(null);
     setRows(null);
-    setShownKiosk(withKiosk);
+    setShownMode(mode);
     const collected: IssuedRow[] = [];
     try {
       for (let i = 0; i < parsed.valid.length; i += CHUNK) {
         const r = await provisionEmployees({
-          data: { numbers: parsed.valid.slice(i, i + CHUNK), reset },
+          data: {
+            numbers: parsed.valid.slice(i, i + CHUNK),
+            reset: reset && mode !== "kiosk",
+            ...(mode === "kiosk" ? { kioskOnly: true } : {}),
+          },
         });
         if (!r.ok) {
           setError(r.error);
           break;
         }
-        // Najprv sa ukážu účty s PIN-mi, potom (ak správca chce) sa k novým doplní kód na kiosk.
+        // Najprv sa ukážu účty (s PIN-mi), potom sa k novým doplní kód na kiosk a pri režime „len kiosk“ sa vypne razenie z aplikácie.
         collected.push(...r.rows);
         setRows([...collected]);
-        if (withKiosk) {
-          const withCodes = await attachKioskCodes(r.rows);
-          collected.splice(collected.length - r.rows.length, r.rows.length, ...withCodes);
+        if (mode !== "app") {
+          let next = await attachKioskCodes(r.rows);
+          if (mode === "kiosk") next = await disableAppPunchForNew(next);
+          collected.splice(collected.length - r.rows.length, r.rows.length, ...next);
           setRows([...collected]);
         }
       }
@@ -74,7 +111,13 @@ export function EmployeeAccess() {
       setRows(collected.length > 0 ? [...collected] : null);
     } finally {
       // Nové účty majú profil hneď, takže sa musia ukázať aj v zozname zamestnancov (Razenie a kiosk PIN, tabuľka v Servise).
-      if (collected.length > 0) void qc.invalidateQueries({ queryKey: ["people"] });
+      if (collected.length > 0) {
+        void qc.invalidateQueries({ queryKey: ["people"] });
+        // Mení sa aj „razenie z aplikácie“ nových ľudí (režim len kiosk), takže sa obnoví aj prehľad kioskov.
+        void qc.invalidateQueries({
+          queryKey: kioskAdminQueryKey(organization?.id, session?.user.id),
+        });
+      }
       setBusy(false);
     }
   }
@@ -82,7 +125,7 @@ export function EmployeeAccess() {
   function download() {
     if (!rows) return;
     const url = URL.createObjectURL(
-      new Blob([provisionCsv(rows, shownKiosk)], { type: "text/csv;charset=utf-8" }),
+      new Blob([provisionCsv(rows, shownMode)], { type: "text/csv;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
@@ -125,23 +168,42 @@ export function EmployeeAccess() {
           onChange={(e) => loadFile(e.target.files?.[0])}
         />
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
-          Obnoviť aj účty, ktoré už majú heslo (zruší heslo a prihlásenia)
-        </label>
-        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            checked={withKiosk}
-            onChange={(e) => setWithKiosk(e.target.checked)}
+            checked={reset && mode !== "kiosk"}
+            disabled={mode === "kiosk"}
+            onChange={(e) => setReset(e.target.checked)}
           />
-          Vydať aj kód na kiosk PIN (len pre nové účty)
+          Obnoviť aj účty, ktoré už majú heslo (zruší heslo a prihlásenia)
         </label>
       </div>
-      {withKiosk && (
+      <fieldset className="mb-2">
+        <legend className="mb-1 text-sm font-semibold">
+          Ako bude zamestnanec raziť (platí pre nové účty)
+        </legend>
+        <div className="flex flex-col gap-1 text-sm">
+          {MODES.map((m) => (
+            <label key={m.value} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="access-mode"
+                checked={mode === m.value}
+                onChange={() => setMode(m.value)}
+              />
+              {m.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {mode !== "app" && (
         <p className="mb-2 text-xs text-muted-foreground">
           Zamestnanec zadá osemmiestny kód na kiosku a vyberie si vlastný PIN. Kód platí 24 hodín a
           zobrazí sa len teraz. Funguje, až keď je v tejto Správe zapnuté prihlásenie PIN-om na
-          kioskoch. Existujúcim účtom kód vydáte v časti Razenie a kiosk PIN.
+          kioskoch.{" "}
+          {mode === "kiosk"
+            ? "Účet vznikne bez PIN-u do aplikácie a razenie z aplikácie sa mu vypne (na kiosku sa PIN-om prihlási len zamestnanec s vypnutým razením z aplikácie). Zamestnanec bez aplikácie nevidí svoj mesiac a nepodá žiadosť o opravu; PIN do aplikácie mu môžete vydať neskôr."
+            : "Razenie z aplikácie ostane zapnuté; na kiosku sa PIN-om prihlási, až keď mu ho vypnete v časti Razenie a kiosk PIN."}{" "}
+          Existujúce účty sa pri kóde na kiosk preskočia, kód im vydáte v časti Razenie a kiosk PIN.
         </p>
       )}
       <p className="mb-2 text-sm" role="status">
@@ -157,7 +219,7 @@ export function EmployeeAccess() {
         )}
       </p>
       <Button onClick={issue} disabled={busy || parsed.valid.length === 0}>
-        {busy ? "Vydávam…" : `Vydať PIN (${parsed.valid.length})`}
+        {busy ? "Vydávam…" : `${ISSUE_LABELS[mode]} (${parsed.valid.length})`}
       </Button>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
@@ -167,37 +229,48 @@ export function EmployeeAccess() {
       {rows && (
         <div className="mt-4">
           <p className="mb-2 text-sm font-bold text-destructive">
-            {shownKiosk ? "PIN-y a kódy na kiosk sa zobrazia" : "PIN-y sa zobrazia"} len teraz a
-            nikde sa neukladajú v čitateľnej podobe. Odovzdajte ich každému zamestnancovi osobne a
-            súbor po použití zmažte.
+            {showKiosk
+              ? showPin
+                ? "PIN-y a kódy na kiosk sa zobrazia"
+                : "Kódy na kiosk sa zobrazia"
+              : "PIN-y sa zobrazia"}{" "}
+            len teraz a nikde sa neukladajú v čitateľnej podobe. Odovzdajte ich každému
+            zamestnancovi osobne a súbor po použití zmažte.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b-2 border-foreground text-left text-xs uppercase">
-                  <th className="py-1">Osobné číslo</th>
+                  <th className="py-1 pr-3">Osobné číslo</th>
                   <th>Stav</th>
-                  <th>PIN</th>
-                  {shownKiosk && <th>Kód na kiosk</th>}
+                  {showPin && <th>PIN</th>}
+                  {showKiosk && <th>Kód na kiosk</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.number} className="border-b border-border">
-                    <td className="num py-1">{r.number}</td>
+                    <td className="num py-1 pr-3">{r.number}</td>
                     <td>
                       {STATUS_LABELS[r.status]}
                       {r.warning && <span className="text-destructive"> · {r.warning}</span>}
                     </td>
-                    <td className="num whitespace-nowrap pr-2 font-bold tracking-widest">
-                      {r.pin ?? ""}
-                    </td>
-                    {shownKiosk && (
+                    {showPin && (
+                      <td className="num whitespace-nowrap pr-2 font-bold tracking-widest">
+                        {r.pin ?? ""}
+                      </td>
+                    )}
+                    {showKiosk && (
                       <td className="num whitespace-nowrap font-bold tracking-widest">
                         {r.kioskCode ?? ""}
                         {r.kioskError && (
                           <span className="block whitespace-normal text-xs font-normal normal-case tracking-normal text-destructive">
                             {r.kioskError}
+                          </span>
+                        )}
+                        {r.appPunchError && (
+                          <span className="block whitespace-normal text-xs font-normal normal-case tracking-normal text-destructive">
+                            {r.appPunchError}
                           </span>
                         )}
                       </td>
@@ -208,11 +281,15 @@ export function EmployeeAccess() {
             </table>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" onClick={download} disabled={!rows.some((r) => r.pin)}>
-              {shownKiosk ? "Stiahnuť CSV s PIN-mi a kódmi" : "Stiahnuť CSV s PIN-mi"}
+            <Button
+              variant="outline"
+              onClick={download}
+              disabled={!rows.some((r) => r.pin || r.kioskCode)}
+            >
+              {CSV_LABELS[shownMode]}
             </Button>
             <Button variant="outline" onClick={() => setRows(null)}>
-              {shownKiosk ? "Skryť PIN-y a kódy" : "Skryť PIN-y"}
+              {HIDE_LABELS[shownMode]}
             </Button>
           </div>
         </div>

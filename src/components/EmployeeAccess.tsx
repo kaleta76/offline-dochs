@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProvisionRow } from "@/lib/accounts-core";
@@ -21,6 +22,7 @@ const CHUNK = 25;
 // Správca pridá osobné čísla (vložením alebo CSV z Accessu) a dostane jednorazové PIN-y.
 export function EmployeeAccess() {
   const { organization } = useAuth();
+  const qc = useQueryClient();
   const [text, setText] = useState("");
   const [reset, setReset] = useState(false);
   const [withKiosk, setWithKiosk] = useState(false);
@@ -71,6 +73,8 @@ export function EmployeeAccess() {
       setError(e instanceof Error ? e.message : "Vydanie PIN-ov sa nepodarilo.");
       setRows(collected.length > 0 ? [...collected] : null);
     } finally {
+      // Nové účty majú profil hneď, takže sa musia ukázať aj v zozname zamestnancov (Razenie a kiosk PIN, tabuľka v Servise).
+      if (collected.length > 0) void qc.invalidateQueries({ queryKey: ["people"] });
       setBusy(false);
     }
   }

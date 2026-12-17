@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,6 +57,16 @@ afterEach(() => {
   cleanup();
 });
 
+let client: QueryClient;
+const renderAccess = () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <EmployeeAccess />
+    </QueryClientProvider>,
+  );
+};
+
 const fill = () => {
   fireEvent.change(screen.getByLabelText("Osobné čísla zamestnancov"), {
     target: { value: "9000001\n9000002\n9000003\n9000004" },
@@ -80,7 +91,7 @@ const inviteCalls = () => mocks.rpc.mock.calls.filter(([fn]) => fn === "kiosk_pi
 
 describe("EmployeeAccess: kód na kiosk PIN", () => {
   it("bez zaškrtnutia sa kód na kiosk nevydáva a stĺpec sa neukáže", async () => {
-    render(<EmployeeAccess />);
+    renderAccess();
     fill();
     fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
     expect(await screen.findByText("AAAA-BBBB-CCCC")).toBeInTheDocument();
@@ -89,7 +100,7 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
   });
 
   it("po zaškrtnutí dostanú kód len nové účty, existujúci sa preskočí", async () => {
-    render(<EmployeeAccess />);
+    renderAccess();
     fill();
     fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
     fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
@@ -107,7 +118,7 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
       data: null,
       error: { code: "P0001", message: "Zamestnanec už má kiosk PIN. Najprv ho zrušte." },
     };
-    render(<EmployeeAccess />);
+    renderAccess();
     fill();
     fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
     fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
@@ -125,7 +136,7 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    render(<EmployeeAccess />);
+    renderAccess();
     fill();
     fireEvent.click(screen.getByLabelText(/Vydať aj kód na kiosk PIN/));
     fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
@@ -152,7 +163,7 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    render(<EmployeeAccess />);
+    renderAccess();
     fill();
     fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
     await screen.findByText("AAAA-BBBB-CCCC");
@@ -163,5 +174,17 @@ describe("EmployeeAccess: kód na kiosk PIN", () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(text.split("\r\n")[0]).toBe("osobne_cislo;pin;platne_do");
     expect(text).not.toContain("kod_kiosk");
+  });
+
+  it("po vydaní účtov sa obnoví zoznam zamestnancov (kľúč people)", async () => {
+    const spy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    renderAccess();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /Vydať PIN/ }));
+    await screen.findByText("AAAA-BBBB-CCCC");
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["people"] })),
+    );
+    spy.mockRestore();
   });
 });

@@ -18,7 +18,9 @@ import { serviceVisibility } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
+import { EmployeeActiveDialog } from "@/components/EmployeeActiveDialog";
 import { EmployeeDeleteDialog } from "@/components/EmployeeDeleteDialog";
+import { formatInactiveSince, loadInactiveList } from "@/lib/employee-active";
 import { KioskPunchAdmin } from "@/components/KioskPunchAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
 import { TestImport } from "@/components/TestImport";
@@ -48,6 +50,8 @@ function Admin() {
   const [search, setSearch] = useState("");
   // Zmazanie účtu bez razení (migrácia 0029): okno s potvrdením osobným číslom.
   const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);
+  // Deaktivácia a aktivácia účtu (migrácia 0030): okno s potvrdením, nič sa nemaže.
+  const [togglingActive, setTogglingActive] = useState<{ id: string; label: string } | null>(null);
   useEffect(() => {
     setSearch(window.location.search);
   }, []);
@@ -66,6 +70,8 @@ function Admin() {
   const invite = useQuery({ ...overview, select: selectInviteCode });
   const [inviteMessage, setInviteMessage] = useState('');
   const people = useQuery({ ...overview, select: selectPeople });
+  // Neaktívni zamestnanci (migrácia 0030): kľúč začína "people", takže ho obnoví rovnaká invalidácia ako zoznam zamestnancov.
+  const inactive = useQuery({ queryKey: ["people", "inactive", organization?.id, session?.user.id], enabled: roles.includes('admin'), queryFn: () => loadInactiveList() });
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const [exporting, setExporting] = useState(false);
@@ -146,13 +152,17 @@ function Admin() {
                 <section className={box}>
                   <H>Zamestnanci</H>
                   {people.error && <p role="alert" className="text-destructive">Zoznam zamestnancov sa nepodarilo načítať.</p>}
+                  {inactive.error && <p role="alert" className="text-destructive">Stav aktívny alebo neaktívny sa nepodarilo načítať, zamestnanci sa môžu zobrazovať ako aktívni.</p>}
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead><tr className="border-b-2 border-foreground text-left text-xs uppercase"><th className="py-1">Zamestnanec</th><th>Stredisko</th><th>Osobné číslo SAP</th><th>Fond h</th><th>Manažér</th><th>Roly</th><th>Účet</th></tr></thead>
                       <tbody>
                         {(people.data ?? []).map((p) => (
-                          <tr key={p.id} className="border-b border-border align-middle">
-                            <td className="py-1.5 pr-2"><div className="font-semibold">{personnelLabel(p)}</div></td>
+                          <tr key={p.id} className={`border-b border-border align-middle${inactive.data?.has(p.id) ? " opacity-60" : ""}`}>
+                            <td className="py-1.5 pr-2">
+                              <div className="font-semibold">{personnelLabel(p)}</div>
+                              {inactive.data?.has(p.id) && <div className="text-xs font-semibold text-destructive">neaktívny od {formatInactiveSince(inactive.data.get(p.id) ?? "")}</div>}
+                            </td>
                             <td className="pr-2"><Input defaultValue={p.department ?? ""} onBlur={(e) => run(supabase.from("profiles").update({ department: e.target.value }).eq("id", p.id), "people")} /></td>
                             <td className="pr-2"><Input key={p.sap_id ?? "missing"} aria-label={`Osobné číslo SAP · ${p.id.slice(0, 8)}`} defaultValue={p.sap_id ?? ""} inputMode="numeric" maxLength={8} className="w-28" onBlur={(e) => { if (e.target.value === (p.sap_id ?? "")) return; const result = personnelNumberSchema.safeParse(e.target.value); if (!result.success) { alert("Osobné číslo zo SAP musí mať 7 alebo 8 číslic."); e.target.value = p.sap_id ?? ""; return; } void run(supabase.from("profiles").update({ sap_id: result.data }).eq("id", p.id), "people"); }} /></td>
                             <td className="pr-2"><Input type="number" step="0.25" defaultValue={p.daily_fund} className="w-20" onBlur={(e) => run(supabase.from("profiles").update({ daily_fund: Number(e.target.value) }).eq("id", p.id), "people")} /></td>
@@ -174,7 +184,10 @@ function Admin() {
                             </td>
                             <td className="whitespace-nowrap">
                               {p.id !== session?.user.id && (
-                                <Button variant="outline" size="sm" onClick={() => setDeleting({ id: p.id, label: personnelLabel(p) })}>Zmazať účet…</Button>
+                                <div className="flex gap-2">
+                                  <Button variant="outline" size="sm" onClick={() => setTogglingActive({ id: p.id, label: personnelLabel(p) })}>{inactive.data?.has(p.id) ? "Aktivovať…" : "Deaktivovať…"}</Button>
+                                  <Button variant="outline" size="sm" onClick={() => setDeleting({ id: p.id, label: personnelLabel(p) })}>Zmazať účet…</Button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -182,6 +195,14 @@ function Admin() {
                       </tbody>
                     </table>
                   </div>
+                  <EmployeeActiveDialog
+                    target={togglingActive}
+                    onClose={() => setTogglingActive(null)}
+                    onChanged={() => {
+                      qc.invalidateQueries({ queryKey: ["people"] });
+                      qc.invalidateQueries({ queryKey: ["kiosk-admin"] });
+                    }}
+                  />
                   <EmployeeDeleteDialog
                     target={deleting}
                     onClose={() => setDeleting(null)}

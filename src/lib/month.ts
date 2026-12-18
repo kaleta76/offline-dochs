@@ -1,8 +1,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import { computeDay, type DayResult, type PunchLike, type Unconfirmed } from "./engine";
-import { applyStoredResult, engineInputs, loadSettingsForMonth } from "./settings-model";
+import {
+  applyStoredResult,
+  engineInputs,
+  loadSettingsForMonth,
+  type MonthSettings,
+} from "./settings-model";
 import { asVerification, countUnverified, type DeviceVerification } from "./device-trace";
-import { dayPlanInput, loadMonthPlan } from "./month-plan";
+import { dayPlanInput, loadMonthPlan, type MonthPlan } from "./month-plan";
 
 export interface DayRow extends DayResult {
   date: Date;
@@ -10,12 +15,50 @@ export interface DayRow extends DayResult {
   holiday: string | null;
   weekend: boolean;
   /** všetky razenia dňa vrátane zneplatnených (tie sa do výpočtu nezapočítavajú); `verification` je len príznak, výpočet ho nepoužíva */
-  punches: (PunchLike & { id: number; drift: number; source: string; voided: boolean; voidPending: boolean; verification: DeviceVerification })[];
+  punches: (PunchLike & {
+    id: number;
+    drift: number;
+    source: string;
+    voided: boolean;
+    voidPending: boolean;
+    verification: DeviceVerification;
+  })[];
   future: boolean;
 }
 
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Razenie tak, ako ho vráti databáza (tabuľka `punches` pre prihláseného, funkcia `kiosk_month` pre kiosk). */
+export interface RawPunch {
+  id: number;
+  code: string;
+  direction: "IN" | "OUT";
+  /** ISO 8601 */
+  clientTime: string;
+  driftMinutes: number;
+  source: string;
+  voided: boolean;
+  deviceVerification: string | null;
+}
+
+/** Všetko, čo mesačný výpočet potrebuje z databázy: výpočet sám (`buildMonth`) už nesiaha na sieť, takže ho zdieľa aplikácia aj kiosk. */
+export interface MonthInputs<P = null> {
+  year: number;
+  month: number;
+  punches: readonly RawPunch[];
+  settings: MonthSettings;
+  /** Plán z Accessu; null = plán nie je (alebo mesiac patrí terminálu). */
+  plan: MonthPlan | null;
+  /** Id razení, na ktoré čaká žiadosť o zneplatnenie. */
+  pendingVoid: ReadonlySet<number>;
+  /** Denný fond zamestnanca z profilu (hodiny); null/undefined = nie je. */
+  profileFund: number | string | null | undefined;
+  /** Prenáša sa do výsledku bez zmeny (aplikácia ním drží riadok profilu). */
+  profile: P;
+  /** Okamih „teraz“ (budúce dni majú nulové saldo); v testoch pevný. */
+  now: Date;
+}
 
 export async function loadMonth(userId: string, year: number, month: number) {
   const from = new Date(year, month - 1, 1);
@@ -23,15 +66,24 @@ export async function loadMonth(userId: string, year: number, month: number) {
   // Nastavenia výpočtu prídu jedinou cestou (settings-model.ts): verzia platná pre mesiac, pri uzavretom mesiaci zamestnanca verzia
   // pripnutá pri uzávierke a jej snímka. Sviatky, pravidlá aj uzávierka sú v tej istej odpovedi.
   const [punches, settings, profile] = await Promise.all([
-    supabase.from("punches").select("id, code, direction, client_time, drift_minutes, source, voided_at, device_verification")
-      .eq("user_id", userId).gte("client_time", from.toISOString()).lt("client_time", to.toISOString()).order("client_time"),
+    supabase
+      .from("punches")
+      .select(
+        "id, code, direction, client_time, drift_minutes, source, voided_at, device_verification",
+      )
+      .eq("user_id", userId)
+      .gte("client_time", from.toISOString())
+      .lt("client_time", to.toISOString())
+      .order("client_time"),
     loadSettingsForMonth({ y: year, m: month }, userId),
-    supabase.from("profiles").select("id, department, sap_id, daily_fund").eq("id", userId).maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("id, department, sap_id, daily_fund")
+      .eq("id", userId)
+      .maybeSingle(),
   ]);
   const err = punches.error ?? profile.error;
   if (err) throw err;
-  const s = engineInputs(settings.config);
-  const closure = settings.closure;
   // Mesiac z Accessu sa počíta podľa plánu z Accessu (len čítanie, etapa 3); terminálový mesiac plán nepoužíva a nič sa nevolá.
   // Plán sa číta z tej istej verzie ako nastavenia (pri uzavretom mesiaci z pripnutej verzie). Bez plánu: dni „nepotvrdené“.
   const planPromise = settings.ownedByAccess
@@ -42,22 +94,68 @@ export async function loadMonth(userId: string, year: number, month: number) {
   const punchIds = (punches.data ?? []).filter((p) => !p.voided_at).map((p) => p.id);
   if (punchIds.length > 0) {
     const { data: pend, error: pendError } = await supabase
-      .from("punch_void_requests").select("punch_id").eq("status", "pending").in("punch_id", punchIds);
+      .from("punch_void_requests")
+      .select("punch_id")
+      .eq("status", "pending")
+      .in("punch_id", punchIds);
     if (pendError) throw pendError;
     for (const r of pend ?? []) pendingVoid.add(r.punch_id);
   }
   const plan = await planPromise;
+  return buildMonth({
+    year,
+    month,
+    punches: (punches.data ?? []).map((p) => ({
+      id: p.id,
+      code: p.code,
+      direction: p.direction as "IN" | "OUT",
+      clientTime: p.client_time,
+      driftMinutes: p.drift_minutes,
+      source: p.source,
+      voided: !!p.voided_at,
+      deviceVerification: p.device_verification,
+    })),
+    settings,
+    plan,
+    pendingVoid,
+    profileFund: profile.data?.daily_fund,
+    profile: profile.data,
+    now: new Date(),
+  });
+}
+
+/**
+ * Mesiac zamestnanca zo vstupov: jediné miesto, kde sa z razení, nastavení a plánu skladá výkaz (výpočet dňa robí `computeDay` v engine.ts).
+ * Čistá funkcia bez siete: tú istú používa aplikácia (`loadMonth`) aj kiosk (`kiosk_month`), takže čísla sú na oboch miestach rovnaké.
+ */
+export function buildMonth<P>(i: MonthInputs<P>) {
+  const { year, month, settings, plan, pendingVoid, now } = i;
+  const from = new Date(year, month - 1, 1);
+  const to = new Date(year, month, 1);
+  const s = engineInputs(settings.config);
+  const closure = settings.closure;
   // Uzavretý mesiac drží denný fond z uzávierky; neskoršia zmena fondu zamestnanca ho nezmení.
-  const fund = Number(closure?.dailyFund ?? profile.data?.daily_fund ?? s.fundHours);
+  const fund = Number(closure?.dailyFund ?? i.profileFund ?? s.fundHours);
   const hol = s.holidays;
-  const now = new Date();
   const days: DayRow[] = [];
+  /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
+  let remainingMin = 0;
   for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
     const date = new Date(d);
     const key = dayKey(date);
-    const ps = (punches.data ?? [])
-      .filter((p) => dayKey(new Date(p.client_time)) === key)
-      .map((p) => ({ id: p.id, code: p.code, direction: p.direction as "IN" | "OUT", time: new Date(p.client_time), drift: p.drift_minutes, source: p.source, voided: !!p.voided_at, voidPending: pendingVoid.has(p.id), verification: asVerification(p.device_verification) }));
+    const ps = i.punches
+      .filter((p) => dayKey(new Date(p.clientTime)) === key)
+      .map((p) => ({
+        id: p.id,
+        code: p.code,
+        direction: p.direction,
+        time: new Date(p.clientTime),
+        drift: p.driftMinutes,
+        source: p.source,
+        voided: p.voided,
+        voidPending: pendingVoid.has(p.id),
+        verification: asVerification(p.deviceVerification),
+      }));
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     const holiday = hol.get(key) ?? null;
     const future = date > now;
@@ -74,34 +172,71 @@ export async function loadMonth(userId: string, year: number, month: number) {
       },
       s,
     );
-    days.push({ ...r, ...(future ? { balanceMin: 0, expectedMin: 0 } : {}), date, key, holiday, weekend, punches: ps, future });
+    if (future) remainingMin += r.expectedMin;
+    days.push({
+      ...r,
+      ...(future ? { balanceMin: 0, expectedMin: 0 } : {}),
+      date,
+      key,
+      holiday,
+      weekend,
+      punches: ps,
+      future,
+    });
   }
   const sum = (k: keyof DayResult) => days.reduce((a, d) => a + (d[k] as number), 0);
   const byCode: Record<string, number> = {};
-  days.forEach((d) => Object.entries(d.byCode).forEach(([c, m]) => (byCode[c] = (byCode[c] ?? 0) + m)));
+  days.forEach((d) =>
+    Object.entries(d.byCode).forEach(([c, m]) => (byCode[c] = (byCode[c] ?? 0) + m)),
+  );
   // Uzavretý mesiac sa neprepočítava: čísla dní a súčty sú z uloženého výsledku (snímky). Prepočet slúži len na kontrolu zhody.
   const month_ = applyStoredResult(
-    { days, totals: { work: sum("workMin"), credit: sum("creditMin"), total: sum("totalMin"), expected: sum("expectedMin"), balance: sum("balanceMin") }, byCode },
+    {
+      days,
+      totals: {
+        work: sum("workMin"),
+        credit: sum("creditMin"),
+        total: sum("totalMin"),
+        expected: sum("expectedMin"),
+        balance: sum("balanceMin"),
+      },
+      byCode,
+    },
     closure?.result ?? null,
   );
   const maxDrift = settings.maxDriftMin;
   return {
-    profile: profile.data,
+    profile: i.profile,
     closedAt: closure?.closedAt ?? null,
     maxDrift,
     days: month_.days,
     totals: month_.totals,
     byCode: month_.byCode,
+    /** Fond dní, ktoré ešte nenastali (0, keď je mesiac celý za nami); do súčtov a riadkov dní sa nezapočítava. */
+    remainingMin,
     /** Verzia nastavení, podľa ktorej sa mesiac počíta, a komu mesiac patrí (Access alebo terminál). */
     settings: { version: settings.version, ownedByAccess: settings.ownedByAccess },
     /** Uzavretý mesiac: čísla sú z uloženého výsledku (fromSnapshot) a či s ním sedí kontrolný prepočet (matches; null = nedá sa porovnať). */
-    snapshot: closure ? { fromSnapshot: month_.fromSnapshot, matches: month_.matches, punchesCount: closure.punchesCount } : null,
+    snapshot: closure
+      ? {
+          fromSnapshot: month_.fromSnapshot,
+          matches: month_.matches,
+          punchesCount: closure.punchesCount,
+        }
+      : null,
     openDays: month_.days.filter((d) => d.open && !d.future && d.key !== dayKey(now)).length,
     /** Dni (bez budúcich), ktorých saldo sa nedá potvrdiť: bez plánu z Accessu alebo s kódom či výpočtom, ktoré model nepozná. */
     unconfirmedDays: month_.days.filter((d) => d.unconfirmed && !d.future).length,
     /** razenia z neschválených zariadení (započítavajú sa, kým ich vedúci nepotvrdí) */
     unverifiedCount: days.reduce((a, d) => a + countUnverified(d.punches), 0),
-    driftCount: days.reduce((a, d) => a + d.punches.filter((p) => !p.voided && p.source === "terminal" && Math.abs(p.drift) > maxDrift).length, 0),
+    driftCount: days.reduce(
+      (a, d) =>
+        a +
+        d.punches.filter(
+          (p) => !p.voided && p.source === "terminal" && Math.abs(p.drift) > maxDrift,
+        ).length,
+      0,
+    ),
   };
 }
 export type MonthData = Awaited<ReturnType<typeof loadMonth>>;
@@ -124,7 +259,22 @@ export const PUNCH_LABEL: Record<string, string> = {
   "LEAVE:OUT": "Dovolenka",
   "SICK:OUT": "PN",
 };
-export const labelOf = (code: string, dir: string) => PUNCH_LABEL[`${code}:${dir}`] ?? `${code} ${dir}`;
-export const hm = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+export const labelOf = (code: string, dir: string) =>
+  PUNCH_LABEL[`${code}:${dir}`] ?? `${code} ${dir}`;
+export const hm = (d: Date) =>
+  d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
 export const WEEKDAYS = ["Ne", "Po", "Ut", "St", "Št", "Pi", "So"];
-export const MONTHS = ["Január", "Február", "Marec", "Apríl", "Máj", "Jún", "Júl", "August", "September", "Október", "November", "December"];
+export const MONTHS = [
+  "Január",
+  "Február",
+  "Marec",
+  "Apríl",
+  "Máj",
+  "Jún",
+  "Júl",
+  "August",
+  "September",
+  "Október",
+  "November",
+  "December",
+];

@@ -14,6 +14,7 @@ import { MonthPicker } from "@/components/MonthTable";
 import { Button } from "@/components/ui/button";
 import { DevicesPanel } from "@/components/DevicesPanel";
 import { AutoApprovalPanel } from "@/components/AutoApprovalPanel";
+import { isCoveredMember, loadTeamProfiles } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/tim")({
   head: () => ({ meta: [{ title: "Môj tím – Dochádzka" }, { name: "description", content: "Schvaľovanie korekcií a uzávierka mesiaca." }, { property: "og:title", content: "Môj tím – Dochádzka" }, { property: "og:description", content: "Schvaľovanie korekcií a uzávierka mesiaca." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -46,11 +47,9 @@ function Team() {
     enabled: !!uid,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
-      let q = supabase.from("profiles").select("id, sap_id, department").order("sap_id");
-      if (!isAdmin) q = q.eq("manager_id", uid);
-      const { data, error } = await q;
-      if (error) throw error;
-      return Promise.all((data ?? []).map(async (p) => ({ p, m: await loadMonth(p.id, ym.y, ym.m) })));
+      // Vedúci vidí svojich podriadených, zástupca navyše tím zastupovaného vedúceho (migrácia 0032); rozhoduje databáza (RLS), nie klient.
+      const rows = await loadTeamProfiles(supabase, uid, isAdmin);
+      return Promise.all(rows.map(async (p) => ({ p, m: await loadMonth(p.id, ym.y, ym.m) })));
     },
   });
 
@@ -232,7 +231,7 @@ function Team() {
             <tbody>
               {(team.data ?? []).map(({ p, m }) => (
                 <tr key={p.id} className="border-b border-border">
-                  <td className="py-2"><div className="font-semibold">{personnelLabel(p)}</div><div className="text-xs text-muted-foreground">{p.department}</div></td>
+                  <td className="py-2"><div className="font-semibold">{personnelLabel(p)}</div><div className="text-xs text-muted-foreground">{p.department}</div>{!isAdmin && !!uid && isCoveredMember(p, uid) && <div className="text-xs font-semibold">zastupujete vedúceho</div>}</td>
                   <td className="py-2"><PresenceBadge presence={presence.data?.get(p.id)} /></td>
                   <td className="num py-2 text-right">{fmtMin(m.totals.total)}</td>
                   <td className={`num py-2 text-right ${m.totals.balance < 0 ? "text-destructive" : "text-success"}`}>{fmtMin(m.totals.balance)}{m.unconfirmedDays > 0 && <span className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground" title={`Dni s nepotvrdeným saldom: ${m.unconfirmedDays}. Podrobnosti sú vo výkaze.`}>nepotvrdené</span>}</td>

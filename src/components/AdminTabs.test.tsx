@@ -81,4 +81,37 @@ describe("AdminTabs", () => {
     );
     expect(screen.getByText("obsah servisu")).toBeTruthy();
   });
+
+  it("žiadosť o otvorenie (skratka) prepne na Servis, aj keď si človek vybral Prevádzku, a zopakovaná žiadosť tiež", () => {
+    const render1 = (openRequest: number) => (
+      <AdminTabs
+        showService
+        openService={false}
+        openRequest={openRequest}
+        operation={<p>obsah prevádzky</p>}
+        service={<p>obsah servisu</p>}
+      />
+    );
+    const view = render(render1(0));
+    expect(screen.queryByText("obsah servisu")).toBeNull();
+    view.rerender(render1(1));
+    expect(screen.getByText("obsah servisu")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Prevádzka" }), { button: 0 });
+    expect(screen.queryByText("obsah servisu")).toBeNull();
+    view.rerender(render1(2));
+    expect(screen.getByText("obsah servisu")).toBeTruthy();
+  });
+
+  it("žiadosť o otvorenie pri skrytej karte nič neukáže", () => {
+    render(
+      <AdminTabs
+        showService={false}
+        openService={false}
+        openRequest={1}
+        operation={<p>obsah prevádzky</p>}
+        service={<p>obsah servisu</p>}
+      />,
+    );
+    expect(screen.queryByText("obsah servisu")).toBeNull();
+  });
 });

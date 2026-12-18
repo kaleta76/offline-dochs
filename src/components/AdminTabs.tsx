@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const trigger =
@@ -12,11 +12,14 @@ const trigger =
 export function AdminTabs({
   showService,
   openService,
+  openRequest = 0,
   operation,
   service,
 }: {
   showService: boolean;
   openService: boolean;
+  /** Počítadlo žiadostí o otvorenie karty Servis (klávesová skratka): každé zvýšenie ju otvorí aj vtedy, keď je vybraná Prevádzka. */
+  openRequest?: number;
   operation: ReactNode;
   service: ReactNode;
 }) {
@@ -24,6 +27,9 @@ export function AdminTabs({
   // kým človek sám nevyberie, platí predvolená.
   const [picked, setPicked] = useState<"operation" | "service" | null>(null);
   const active = !showService ? "operation" : (picked ?? (openService ? "service" : "operation"));
+  useEffect(() => {
+    if (openRequest > 0) setPicked("service");
+  }, [openRequest]);
 
   if (!showService) return <div className="space-y-8">{operation}</div>;
 

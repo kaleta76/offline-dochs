@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "./admin";
@@ -55,6 +55,7 @@ const OPERATION = [
 const SERVICE_TOOLS = [
   "Pozývací kód pre zamestnancov",
   "Zamestnanci",
+  "Schvaľovanie",
   "Pravidlá výpočtu",
   "Číselník prerušení",
   "Sviatky",
@@ -125,5 +126,40 @@ describe("Správa: karty Prevádzka a Servis a testovanie", () => {
       "true",
     );
     for (const heading of OPERATION) expect(has(heading), heading).toBe(true);
+  });
+
+  it("Ctrl+Alt+S odkryje a otvorí kartu Servis aj v ostrej organizácii bez ?servis=1", async () => {
+    mount();
+    await waitFor(() => expect(has(OPERATION[0] as string)).toBe(true));
+    expect(screen.queryByRole("tab")).toBeNull();
+    fireEvent.keyDown(document.body, { code: "KeyS", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    expect(
+      screen.getByRole("tab", { name: "Servis a testovanie" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    await waitFor(() => expect(has("Schvaľovanie")).toBe(true));
+    // Vrátiť sa na Prevádzku sa dá a ďalšie stlačenie skratky vráti Servis.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Prevádzka" }), { button: 0 });
+    expect(screen.getByRole("tab", { name: "Prevádzka" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(document.body, { code: "KeyS", ctrlKey: true, altKey: true });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tab", { name: "Servis a testovanie" }).getAttribute("aria-selected"),
+      ).toBe("true"),
+    );
+  });
+
+  it("samotné S, Ctrl+S ani Ctrl+Alt+S v poli na písanie kartu neodkryjú", async () => {
+    mount();
+    await waitFor(() => expect(has(OPERATION[0] as string)).toBe(true));
+    fireEvent.keyDown(document.body, { code: "KeyS" });
+    fireEvent.keyDown(document.body, { code: "KeyS", ctrlKey: true });
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { code: "KeyS", ctrlKey: true, altKey: true });
+    field.remove();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 });

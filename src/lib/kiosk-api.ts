@@ -16,6 +16,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { classifySyncError, type SyncErrorKind } from "./sync-error";
 import { isCardKey } from "./kiosk-card";
+import { withKioskTimeout } from "./kiosk-timeout";
 
 export const KIOSK_PUNCH_FINAL_RESULTS = [
   "bad_request",
@@ -146,6 +147,21 @@ export type KioskRpc = (
 // preto sa volajú cez neutrálny tvar. Po pregenerovaní typov to ostane funkčné.
 export const defaultKioskRpc: KioskRpc = (fn, args) =>
   (supabase as unknown as { rpc: KioskRpc }).rpc(fn, args);
+
+type AbortableRpc = (
+  fn: string,
+  args: Record<string, unknown>,
+) => { abortSignal: (signal: AbortSignal) => PromiseLike<Awaited<ReturnType<KioskRpc>>> };
+
+/**
+ * Volanie funkcie kiosku s časovým limitom (kiosk-timeout.ts): server, ktorý neodpovie, je pre kiosk rovnako nedostupný ako server,
+ * ktorý vráti chybu spojenia. Používajú ho len funkcie kiosku v tomto súbore; správcovské volania (zmazanie a deaktivácia účtu)
+ * ostávajú na `defaultKioskRpc` bez limitu: po limite by sa nevedelo, či server zmazanie už vykonal.
+ */
+export const timedKioskRpc: KioskRpc = (fn, args) =>
+  withKioskTimeout((signal) =>
+    (supabase as unknown as { rpc: AbortableRpc }).rpc(fn, args).abortSignal(signal),
+  );
 
 const DEVICE_KEY_RE = /^[0-9a-f]{64}$/;
 export const isDeviceKey = (value: unknown): value is string =>
@@ -339,16 +355,16 @@ export async function kioskCall<T>(
 export const kioskRegister = (
   key: string,
   nameHint: string | null,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_register", { _key: key, _name_hint: nameHint }, parseRegistration);
 
-export const kioskSync = (key: string, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
 
-export const kioskTap = (key: string, fp: string, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskTap = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);
 
-export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(
     rpc,
     "kiosk_punch",
@@ -363,26 +379,22 @@ export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defa
     parsePunch,
   );
 
-export const kioskPinSet = (
-  key: string,
-  fp: string,
-  pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
-) => kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
+export const kioskPinSet = (key: string, fp: string, pin: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
 
 /** Prihlásenie osobným číslom a PIN-om. PIN sa nikde nezapisuje ani neloguje; volajúci ho po odpovedi zahodí. */
 export const kioskPinLogin = (
   key: string,
   sapId: string,
   pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_pin_login", { _key: key, _sap: sapId, _pin: pin }, parsePinLogin);
 
 /** Razenie po prihlásení PIN-om (vstupenka platí 90 s a jedno razenie). Čas razenia určí server; opakovanie s tým istým `clientUuid` je bezpečné. */
 export const kioskLoginPunch = (
   key: string,
   p: KioskLoginPunchInput,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -403,7 +415,7 @@ export const kioskPinEnroll = (
   sapId: string,
   code: string,
   pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -501,7 +513,7 @@ export function parseForgot(data: unknown): KioskForgotResult | null {
 export const kioskUnverifiedList = (
   key: string,
   id: KioskIdentity,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(rpc, "kiosk_unverified_list", { _key: key, ...identityArgs(id) }, parseUnverifiedList);
 
@@ -511,7 +523,7 @@ export const kioskUnverifiedAct = (
   id: KioskIdentity,
   rejectId: string,
   action: "request" | "dismiss",
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -532,7 +544,7 @@ export const kioskForgotRequest = (
   key: string,
   id: KioskIdentity,
   p: KioskForgotInput,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,

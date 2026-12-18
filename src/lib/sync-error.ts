@@ -35,6 +35,7 @@ const TRANSPORT_PATTERNS: RegExp[] = [
   /ERR_EMPTY_RESPONSE/i,
   /ECONNRESET/i,
   /socket hang up/i,
+  /časový limit/i, // kiosk-timeout.ts: server neodpovedal v limite
 ];
 
 const TRANSPORT_STATUSES = new Set([502, 504]);

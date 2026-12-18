@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
@@ -6,6 +6,10 @@ import { AppShell } from "./AppShell";
 const mocks = vi.hoisted(() => ({
   queue: { items: [] as unknown[], online: true, syncFailed: false, parked: null as unknown },
   meError: null as string | null,
+  roles: [] as string[],
+  // Odpoveď databázy na dopyt „vidím niekoho okrem seba?“ (zástupca vedúceho vidí tím, obyčajný zamestnanec nie).
+  team: { data: [] as unknown[], error: null as { message: string } | null },
+  teamCalls: 0,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -17,10 +21,22 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => <div>obsah stránky</div>,
   useNavigate: () => () => undefined,
 }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signOut: vi.fn() } } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: { signOut: vi.fn() },
+    from: () => {
+      mocks.teamCalls += 1;
+      const query: Record<string, unknown> = {};
+      for (const m of ["select", "neq", "limit"]) query[m] = () => query;
+      query["then"] = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve(mocks.team).then(resolve, reject);
+      return query;
+    },
+  },
+}));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({
-    roles: [],
+    roles: mocks.roles,
     profile: { id: "u1", sap_id: "9000002" },
     session: { user: { id: "u1" } },
     organization: { name: "Firma", is_test: false },
@@ -46,12 +62,16 @@ const mount = () =>
       <AppShell />
     </QueryClientProvider>,
   );
+const cleanupMount = () => cleanup();
 const link = () => screen.queryByRole("link", { name: "Diagnostika" });
 
 describe("AppShell: odkaz na Diagnostiku", () => {
   beforeEach(() => {
     mocks.queue = { items: [], online: true, syncFailed: false, parked: null };
     mocks.meError = null;
+    mocks.roles = [];
+    mocks.team = { data: [], error: null };
+    mocks.teamCalls = 0;
   });
 
   it("bez problému sa odkaz neukáže (diagnostika nie je v ponuke)", () => {
@@ -93,5 +113,56 @@ describe("AppShell: odkaz na Diagnostiku", () => {
     mocks.queue = { items: [{}], online: false, syncFailed: true, parked: null };
     mount();
     expect(link()).toBeNull();
+  });
+});
+
+describe("AppShell: ponuka Môj tím", () => {
+  const tim = () => screen.queryByRole("link", { name: /Môj tím/ });
+  beforeEach(() => {
+    mocks.queue = { items: [], online: true, syncFailed: false, parked: null };
+    mocks.meError = null;
+    mocks.roles = [];
+    mocks.team = { data: [], error: null };
+    mocks.teamCalls = 0;
+  });
+
+  it("obyčajný zamestnanec (databáza mu ukáže len jeho): ponuka nie je", async () => {
+    mount();
+    await waitFor(() => expect(mocks.teamCalls).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tim()).toBeNull();
+  });
+
+  it("zástupca vedúceho bez roly manažér: databáza mu ukáže cudzí tím, ponuka sa objaví", async () => {
+    mocks.team = { data: [{ id: "x" }], error: null };
+    mount();
+    await waitFor(() => expect(tim()?.getAttribute("href")).toBe("/tim"));
+  });
+
+  it("vedúci aj správca majú ponuku hneď podľa roly a dopyt na tím sa nevolá", async () => {
+    mocks.roles = ["manager"];
+    mount();
+    expect(tim()).not.toBeNull();
+    cleanupMount();
+    mocks.roles = ["admin"];
+    mount();
+    expect(tim()).not.toBeNull();
+    expect(mocks.teamCalls).toBe(0);
+  });
+
+  it("chyba dopytu ponuku len neukáže (nič iné sa nepokazí)", async () => {
+    mocks.team = { data: [], error: { message: "blokovaný dopyt" } };
+    mount();
+    await waitFor(() => expect(mocks.teamCalls).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tim()).toBeNull();
+    expect(screen.getByText("obsah stránky")).toBeTruthy();
+  });
+
+  it("bez spojenia sa dopyt na tím nevolá", async () => {
+    mocks.queue = { items: [], online: false, syncFailed: false, parked: null };
+    mount();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.teamCalls).toBe(0);
   });
 });

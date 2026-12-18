@@ -14,8 +14,9 @@ import { AccessExport } from "@/components/AccessExport";
 import { ReportList } from "@/components/ReportList";
 import { ConnectionDiagnostics } from "@/components/ConnectionDiagnostics";
 import { CardReaderTest } from "@/components/CardReaderTest";
-import { serviceVisibility } from "@/lib/service-visibility";
+import { isServiceShortcut, serviceVisibility, withServiceParam } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
+import { ApprovalSettings } from "@/components/ApprovalSettings";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
 import { EmployeeActiveDialog } from "@/components/EmployeeActiveDialog";
@@ -55,6 +56,20 @@ function Admin() {
   useEffect(() => {
     setSearch(window.location.search);
   }, []);
+  // Ctrl+Alt+S odkryje a otvorí kartu Servis aj tam, kde nie je adresný riadok (nainštalovaná aplikácia). Neukladá sa nikam.
+  const isAdmin = roles.includes("admin");
+  const [openRequest, setOpenRequest] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!isServiceShortcut(event)) return;
+      event.preventDefault();
+      setSearch((current) => withServiceParam(current));
+      setOpenRequest((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isAdmin]);
   const visibility = serviceVisibility({ isTestOrganization: organization?.is_test === true, search });
   // Pravidlá výpočtu, číselník prerušení a sviatky sú len v skrytej karte Servis (majú prísť z Accessu), preto sa bežne ani nenačítavajú.
   // Pravidlá výpočtu a sviatky sú verzie nastavení (karta SettingsVersions, jediné čítanie cez settings-model.ts). Tu ostávajú len
@@ -119,6 +134,7 @@ function Admin() {
       <AdminTabs
         showService={visibility.tab}
         openService={visibility.openByDefault}
+        openRequest={openRequest}
         operation={
           <>
             <AccessExport />
@@ -212,6 +228,8 @@ function Admin() {
                     }}
                   />
                 </section>
+
+                <ApprovalSettings people={people.data ?? []} inactive={inactive.data} />
 
                 <div className="grid gap-8 lg:grid-cols-2">
                   <SettingsVersions organizationId={organization?.id} />

@@ -37,3 +37,47 @@ export function serviceVisibility(input: {
     openByDefault: service || diagnostics,
   };
 }
+
+/**
+ * Klávesová skratka na odkrytie karty Servis: Ctrl+Alt+S. Rozpoznáva sa podľa fyzického klávesu (`code`), nie podľa znaku, takže
+ * nezávisí od rozloženia klávesnice (na slovenskej klávesnici je Ctrl+Alt rovnaké ako AltGr). Preto sa ignoruje v poliach na písanie,
+ * kde by AltGr+S mohlo písať znak. Skratka nič nechráni (ochrana je v databáze): len ušetrí písanie `?servis=1` v nainštalovanej
+ * aplikácii, kde nie je adresný riadok.
+ */
+export interface ShortcutEvent {
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  code: string;
+  target?: EventTarget | null;
+}
+
+const isTypingTarget = (target: EventTarget | null | undefined): boolean => {
+  const el = target as { tagName?: unknown; isContentEditable?: unknown } | null | undefined;
+  if (!el || typeof el.tagName !== "string") return false;
+  const tag = el.tagName.toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable === true;
+};
+
+export function isServiceShortcut(event: ShortcutEvent): boolean {
+  return (
+    event.code === "KeyS" &&
+    event.ctrlKey &&
+    event.altKey &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    !event.repeat &&
+    !event.isComposing &&
+    !isTypingTarget(event.target)
+  );
+}
+
+/** Pridá k adrese `servis=1` a ostatné parametre zachová (výsledok je vždy v tvare `?...`). */
+export function withServiceParam(search: string): string {
+  const params = new URLSearchParams(search);
+  params.set(SERVICE_PARAM, "1");
+  return `?${params.toString()}`;
+}

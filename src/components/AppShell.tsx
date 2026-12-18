@@ -8,14 +8,19 @@ import { discardParked, SYNC_FAILED_MESSAGE, syncNow, useQueue } from "@/lib/off
 import { RejectedPunchNotice } from "@/components/RejectedPunchNotice";
 import { signOutForInactivity, signedInAtOf, useIdleSignOut } from "@/lib/idle-timeout";
 import { backendHost, isNetworkError } from "@/lib/connection";
+import { useHasTeam } from "@/lib/team-access";
 
 export function AppShell() {
   const { roles, profile, session, organization, meError, refetchMe } = useAuth();
   const { items, online, syncFailed, parked } = useQueue(session?.user.id);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const isMgr = roles.includes("manager") || roles.includes("admin");
   const isAdmin = roles.includes("admin");
+  // Zástupca vedúceho (migrácia 0032) nemusí mať rolu manažér, a predsa má vidieť „Môj tím“: ak nie je vedúci ani správca, spýtame sa
+  // databázy, či mu ukáže niekoho z tímu (pozri src/lib/team-access.ts). Offline alebo pri chybe sa ponuka len neukáže.
+  const isRoleMgr = roles.includes("manager") || isAdmin;
+  const hasTeam = useHasTeam(supabase, session?.user.id, !isRoleMgr && online);
+  const isMgr = isRoleMgr || hasTeam.data === true;
   const pending = items.length;
   const showSyncNotice = pending > 0 && (syncFailed || !online);
 

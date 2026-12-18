@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { loadMonth, labelOf } from "@/lib/month";
 import { personnelLabel } from "@/lib/personnel";
+import { loadTeamProfiles, useHasTeam } from "@/lib/team-access";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
 import { correctionDeadlineOk, correctionTypes, needsApprovalCodes } from "@/lib/terminal-actions";
 import { getDeviceKey } from "@/lib/device";
@@ -61,7 +62,9 @@ function MyMonth() {
   const types = correctionTypes(terminalConfig);
   const deadlineDay = terminalConfig?.correctionDeadlineDay ?? 0;
   const isAdmin = roles.includes("admin");
-  const isMgr = isAdmin || roles.includes("manager");
+  // Zástupca vedúceho nemusí mať rolu manažér; či má tím, povie databáza (rovnaký dopyt ako v menu, platí z pamäte).
+  const hasTeam = useHasTeam(supabase, uid, !isAdmin && !roles.includes("manager"));
+  const isMgr = isAdmin || roles.includes("manager") || hasTeam.data === true;
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const qc = useQueryClient();
@@ -73,11 +76,8 @@ function MyMonth() {
     enabled: !!uid && isMgr,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
-      let q = supabase.from("profiles").select("id, sap_id, department").order("sap_id");
-      if (!isAdmin) q = q.eq("manager_id", uid);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []).filter((x) => x.id !== uid);
+      const rows = await loadTeamProfiles(supabase, uid, isAdmin);
+      return rows.filter((x) => x.id !== uid);
     },
   });
   const subjectProfile = subject

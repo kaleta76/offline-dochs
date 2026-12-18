@@ -3,6 +3,7 @@
 // Chyba spojenia (výnimka) je „skús neskôr“, nikdy nie trvalé odmietnutie. Hlásenie o chybe nenesie kľúč ani zapečatenú dávku.
 import type { KioskCall } from "./kiosk-api";
 import { OFFLINE_PIN_OUTCOMES, type OfflinePinOutcome } from "./kiosk-offline-pin";
+import { withKioskTimeout } from "./kiosk-timeout";
 import { classifySyncError } from "./sync-error";
 
 export interface KioskPinSendInput {
@@ -22,7 +23,8 @@ export const sendKioskPin: KioskPinSender = async (key, input) => {
   try {
     // Načítanie až pri odosielaní: kým kiosk nemá spojenie, serverová funkcia sa nepotrebuje.
     const { kioskOfflinePinPunch } = await import("./kiosk-offline-pin.functions");
-    const res = await kioskOfflinePinPunch({ data: { key, ...input } });
+    // Bez limitu by jedno visiace spojenie zastavilo celú frontu; po limite sa položka zopakuje (server je voči opakovaniu bezpečný).
+    const res = await withKioskTimeout(() => kioskOfflinePinPunch({ data: { key, ...input } }));
     const result: unknown = res?.result;
     if (
       typeof result !== "string" ||

@@ -5,6 +5,7 @@
 // Keď server povie, že kľúč nemá (odpoveď null), uložená kópia sa zmaže a offline PIN sa neponúka. Keď sa server nedá
 // zavolať, uložená kópia ostáva (kiosk môže byť práve bez spojenia, a to je presne prípad, na ktorý sa kľúč ukladá).
 import { metaDelete, metaGet, metaPut } from "./kiosk-db";
+import { withKioskTimeout } from "./kiosk-timeout";
 import { importOfflinePublicKey, keyIdOfSpki, base64ToBytes } from "./kiosk-offline-pin";
 
 const META_KEY = "offline_pin_key";
@@ -29,7 +30,7 @@ export type OfflineKeyFetcher = () => Promise<FetchedOfflineKey>;
 
 const defaultFetch: OfflineKeyFetcher = async () => {
   const { kioskOfflinePublicKey } = await import("./kiosk-offline-pin.functions");
-  return kioskOfflinePublicKey();
+  return withKioskTimeout(() => kioskOfflinePublicKey());
 };
 
 /** Prehliadač vie zapečatiť PIN (WebCrypto je len v zabezpečenom kontexte, teda cez https). */

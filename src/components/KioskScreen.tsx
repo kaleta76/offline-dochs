@@ -33,6 +33,7 @@ import {
   type PinSealed,
 } from "@/components/KioskPin";
 import { KioskForgot } from "@/components/KioskForgot";
+import { KioskMonth } from "@/components/KioskMonth";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
   kioskLoginPunch,
@@ -97,6 +98,7 @@ type Screen =
   | KnownScreen
   | { kind: "unverified"; from: KnownScreen; items: KioskUnverifiedItem[] }
   | { kind: "forgot"; from: KnownScreen }
+  | { kind: "month"; from: KnownScreen }
   | { kind: "pin"; flow: PinFlowKind }
   | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
@@ -594,7 +596,9 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   const offlinePinAvailable =
     device.snapshot?.pinLogin === true && device.serverReachable === false && offlineKey !== null;
   const subIdentity =
-    screen.kind === "unverified" || screen.kind === "forgot" ? identityOf(screen.from) : null;
+    screen.kind === "unverified" || screen.kind === "forgot" || screen.kind === "month"
+      ? identityOf(screen.from)
+      : null;
   const skew =
     device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
 
@@ -727,6 +731,16 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           />
         )}
 
+        {device.phase === "active" && screen.kind === "month" && device.key && subIdentity && (
+          <KioskMonth
+            deviceKey={device.key}
+            identity={subIdentity}
+            sapId={screen.from.sapId}
+            onBack={() => setScreen(screen.from)}
+            onExit={exitToIdle}
+          />
+        )}
+
         {device.phase === "active" && screen.kind === "pin-set" && device.key && (
           <KioskPinFlow
             kind="set"
@@ -817,6 +831,18 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="flex flex-wrap justify-center gap-3">
+              {device.serverReachable !== false && identityOf(screen) !== null && (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "month", from: screen });
+                  }}
+                >
+                  Môj mesiac
+                </Button>
+              )}
               {device.serverReachable !== false && identityOf(screen) !== null && (
                 <Button
                   variant="ghost"

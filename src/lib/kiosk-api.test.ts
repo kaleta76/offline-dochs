@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { accessVersion, forMonthResponse } from "./__fixtures__/settings-fixtures";
 import {
   generateDeviceKey,
   isDeviceKey,
   isFinalRejection,
+  kioskCorrectionRequest,
   kioskForgotRequest,
+  kioskFunctionMissing,
   kioskLoginPunch,
+  kioskMonth,
   kioskPinEnroll,
   kioskPinLogin,
   kioskPinSet,
@@ -14,7 +18,10 @@ import {
   kioskTap,
   kioskUnverifiedAct,
   kioskUnverifiedList,
+  kioskVoidRequest,
+  parseCorrectionResult,
   parseForgot,
+  parseKioskMonth,
   parseLoginPunch,
   parsePinEnroll,
   parsePinLogin,
@@ -24,6 +31,7 @@ import {
   parseTap,
   parseUnverifiedAct,
   parseUnverifiedList,
+  parseVoidResult,
   type KioskRpc,
 } from "./kiosk-api";
 
@@ -599,5 +607,298 @@ describe("nepotvrdené razenia a zabudnuté razenie (migrácia 0028)", () => {
     );
     expect(odd.ok).toBe(false);
     if (!odd.ok) expect(odd.error.kind).toBe("bad_response");
+  });
+});
+
+describe("Môj mesiac a žiadosti z kiosku (migrácia 0031)", () => {
+  const LOGIN_ID = "00000000-0000-4000-8000-0000000000bb";
+
+  /** Odpoveď `kiosk_month` v tvare z migrácie 0031 (nastavenia ako `settings_for_month`, plán null = mesiac bez plánu). */
+  const monthResponse = (over: Record<string, unknown> = {}) => ({
+    result: "ok",
+    month: "2026-11",
+    daily_fund: 7.5,
+    settings: forMonthResponse("terminal"),
+    plan: null,
+    punches: [
+      {
+        id: 41,
+        code: "WORK",
+        direction: "IN",
+        client_time: "2026-11-02T07:00:00.000Z",
+        drift_minutes: 0,
+        source: "terminal",
+        voided: false,
+        device_verification: "verified",
+      },
+    ],
+    pending_voids: [41],
+    pending_corrections: [
+      { code: "DOCTOR", direction: "OUT", at_time: "2026-11-03T09:00:00.000Z" },
+    ],
+    ...over,
+  });
+
+  it("parseKioskMonth prečíta razenia, čakajúce žiadosti, nastavenia a fond", () => {
+    const r = parseKioskMonth(monthResponse());
+    expect(r?.result).toBe("ok");
+    if (r?.result !== "ok") return;
+    expect(r.data.month).toBe("2026-11");
+    expect([r.data.year, r.data.monthNumber, r.data.dailyFund]).toEqual([2026, 11, 7.5]);
+    expect(r.data.plan).toBeNull();
+    expect(r.data.settings.month).toBe("2026-11");
+    expect(r.data.punches).toEqual([
+      {
+        id: 41,
+        code: "WORK",
+        direction: "IN",
+        clientTime: "2026-11-02T07:00:00.000Z",
+        driftMinutes: 0,
+        source: "terminal",
+        voided: false,
+        deviceVerification: "verified",
+      },
+    ]);
+    expect(r.data.pendingVoids).toEqual([41]);
+    expect(r.data.pendingCorrections).toEqual([
+      { code: "DOCTOR", direction: "OUT", atTime: "2026-11-03T09:00:00.000Z" },
+    ]);
+  });
+
+  it("parseKioskMonth: not_valid a bad_month sú výsledky bez údajov", () => {
+    expect(parseKioskMonth({ result: "not_valid" })).toEqual({ result: "not_valid" });
+    expect(parseKioskMonth({ result: "bad_month" })).toEqual({ result: "bad_month" });
+  });
+
+  it("parseKioskMonth: plán, ktorý nesedí s mesiacom, je „plán nie je“, nie chyba odpovede", () => {
+    const wrongPlan = { month: "2026-11", version_id: accessVersion.id, day_types: [] };
+    const r = parseKioskMonth(monthResponse({ plan: wrongPlan }));
+    expect(r?.result).toBe("ok");
+    if (r?.result === "ok") expect(r.data.plan).toBeNull();
+  });
+
+  it("parseKioskMonth odmietne všetko, čomu sa nedá veriť", () => {
+    const bad: unknown[] = [
+      null,
+      "ok",
+      {},
+      { result: "ok" },
+      { result: "iný" },
+      monthResponse({ month: "2026-13" }),
+      monthResponse({ month: "november" }),
+      // nastavenia za iný mesiac než odpoveď
+      monthResponse({ month: "2026-10" }),
+      monthResponse({ settings: { month: "2026-11" } }),
+      monthResponse({ settings: null }),
+      monthResponse({ daily_fund: "7.5" }),
+      monthResponse({ punches: "nie pole" }),
+      monthResponse({ pending_voids: null }),
+      monthResponse({ pending_corrections: {} }),
+      monthResponse({ punches: [{ id: "41" }] }),
+      monthResponse({ pending_voids: ["41"] }),
+      monthResponse({ pending_voids: [1.5] }),
+      monthResponse({ pending_corrections: [{ code: "WORK", direction: "IN", at_time: "zle" }] }),
+      monthResponse({
+        punches: [
+          {
+            id: 1,
+            code: "WORK",
+            direction: "BOTH",
+            client_time: "2026-11-02T07:00:00.000Z",
+            source: "terminal",
+            voided: false,
+          },
+        ],
+      }),
+      monthResponse({
+        punches: [
+          {
+            id: 1,
+            code: "WORK",
+            direction: "IN",
+            client_time: "nie čas",
+            source: "terminal",
+            voided: false,
+          },
+        ],
+      }),
+      monthResponse({
+        punches: [
+          {
+            id: 1,
+            code: "WORK",
+            direction: "IN",
+            client_time: "2026-11-02T07:00:00.000Z",
+            source: "terminal",
+            voided: "nie",
+          },
+        ],
+      }),
+    ];
+    for (const b of bad) expect(parseKioskMonth(b)).toBeNull();
+  });
+
+  it("parseKioskMonth: daily_fund aj device_verification môžu byť null", () => {
+    const r = parseKioskMonth(
+      monthResponse({
+        daily_fund: null,
+        punches: [
+          {
+            id: 2,
+            code: "WORK",
+            direction: "OUT",
+            client_time: "2026-11-02T15:00:00.000Z",
+            drift_minutes: null,
+            source: "correction",
+            voided: true,
+            device_verification: null,
+          },
+        ],
+      }),
+    );
+    expect(r?.result).toBe("ok");
+    if (r?.result !== "ok") return;
+    expect(r.data.dailyFund).toBeNull();
+    expect(r.data.punches[0]).toMatchObject({
+      driftMinutes: 0,
+      deviceVerification: null,
+      voided: true,
+    });
+  });
+
+  it("kioskMonth posiela kartu alebo vstupenku (nikdy obe) a mesiac ako prvý deň; bez mesiaca null", async () => {
+    const rpc = ok(monthResponse());
+    await kioskMonth(DEVICE_KEY, { fp: FP1 }, null, rpc);
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_month", {
+      _key: DEVICE_KEY,
+      _fp: FP1,
+      _login_id: null,
+      _month: null,
+    });
+    await kioskMonth(DEVICE_KEY, { loginId: LOGIN_ID }, { y: 2026, m: 11 }, rpc);
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_month", {
+      _key: DEVICE_KEY,
+      _fp: null,
+      _login_id: LOGIN_ID,
+      _month: "2026-11-01",
+    });
+  });
+
+  it("kioskMonth: odpoveď za iný mesiac, než sa pýtalo, je bad_response", async () => {
+    const res = await kioskMonth(DEVICE_KEY, { fp: FP1 }, { y: 2026, m: 10 }, ok(monthResponse()));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.kind).toBe("bad_response");
+    const good = await kioskMonth(DEVICE_KEY, { fp: FP1 }, { y: 2026, m: 11 }, ok(monthResponse()));
+    expect(good.ok).toBe(true);
+  });
+
+  it("kioskCorrectionRequest posiela položky (jedna alebo dve) a dôvod pod názvami z migrácie", async () => {
+    const rpc = ok({ result: "ok" });
+    const res = await kioskCorrectionRequest(
+      DEVICE_KEY,
+      { fp: FP1 },
+      [
+        { code: "DOCTOR", direction: "OUT", atTime: "2026-12-17T09:00:00.000Z" },
+        { code: "WORK", direction: "IN", atTime: "2026-12-17T10:30:00.000Z" },
+      ],
+      "Bol som mimo pracoviska",
+      rpc,
+    );
+    expect(res).toEqual({ ok: true, value: "ok" });
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_correction_request", {
+      _key: DEVICE_KEY,
+      _fp: FP1,
+      _login_id: null,
+      _items: [
+        { code: "DOCTOR", direction: "OUT", at_time: "2026-12-17T09:00:00.000Z" },
+        { code: "WORK", direction: "IN", at_time: "2026-12-17T10:30:00.000Z" },
+      ],
+      _reason: "Bol som mimo pracoviska",
+    });
+  });
+
+  it("kioskVoidRequest posiela id razenia a dôvod", async () => {
+    const rpc = ok({ result: "ok" });
+    const res = await kioskVoidRequest(
+      DEVICE_KEY,
+      { loginId: LOGIN_ID },
+      41,
+      "Dvojité razenie",
+      rpc,
+    );
+    expect(res).toEqual({ ok: true, value: "ok" });
+    expect(rpc).toHaveBeenLastCalledWith("kiosk_void_request", {
+      _key: DEVICE_KEY,
+      _fp: null,
+      _login_id: LOGIN_ID,
+      _punch_id: 41,
+      _reason: "Dvojité razenie",
+    });
+  });
+
+  it("parseCorrectionResult a parseVoidResult prijmú len výsledky z migrácie", () => {
+    for (const r of [
+      "ok",
+      "duplicate",
+      "not_valid",
+      "bad_request",
+      "bad_code",
+      "bad_time",
+      "closed_month",
+      "too_many",
+    ])
+      expect(parseCorrectionResult({ result: r })).toBe(r);
+    for (const r of [
+      "ok",
+      "duplicate",
+      "not_valid",
+      "not_found",
+      "already_voided",
+      "closed_month",
+      "too_old",
+      "bad_request",
+      "too_many",
+    ])
+      expect(parseVoidResult({ result: r })).toBe(r);
+    for (const bad of [null, {}, { result: 1 }, { result: "approved" }, { result: "too_old" }])
+      expect(parseCorrectionResult(bad)).toBeNull();
+    for (const bad of [null, {}, { result: 1 }, { result: "bad_code" }, { result: "bad_time" }])
+      expect(parseVoidResult(bad)).toBeNull();
+  });
+
+  it("server bez migrácie 0031 (funkcia neexistuje) je chyba, ktorú kiosk vie rozpoznať, nie výsledok", async () => {
+    const res = await kioskMonth(
+      DEVICE_KEY,
+      { fp: FP1 },
+      null,
+      fails({ message: "Could not find the function public.kiosk_month", code: "PGRST202" }, 404),
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(kioskFunctionMissing(res.error)).toBe(true);
+    // zlý kľúč zariadenia nie je „chýbajúca migrácia“
+    const bad = await kioskMonth(
+      DEVICE_KEY,
+      { fp: FP1 },
+      null,
+      fails({ message: "x", code: "28000" }),
+    );
+    if (!bad.ok) expect(kioskFunctionMissing(bad.error)).toBe(false);
+    // chyba spojenia a chyba v kľúči tiež nie
+    expect(
+      kioskFunctionMissing({ kind: "transport", message: "Failed to fetch", code: null }),
+    ).toBe(false);
+  });
+
+  it("chyba v hlásení neobsahuje kľúč zariadenia ani odtlačok karty", async () => {
+    const res = await kioskVoidRequest(
+      DEVICE_KEY,
+      { fp: FP1 },
+      41,
+      "Dvojité razenie",
+      fails({ message: "chyba servera", code: "XX000" }, 500),
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(JSON.stringify(res.error)).not.toMatch(new RegExp(`${DEVICE_KEY}|${FP1}`));
   });
 });

@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   unverifiedList: vi.fn(),
   unverifiedAct: vi.fn(),
   forgot: vi.fn(),
+  month: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
@@ -31,6 +32,7 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskUnverifiedList: api.unverifiedList,
   kioskUnverifiedAct: api.unverifiedAct,
   kioskForgotRequest: api.forgot,
+  kioskMonth: api.month,
 }));
 // Verejný kľúč a dodatočné overenie PIN-u sa v tomto súbore nepoužívajú; server sa tu ani nevolá (pozri KioskScreenOfflinePin.test.tsx).
 vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
@@ -51,6 +53,8 @@ import {
 } from "@/lib/kiosk-device";
 import { enqueueKioskPunch, listKioskQueue } from "@/lib/kiosk-queue";
 import { retryDelay } from "@/lib/use-kiosk-device";
+import { forMonthResponse } from "@/lib/__fixtures__/settings-fixtures";
+import { parseKioskMonth } from "@/lib/kiosk-api";
 import { KioskScreen } from "./KioskScreen";
 
 const CARD_KEY = "0123456789abcdef".repeat(4);
@@ -138,6 +142,7 @@ beforeEach(async () => {
   api.unverifiedList.mockResolvedValue(down());
   api.unverifiedAct.mockResolvedValue(down());
   api.forgot.mockResolvedValue(down());
+  api.month.mockResolvedValue(down());
 });
 
 afterEach(() => {
@@ -615,6 +620,19 @@ describe("KioskScreen: prihlásenie PIN-om (zabudnutá karta)", () => {
     }
   });
 
+  it("po prihlásení PIN-om ide Môj mesiac vstupenkou, nie kartou", async () => {
+    api.pinLogin.mockResolvedValue(loginOk());
+    api.month.mockResolvedValue(down());
+    await startLogin();
+    await typeLogin();
+    await screen.findByTestId("known-sap");
+    fireEvent.click(screen.getByRole("button", { name: "Môj mesiac" }));
+    await screen.findByTestId("month-error");
+    expect(api.month.mock.calls[0]![1]).toEqual({ loginId: LOGIN_ID });
+    // PIN ani osobné číslo sa do volania nedostanú, len vstupenka
+    expect(JSON.stringify(api.month.mock.calls)).not.toContain(PIN);
+  });
+
   it("kód od správcu: číslo, kód, PIN, PIN znova a potom prihlásenie", async () => {
     api.pinEnroll.mockResolvedValue(ok("ok"));
     await startLogin();
@@ -632,6 +650,86 @@ describe("KioskScreen: prihlásenie PIN-om (zabudnutá karta)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Prihlásiť sa" }));
     expect(await screen.findByText("Zadajte osobné číslo")).toBeInTheDocument();
+  });
+});
+
+describe("KioskScreen: Môj mesiac", () => {
+  /** Odpoveď servera (migrácia 0031) prečítaná tým istým parserom ako na kiosku; mesiac bez plánu a bez razení. */
+  const monthOk = () => {
+    const r = parseKioskMonth({
+      result: "ok",
+      month: "2026-11",
+      daily_fund: 7.5,
+      settings: forMonthResponse("terminal"),
+      plan: null,
+      punches: [],
+      pending_voids: [],
+      pending_corrections: [],
+    });
+    if (!r) throw new Error("odpoveď sa nepodarilo prečítať");
+    return ok(r);
+  };
+
+  async function knownCard() {
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    return bridge;
+  }
+
+  it("po priložení karty je tlačidlo „Môj mesiac“; otvorí mesiac kartou (odtlačok, nie UID) a „Späť“ vráti na kartu", async () => {
+    api.month.mockResolvedValue(monthOk());
+    await knownCard();
+    fireEvent.click(screen.getByRole("button", { name: "Môj mesiac" }));
+    expect(await screen.findByTestId("month-summary")).toBeInTheDocument();
+    expect(api.month).toHaveBeenCalledTimes(1);
+    const [key, identity, month] = api.month.mock.calls[0]!;
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(identity).toEqual({ fp: FP });
+    expect(month).toBeNull();
+    expect(JSON.stringify(api.month.mock.calls)).not.toContain(UID);
+
+    fireEvent.click(screen.getByRole("button", { name: "Späť" }));
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent(SAP);
+  });
+
+  it("chýbajúca migrácia na serveri nerozbije kartu: mesiac to povie a razenie funguje ďalej", async () => {
+    api.month.mockResolvedValue({
+      ok: false,
+      error: { kind: "other", message: "Could not find the function", code: "PGRST202" },
+    });
+    api.punch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    await knownCard();
+    fireEvent.click(screen.getByRole("button", { name: "Môj mesiac" }));
+    expect(await screen.findByTestId("month-error")).toHaveTextContent(/ešte nie je na serveri/);
+    fireEvent.click(screen.getByRole("button", { name: "Späť" }));
+    await screen.findByTestId("known-sap");
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    expect(await screen.findByText("Zaevidované.")).toBeInTheDocument();
+  });
+
+  it("„Hotovo“ vráti kiosk na „priložte kartu“", async () => {
+    api.month.mockResolvedValue(monthOk());
+    await knownCard();
+    fireEvent.click(screen.getByRole("button", { name: "Môj mesiac" }));
+    await screen.findByTestId("month-summary");
+    fireEvent.click(screen.getByRole("button", { name: "Hotovo" }));
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
+    expect(screen.queryByTestId("month")).toBeNull();
+  });
+
+  it("bez servera sa „Môj mesiac“ neponúka (údaje sú len na serveri)", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    api.register.mockResolvedValue(down());
+    const bridge = await renderKiosk();
+    await screen.findByText(/Server je nedostupný/);
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    expect(screen.queryByRole("button", { name: "Môj mesiac" })).toBeNull();
+    expect(api.month).not.toHaveBeenCalled();
   });
 });
 

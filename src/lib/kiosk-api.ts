@@ -1,6 +1,7 @@
 // Klient funkcií kiosku (migrácie 0024, 0027 a 0028): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set, prihlásenie
 // PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll) a nepotvrdené razenia a zabudnuté razenie (kiosk_unverified_list,
-// kiosk_unverified_act, kiosk_forgot_request).
+// kiosk_unverified_act, kiosk_forgot_request) a Môj mesiac so žiadosťami z kiosku (migrácia 0031: kiosk_month,
+// kiosk_correction_request, kiosk_void_request).
 //
 // Kiosk nemá účet ani reláciu: v každom volaní posiela kľúč zariadenia (64 hexadecimálnych znakov, uložený len na kiosku;
 // server pozná len jeho odtlačok). Funkcie volá neprihlásený klient (rola anon).
@@ -16,6 +17,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { classifySyncError, type SyncErrorKind } from "./sync-error";
 import { isCardKey } from "./kiosk-card";
+import { withKioskTimeout } from "./kiosk-timeout";
+import { parseSettingsForMonth, type MonthSettings } from "./settings-model";
+import { parseMonthPlan, type MonthPlan } from "./month-plan";
+import type { RawPunch } from "./month";
 
 export const KIOSK_PUNCH_FINAL_RESULTS = [
   "bad_request",
@@ -146,6 +151,21 @@ export type KioskRpc = (
 // preto sa volajú cez neutrálny tvar. Po pregenerovaní typov to ostane funkčné.
 export const defaultKioskRpc: KioskRpc = (fn, args) =>
   (supabase as unknown as { rpc: KioskRpc }).rpc(fn, args);
+
+type AbortableRpc = (
+  fn: string,
+  args: Record<string, unknown>,
+) => { abortSignal: (signal: AbortSignal) => PromiseLike<Awaited<ReturnType<KioskRpc>>> };
+
+/**
+ * Volanie funkcie kiosku s časovým limitom (kiosk-timeout.ts): server, ktorý neodpovie, je pre kiosk rovnako nedostupný ako server,
+ * ktorý vráti chybu spojenia. Používajú ho len funkcie kiosku v tomto súbore; správcovské volania (zmazanie a deaktivácia účtu)
+ * ostávajú na `defaultKioskRpc` bez limitu: po limite by sa nevedelo, či server zmazanie už vykonal.
+ */
+export const timedKioskRpc: KioskRpc = (fn, args) =>
+  withKioskTimeout((signal) =>
+    (supabase as unknown as { rpc: AbortableRpc }).rpc(fn, args).abortSignal(signal),
+  );
 
 const DEVICE_KEY_RE = /^[0-9a-f]{64}$/;
 export const isDeviceKey = (value: unknown): value is string =>
@@ -339,16 +359,16 @@ export async function kioskCall<T>(
 export const kioskRegister = (
   key: string,
   nameHint: string | null,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_register", { _key: key, _name_hint: nameHint }, parseRegistration);
 
-export const kioskSync = (key: string, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
 
-export const kioskTap = (key: string, fp: string, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskTap = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);
 
-export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defaultKioskRpc) =>
+export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(
     rpc,
     "kiosk_punch",
@@ -363,26 +383,22 @@ export const kioskPunch = (key: string, p: KioskPunchInput, rpc: KioskRpc = defa
     parsePunch,
   );
 
-export const kioskPinSet = (
-  key: string,
-  fp: string,
-  pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
-) => kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
+export const kioskPinSet = (key: string, fp: string, pin: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_pin_set", { _key: key, _fp: fp, _pin: pin }, parsePinSet);
 
 /** Prihlásenie osobným číslom a PIN-om. PIN sa nikde nezapisuje ani neloguje; volajúci ho po odpovedi zahodí. */
 export const kioskPinLogin = (
   key: string,
   sapId: string,
   pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_pin_login", { _key: key, _sap: sapId, _pin: pin }, parsePinLogin);
 
 /** Razenie po prihlásení PIN-om (vstupenka platí 90 s a jedno razenie). Čas razenia určí server; opakovanie s tým istým `clientUuid` je bezpečné. */
 export const kioskLoginPunch = (
   key: string,
   p: KioskLoginPunchInput,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -403,7 +419,7 @@ export const kioskPinEnroll = (
   sapId: string,
   code: string,
   pin: string,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -501,7 +517,7 @@ export function parseForgot(data: unknown): KioskForgotResult | null {
 export const kioskUnverifiedList = (
   key: string,
   id: KioskIdentity,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(rpc, "kiosk_unverified_list", { _key: key, ...identityArgs(id) }, parseUnverifiedList);
 
@@ -511,7 +527,7 @@ export const kioskUnverifiedAct = (
   id: KioskIdentity,
   rejectId: string,
   action: "request" | "dismiss",
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -532,7 +548,7 @@ export const kioskForgotRequest = (
   key: string,
   id: KioskIdentity,
   p: KioskForgotInput,
-  rpc: KioskRpc = defaultKioskRpc,
+  rpc: KioskRpc = timedKioskRpc,
 ) =>
   kioskCall(
     rpc,
@@ -545,4 +561,242 @@ export const kioskForgotRequest = (
       _at_time: p.atTime,
     },
     parseForgot,
+  );
+
+// ---------------------------------------------------------------------------------------------
+// Môj mesiac a žiadosti zamestnanca z kiosku (migrácia 0031)
+// ---------------------------------------------------------------------------------------------
+
+export const KIOSK_CORRECTION_RESULTS = [
+  "ok",
+  "duplicate",
+  "not_valid",
+  "bad_request",
+  "bad_code",
+  "bad_time",
+  "closed_month",
+  "too_many",
+] as const;
+export type KioskCorrectionResult = (typeof KIOSK_CORRECTION_RESULTS)[number];
+
+export const KIOSK_VOID_RESULTS = [
+  "ok",
+  "duplicate",
+  "not_valid",
+  "not_found",
+  "already_voided",
+  "closed_month",
+  "too_old",
+  "bad_request",
+  "too_many",
+] as const;
+export type KioskVoidResult = (typeof KIOSK_VOID_RESULTS)[number];
+
+/** Čakajúca žiadosť o opravu (čo zamestnanec už poslal a vedúci ešte nerozhodol). */
+export interface KioskPendingCorrection {
+  code: string;
+  direction: "IN" | "OUT";
+  atTime: string;
+}
+
+/** Mesiac zamestnanca tak, ako ho vráti server: vstupy pre `buildMonth` (month.ts) a čakajúce žiadosti. */
+export interface KioskMonthData {
+  /** rrrr-mm */
+  month: string;
+  year: number;
+  monthNumber: number;
+  dailyFund: number | null;
+  settings: MonthSettings;
+  plan: MonthPlan | null;
+  punches: RawPunch[];
+  pendingVoids: number[];
+  pendingCorrections: KioskPendingCorrection[];
+}
+
+export type KioskMonthResponse =
+  { result: "ok"; data: KioskMonthData } | { result: "not_valid" | "bad_month" };
+
+const MONTH_RE = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
+
+/**
+ * Odpoveď `kiosk_month`. Čo nesedí (iný tvar razenia, nastavenia, mesiac nezhodný s nastaveniami), je chyba odpovede: radšej
+ * žiadne číslo než číslo, ktorému sa nedá veriť. Plán, ktorý nesedí, je „plán nie je“ (dni sú potom nepotvrdené), ako v aplikácii.
+ */
+export function parseKioskMonth(data: unknown): KioskMonthResponse | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  if (data["result"] === "not_valid" || data["result"] === "bad_month")
+    return { result: data["result"] };
+  if (data["result"] !== "ok") return null;
+  const month = str(data["month"]);
+  const parts = month === null ? null : MONTH_RE.exec(month);
+  if (month === null || parts === null) return null;
+  const year = Number(parts[1]);
+  const monthNumber = Number(parts[2]);
+  const fund = data["daily_fund"];
+  if (fund !== null && fund !== undefined && (typeof fund !== "number" || !Number.isFinite(fund)))
+    return null;
+  let settings: MonthSettings;
+  try {
+    settings = parseSettingsForMonth(data["settings"]);
+  } catch {
+    return null;
+  }
+  if (settings.month !== month) return null;
+  if (!Array.isArray(data["punches"]) || !Array.isArray(data["pending_voids"])) return null;
+  if (!Array.isArray(data["pending_corrections"])) return null;
+  const punches: RawPunch[] = [];
+  for (const raw of data["punches"]) {
+    if (!isRecord(raw)) return null;
+    const id = raw["id"];
+    const code = str(raw["code"]);
+    const clientTime = str(raw["client_time"]);
+    const drift = raw["drift_minutes"];
+    const source = str(raw["source"]);
+    const verification = raw["device_verification"];
+    if (
+      typeof id !== "number" ||
+      !Number.isSafeInteger(id) ||
+      code === null ||
+      clientTime === null ||
+      Number.isNaN(Date.parse(clientTime)) ||
+      (raw["direction"] !== "IN" && raw["direction"] !== "OUT") ||
+      (drift !== null && drift !== undefined && typeof drift !== "number") ||
+      source === null ||
+      typeof raw["voided"] !== "boolean" ||
+      (verification !== null && verification !== undefined && typeof verification !== "string")
+    )
+      return null;
+    punches.push({
+      id,
+      code,
+      direction: raw["direction"],
+      clientTime,
+      driftMinutes: drift ?? 0,
+      source,
+      voided: raw["voided"],
+      deviceVerification: verification ?? null,
+    });
+  }
+  const pendingVoids: number[] = [];
+  for (const id of data["pending_voids"]) {
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) return null;
+    pendingVoids.push(id);
+  }
+  const pendingCorrections: KioskPendingCorrection[] = [];
+  for (const raw of data["pending_corrections"]) {
+    if (!isRecord(raw)) return null;
+    const code = str(raw["code"]);
+    const atTime = str(raw["at_time"]);
+    if (
+      code === null ||
+      atTime === null ||
+      Number.isNaN(Date.parse(atTime)) ||
+      (raw["direction"] !== "IN" && raw["direction"] !== "OUT")
+    )
+      return null;
+    pendingCorrections.push({ code, direction: raw["direction"], atTime });
+  }
+  return {
+    result: "ok",
+    data: {
+      month,
+      year,
+      monthNumber,
+      dailyFund: typeof fund === "number" ? fund : null,
+      settings,
+      plan: parseMonthPlan(data["plan"], { y: year, m: monthNumber }),
+      punches,
+      pendingVoids,
+      pendingCorrections,
+    },
+  };
+}
+
+export function parseCorrectionResult(data: unknown): KioskCorrectionResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_CORRECTION_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskCorrectionResult)
+    : null;
+}
+
+export function parseVoidResult(data: unknown): KioskVoidResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_VOID_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskVoidResult)
+    : null;
+}
+
+/**
+ * Server ešte nemá migráciu 0031 (funkcia `kiosk_month` a spol. neexistuje). Kiosk vtedy ukáže „zatiaľ nedostupné“,
+ * všetko ostatné (razenie, zabudnuté razenie, PIN) funguje ďalej.
+ */
+export const kioskFunctionMissing = (error: KioskCallError): boolean =>
+  error.code === "PGRST202" || error.code === "42883";
+
+/** Mesiac zamestnanca na kiosku (aktuálny alebo predchádzajúci; `month` = null je aktuálny). */
+export function kioskMonth(
+  key: string,
+  id: KioskIdentity,
+  month: { y: number; m: number } | null,
+  rpc: KioskRpc = timedKioskRpc,
+) {
+  const arg = month ? `${month.y}-${String(month.m).padStart(2, "0")}` : null;
+  return kioskCall(
+    rpc,
+    "kiosk_month",
+    { _key: key, ...identityArgs(id), _month: arg ? `${arg}-01` : null },
+    (data) => {
+      const parsed = parseKioskMonth(data);
+      // Odpoveď za iný mesiac, než sa pýtalo, sa neukáže: číslo by sa čítalo ako za mesiac na obrazovke.
+      if (parsed && parsed.result === "ok" && arg !== null && parsed.data.month !== arg)
+        return null;
+      return parsed;
+    },
+  );
+}
+
+export interface KioskCorrectionItem {
+  code: string;
+  direction: "IN" | "OUT";
+  /** ISO 8601 */
+  atTime: string;
+}
+
+/**
+ * Žiadosť o opravu z kiosku: jedna položka (chýbajúce razenie) alebo dve (prerušenie „od – do“: odchod s kódom prerušenia a návrat
+ * do práce). Všetko alebo nič; rozhodne vedúci. `reason` je dôvod zo zoznamu na kiosku (3 až 500 znakov).
+ */
+export function kioskCorrectionRequest(
+  key: string,
+  id: KioskIdentity,
+  items: readonly KioskCorrectionItem[],
+  reason: string,
+  rpc: KioskRpc = timedKioskRpc,
+) {
+  return kioskCall(
+    rpc,
+    "kiosk_correction_request",
+    {
+      _key: key,
+      ...identityArgs(id),
+      _items: items.map((i) => ({ code: i.code, direction: i.direction, at_time: i.atTime })),
+      _reason: reason,
+    },
+    parseCorrectionResult,
+  );
+}
+
+/** Žiadosť o zneplatnenie vlastného razenia (napr. dvojité razenie). Rozhodne vedúci. */
+export const kioskVoidRequest = (
+  key: string,
+  id: KioskIdentity,
+  punchId: number,
+  reason: string,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_void_request",
+    { _key: key, ...identityArgs(id), _punch_id: punchId, _reason: reason },
+    parseVoidResult,
   );

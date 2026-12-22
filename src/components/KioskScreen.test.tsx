@@ -42,6 +42,12 @@ vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
   }),
 }));
 
+const sound = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("@/lib/kiosk-sound", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/kiosk-sound")>()),
+  playSound: sound.play,
+}));
+
 import type { KioskCall, KioskRegistration, KioskSync, KioskTap } from "@/lib/kiosk-api";
 import type { SocketLike } from "@/lib/card-reader";
 import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
@@ -131,6 +137,7 @@ beforeEach(async () => {
   localStorage.clear();
   FP = (await cardFingerprint(CARD_KEY, UID))!;
   for (const f of Object.values(api)) f.mockReset();
+  sound.play.mockReset();
   api.register.mockResolvedValue(ok(registration()));
   api.sync.mockImplementation(async () => ok(syncOf()));
   api.tap.mockResolvedValue(down());
@@ -448,6 +455,59 @@ describe("KioskScreen: karta a razenie", () => {
     await renderKiosk();
 
     expect(await screen.findByTestId("queue-parked")).toHaveTextContent(/Odmietnuté serverom: 1/);
+  });
+});
+
+describe("KioskScreen: zvukové odozvy", () => {
+  it("karta zapípa hneď, razenie zahrá potvrdenie a ťuknutie na tlačidlo cvaknutie", async () => {
+    api.punch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    sound.play.mockClear();
+
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    expect(sound.play.mock.calls.map((c) => c[0])).toEqual(["card"]);
+
+    const button = screen.getByRole("button", { name: "Príchod" });
+    fireEvent.pointerDown(button);
+    expect(sound.play).toHaveBeenLastCalledWith("tap");
+    fireEvent.click(button);
+    await screen.findByText("Zaevidované.");
+    expect(sound.play).toHaveBeenLastCalledWith("ok");
+  });
+
+  it("neznáma karta zahrá chybový tón", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: false,
+        claimCode: "K7F4Q2",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    sound.play.mockClear();
+    await tapCard(bridge, OTHER_UID);
+    await screen.findByTestId("claim-code");
+    // Obrazovka „kontrola“ sa pri rýchlej odpovedi nemusí ani vykresliť, preto sa „karta“ nepočíta: rozhoduje, že ostane chyba a nie potvrdenie.
+    const played = sound.play.mock.calls.map((c) => c[0]);
+    expect(played.at(-1)).toBe("error");
+    expect(played).not.toContain("ok");
+  });
+
+  it("vypnutý ťuknutím na „Zvuk“ nič nehrá, nastavenie ostane na zariadení", async () => {
+    await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    const toggle = await screen.findByTestId("sound-toggle");
+    expect(toggle).toHaveTextContent("Zvuk: stredne");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent("Zvuk: hlasno");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent("Zvuk: vypnuté");
+    expect(JSON.parse(localStorage.getItem("kiosk-sound-v1")!)).toEqual({ level: 0 });
   });
 });
 

@@ -13,6 +13,8 @@ import {
   Stethoscope,
   Users,
   Utensils,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +60,13 @@ import {
   type TerminalAction,
   type TerminalIcon,
 } from "@/lib/terminal-actions";
+import {
+  SOUND_LABELS,
+  cycleSoundLevel,
+  playSound,
+  soundForTransition,
+  useSoundLevel,
+} from "@/lib/kiosk-sound";
 import { useKioskDevice } from "@/lib/use-kiosk-device";
 import { useOfflinePinKey } from "@/lib/use-offline-pin-key";
 
@@ -302,6 +311,27 @@ function RevokedNotice({
   );
 }
 
+/** Hlasitosť zvukových odoziev: len na tomto zariadení (pozri kiosk-sound.ts). Ťuknutie prepína potichu, stredne, hlasno, vypnuté. */
+function SoundToggle() {
+  const level = useSoundLevel();
+  const Icon = level === 0 ? VolumeX : Volume2;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      data-testid="sound-toggle"
+      aria-label={`Zvuk: ${SOUND_LABELS[level]}. Ťuknutím zmeníte hlasitosť.`}
+      onClick={() => {
+        const next = cycleSoundLevel();
+        playSound("card", next);
+      }}
+    >
+      <Icon className="mr-1 h-4 w-4" aria-hidden />
+      Zvuk: {SOUND_LABELS[level]}
+    </Button>
+  );
+}
+
 /**
  * Obrazovka kiosku (/kiosk): zamestnanec priloží kartu, ukáže sa jeho osobné číslo a razenie sa zapíše až ťuknutím na tlačidlo.
  * Kiosk nemá účet ani reláciu (kľúč zariadenia, lokálna kópia kariet, pozri use-kiosk-device.ts). Razenie sa najprv uloží do
@@ -339,6 +369,14 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
       setScreen(IDLE);
     }, ttl);
     return () => clearTimeout(t);
+  }, [screen]);
+
+  // Zvuková odozva na zmenu obrazovky (karta, razenie, chyba); nikdy nezdrží ani nepokazí razenie.
+  const lastKind = useRef<string>(screen.kind);
+  useEffect(() => {
+    const sound = soundForTransition(lastKind.current, screen.kind);
+    lastKind.current = screen.kind;
+    if (sound) playSound(sound);
   }, [screen]);
 
   // Nepotvrdené razenia zamestnanca (len informácia navyše: bez servera sa nezobrazia). Výsledok staršieho dopytu obrazovku neprepíše.
@@ -606,6 +644,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     <main
       className="kiosk-no-cursor flex min-h-screen flex-col bg-background text-foreground"
       data-testid="kiosk"
+      onPointerDownCapture={(e) => {
+        const button = (e.target as Element | null)?.closest?.("button");
+        if (button && !button.disabled) playSound("tap");
+      }}
     >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
         <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
@@ -942,10 +984,13 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             </span>
           )}
         </div>
-        <div className="text-muted-foreground">
-          {device.phase === "active" && reader.connection === "connected"
-            ? "Čítačka pripojená"
-            : ""}
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground">
+            {device.phase === "active" && reader.connection === "connected"
+              ? "Čítačka pripojená"
+              : ""}
+          </span>
+          {device.phase === "active" && <SoundToggle />}
         </div>
       </footer>
     </main>

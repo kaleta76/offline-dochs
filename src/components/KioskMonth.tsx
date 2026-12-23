@@ -232,7 +232,11 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
       {view && load.state === "ready" && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="month-summary">
-            <Tile label="Fond mesiaca" value={fmtMin(view.summary.fundMin)} testid="sum-fund" />
+            <Tile
+              label="Fond celého mesiaca"
+              value={fmtMin(view.summary.fundMin)}
+              testid="sum-fund"
+            />
             <Tile label="Odpracované" value={fmtMin(view.summary.workedMin)} testid="sum-worked" />
             <Tile
               label="Saldo"

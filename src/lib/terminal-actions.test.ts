@@ -205,3 +205,61 @@ describe("Correction deadline (correction_deadline_day)", () => {
     expect(correctionDeadlineOk(new Date(2026, 10, 20), jan, 5)).toBe(false);
   });
 });
+
+describe("Názvy kódov z konfigurácie (names)", () => {
+  const withCode = (extra: Record<string, unknown>[], map: Record<string, unknown>[]) => {
+    const doc = golden();
+    doc.interruptions.push(...extra);
+    doc.terminal_code_map.push(...map);
+    return parseTerminalConfig(version, doc);
+  };
+
+  it("nesie názov každého kódu z mapy kódov, aj bez tlačidla; pri tlačidle jeho text", () => {
+    const config = parseTerminalConfig(version, golden());
+    const names = new Map(config?.names.map((n) => [n.code, n.label]));
+    expect(names.get("DOCTOR")).toBe("Lekár"); // text tlačidla
+    expect(names.get("LEAVE")).toBe("Dovolenka"); // bez tlačidla: názov prerušenia
+    expect(names.has("WORK")).toBe(false);
+  });
+
+  it("nový kód z Accessu dostane názov z jeho prerušenia", () => {
+    const config = withCode(
+      [{ code: 23, name: "Školenie", terminal_button: true, terminal_label: "Školenie" }],
+      [{ code: "SKOLENIE", interruption: 23 }],
+    );
+    expect(config?.names).toContainEqual({ code: "SKOLENIE", label: "Školenie" });
+  });
+
+  it("neplatný názov alebo kód sa preskočí a konfigurácia ostane platná; okolité medzery sa orežú", () => {
+    const config = withCode(
+      [
+        { code: 24, name: "" },
+        { code: 25, name: " s medzerami " },
+        { code: 26, name: "Dobrý názov" },
+        { code: 27, name: "Riadiaci\u0007znak" },
+        { code: 28, name: "x".repeat(200) },
+      ],
+      [
+        { code: "PRAZDNY", interruption: 24 },
+        { code: "MEDZERY", interruption: 25 },
+        { code: "male_pismena", interruption: 26 },
+        { code: "RIADIACI", interruption: 27 },
+        { code: "DLHY", interruption: 28 },
+      ],
+    );
+    expect(config).not.toBeNull();
+    const codes = config?.names.map((n) => n.code) ?? [];
+    for (const bad of ["PRAZDNY", "male_pismena", "RIADIACI", "DLHY"]) expect(codes).not.toContain(bad);
+    expect(config?.names).toContainEqual({ code: "MEDZERY", label: "s medzerami" });
+  });
+
+  it("stará cache bez názvov sa načíta s prázdnym zoznamom", () => {
+    const config = parseTerminalConfig(version, golden());
+    if (!config) throw new Error("Fixture must parse");
+    const legacy = JSON.parse(JSON.stringify(config)) as Record<string, unknown>;
+    delete legacy["names"];
+    const key = terminalCacheKey("owner", "company");
+    localStorage.setItem(key, JSON.stringify(legacy));
+    expect(readTerminalCache(localStorage, key)?.names).toEqual([]);
+  });
+});

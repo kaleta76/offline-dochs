@@ -144,8 +144,14 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       !window.confirm(
         `Zamestnanec ${row.who} nebude mať po vypnutí žiadnu možnosť raziť (nemá aktívnu kartu ani použiteľný PIN). Pokračovať?`,
       )
-    )
+    ) {
+      // Bez hlásenia by to vyzeralo ako ticho ignorovaný klik (prehliadač môže okno s potvrdením aj sám zavrieť).
+      setNotice({
+        kind: "ok",
+        text: `Razenie z aplikácie ostalo zapnuté (${row.who}): vypnutie nebolo potvrdené. Zamestnanec nemá aktívnu kartu ani použiteľný PIN, po vypnutí by nemal ako raziť. Najprv mu priraďte kartu alebo vydajte kód na PIN, potom razenie vypnite.`,
+      });
       return;
+    }
     void act(
       () => setAppPunch(row.person.id, allowed),
       () => ({
@@ -167,8 +173,13 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       !window.confirm(
         `${without} z vybraných nemá aktívnu kartu ani použiteľný PIN a po vypnutí nebudú môcť raziť. Pokračovať?`,
       )
-    )
+    ) {
+      setNotice({
+        kind: "ok",
+        text: `Razenie z aplikácie ostalo zapnuté: vypnutie nebolo potvrdené (${without} z vybraných nemá aktívnu kartu ani použiteľný PIN).`,
+      });
       return;
+    }
     void act(
       () => setAppPunchMany(ids, allowed),
       (n) => ({

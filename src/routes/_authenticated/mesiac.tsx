@@ -3,7 +3,8 @@ import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { loadMonth, labelOf } from "@/lib/month";
+import { loadMonth } from "@/lib/month";
+import { punchLabeler } from "@/lib/punch-labels";
 import { personnelLabel } from "@/lib/personnel";
 import { loadTeamProfiles, useHasTeam } from "@/lib/team-access";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
@@ -60,6 +61,7 @@ function MyMonth() {
   );
   const terminalConfig = useTerminalConfig(uid, profile?.organization_id, online);
   const types = correctionTypes(terminalConfig);
+  const labelFor = punchLabeler(terminalConfig);
   const deadlineDay = terminalConfig?.correctionDeadlineDay ?? 0;
   const isAdmin = roles.includes("admin");
   // Zástupca vedúceho nemusí mať rolu manažér; či má tím, povie databáza (rovnaký dopyt ako v menu, platí z pamäte).
@@ -181,6 +183,7 @@ function MyMonth() {
             data={month.data}
             onVoid={voidRequest.open}
             approvalCodes={needsApprovalCodes(terminalConfig)}
+            labelFor={labelFor}
           />
         )}
       </section>
@@ -254,7 +257,7 @@ function MyMonth() {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}{" "}
-                    · {labelOf(c.code, c.direction)}
+                    · {labelFor(c.code, c.direction)}
                   </span>
                   <span
                     className={

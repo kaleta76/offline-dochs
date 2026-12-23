@@ -27,6 +27,9 @@ const label = z
   .min(1)
   .max(MAX_LABEL)
   .refine((v) => v.trim() === v && !Array.from(v).some((c) => c.charCodeAt(0) < 32));
+const codeRegex = z.string().regex(/^[A-Z][A-Z0-9_]{0,19}$/);
+/** Najviac názvov kódov v uloženej konfigurácii (mapa kódov z Accessu je v praxi desiatky riadkov). */
+const MAX_NAMES = 200;
 const requestSchema = z.object({
   code: z
     .string()
@@ -59,6 +62,15 @@ const snapshotSchema = z
       .max(MAX_BUTTONS),
     /** Prerušenia s terminal_request = true (žiadosti o korekciu/absenciu); staršia cache ich nemá = predvolený zoznam. */
     requests: z.array(requestSchema).default([]),
+    /**
+     * Názvy všetkých kódov z mapy kódov terminálu (aj kódov bez tlačidla), aby sa razenie s kódom z Accessu ukázalo pod
+     * názvom a nie ako „SKOLENIE OUT“. Číselník organizácie (`organization_codes`) smie čítať len správca, preto názvy
+     * idú touto cestou. Staršia cache ich nemá = surový kód ako doteraz.
+     */
+    names: z
+      .array(z.object({ code: codeRegex, label }))
+      .max(MAX_NAMES)
+      .default([]),
     /** rules.correction_deadline_day: do ktorého dňa nasledujúceho mesiaca sa smie žiadať o opravu; 0 = bez lehoty. */
     correctionDeadlineDay: z.number().int().min(0).max(31).default(0),
   })
@@ -126,11 +138,26 @@ export function parseTerminalConfig(version: string, doc: unknown, ord = 0): Ter
       fullDayOnly: it.full_day_only === true,
     });
   }
+  // Názvy kódov: pre kód z mapy názov jeho prerušenia (pri tlačidle text tlačidla). Neplatný názov (prázdny, dlhší než
+  // tlačidlo, riadiaci znak) sa len preskočí, aby jeden zlý názov nezhodil celú konfiguráciu terminálu.
+  const names: { code: string; label: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of parsed.data.terminal_code_map) {
+    if (m.code === "WORK" || seen.has(m.code)) continue;
+    const it = parsed.data.interruptions.find((i) => i.code === m.interruption);
+    if (!it) continue;
+    const text = ((it.terminal_button === true ? it.terminal_label : undefined) ?? it.name).trim();
+    if (!codeRegex.safeParse(m.code).success || !label.safeParse(text).success) continue;
+    seen.add(m.code);
+    names.push({ code: m.code, label: text });
+    if (names.length >= MAX_NAMES) break;
+  }
   const result = snapshotSchema.safeParse({
     version,
     ord,
     buttons,
     requests,
+    names,
     correctionDeadlineDay: parsed.data.rules?.correction_deadline_day ?? 0,
   });
   return result.success ? result.data : null;

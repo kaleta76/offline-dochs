@@ -273,6 +273,10 @@ describe("KioskPunchAdmin: razenie z aplikácie po zamestnancoch", () => {
       /žiadnu možnosť raziť/,
     );
     expect(writeCalls()).toHaveLength(0);
+    // nezostane to ticho: správca dostane vysvetlenie, prečo sa nič nezmenilo (aj keď prehliadač okno sám zavrie)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /ostalo zapnuté \(9000003\).*nemá aktívnu kartu ani použiteľný PIN/,
+    );
   });
 });
 
@@ -338,6 +342,9 @@ describe("KioskPunchAdmin: hromadné zmeny", () => {
       /^1 z vybraných/,
     );
     expect(writeCalls()).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /ostalo zapnuté.*1 z vybraných nemá aktívnu kartu/,
+    );
   });
 
   it("zapnutie vybraným sa nepýta a volá app_punch_set_many s true", async () => {

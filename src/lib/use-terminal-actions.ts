@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { loadSettingsForMonth } from "./settings-model";
 import { pollInterval, useRefetchOnResume, useUserActive } from "./activity-polling";
@@ -10,6 +10,23 @@ import {
   terminalCacheKey,
   type TerminalConfig,
 } from "./terminal-actions";
+
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+/** Či je prehliadač online (pre stránky, ktoré nemajú vlastnú frontu razení). */
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+}
 
 /** Ako často sa pri práci s terminálom kontroluje nová konfigurácia tlačidiel (po nečinnosti sa kontrola zastaví, pozri activity-polling.ts). */
 const CONFIG_POLL_MS = 60_000;

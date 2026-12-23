@@ -1,4 +1,5 @@
 import { personnelLabel } from "@/lib/personnel";
+import { explainDenied } from "@/lib/approval-error";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,9 +41,9 @@ export function DevicesPanel({ uid }: { uid: string }) {
       return (data ?? []).map((p) => ({ ...p, name: names.get(p.user_id) ?? personnelLabel({ id: p.user_id, sap_id: null }) }));
     },
   });
-  async function act(p: PromiseLike<{ error: { message: string } | null }>) {
+  async function act(p: PromiseLike<{ error: { message: string } | null }>, kind: "decision" | "device" = "device") {
     const { error } = await p;
-    if (error) alert(error.message);
+    if (error) alert(explainDenied(error.message, kind));
     void qc.invalidateQueries({ queryKey: ["devices"] });
     void qc.invalidateQueries({ queryKey: ["unverified-punches"] });
   }
@@ -118,7 +119,7 @@ export function DevicesPanel({ uid }: { uid: string }) {
             <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-border pb-1.5 text-sm">
               <span className="font-bold">{p.name}</span>
               <span>{labelOf(p.code, p.direction)} · <span className="num">{new Date(p.client_time).toLocaleString("sk-SK")}</span></span>
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => act(supabase.rpc("confirm_unverified_punch", { _punch_id: p.id }))}>Potvrdiť</Button>
+              <Button size="sm" variant="outline" className="ml-auto" onClick={() => act(supabase.rpc("confirm_unverified_punch", { _punch_id: p.id }), "decision")}>Potvrdiť</Button>
             </li>
           ))}
         </ul>

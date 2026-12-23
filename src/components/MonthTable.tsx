@@ -20,6 +20,7 @@ export function MonthTable({
   hideVoided = false,
   onVoid,
   approvalCodes,
+  labelFor = labelOf,
 }: {
   data: MonthData;
   compact?: boolean;
@@ -28,6 +29,8 @@ export function MonthTable({
   onVoid?: (target: VoidTarget) => void;
   /** Kódy prerušení z konfigurácie Accessu s needs_approval = true; označenie nevyjadruje stav schválenia. */
   approvalCodes?: ReadonlySet<string>;
+  /** Názov razenia pre zobrazenie (kódy z Accessu pod názvom, nie ako „SKOLENIE OUT“); predvolene pevné názvy aplikácie. */
+  labelFor?: (code: string, direction: string) => string;
 }) {
   return (
     <div className="overflow-x-auto print:overflow-visible">
@@ -74,7 +77,7 @@ export function MonthTable({
                         className={`mr-2 whitespace-nowrap text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
                         title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
                       >
-                        {labelOf(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
+                        {labelFor(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
                         {!compact &&
                           p.source === "terminal" &&
                           Math.abs(p.drift) > data.maxDrift && (
@@ -113,11 +116,11 @@ export function MonthTable({
                           <button
                             type="button"
                             className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"
-                            aria-label={`Požiadať o zneplatnenie: ${labelOf(p.code, p.direction)} ${hm(p.time)}`}
+                            aria-label={`Požiadať o zneplatnenie: ${labelFor(p.code, p.direction)} ${hm(p.time)}`}
                             onClick={() =>
                               onVoid({
                                 id: p.id,
-                                label: labelOf(p.code, p.direction),
+                                label: labelFor(p.code, p.direction),
                                 time: hm(p.time),
                               })
                             }
@@ -163,7 +166,8 @@ export function MonthTable({
         <tfoot>
           <tr className="border-t-2 border-foreground font-bold">
             <td className="py-2" colSpan={2}>
-              Spolu (fond {fmtMin(data.totals.expected)})
+              Spolu (fond {data.days.some((d) => d.future) ? "do dnes " : ""}
+              {fmtMin(data.totals.expected)})
             </td>
             <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.work)}</td>
             <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.credit)}</td>

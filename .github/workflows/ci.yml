@@ -45,6 +45,8 @@ jobs:
         run: |
           python3 -m pip install --quiet websockets==10.4   # verzia z Ubuntu 24.04
           python3 -I tools/citacka/linux/test_citacka_most.py
+      - name: Testy virtuálneho mosta pre skúšky kiosku (bez hardvéru)
+        run: python3 -I tools/test_kiosk/test_virtualny_most.py
       - name: Overenie zlatého súboru exportu
         run: python3 -I contract/tools/verify_export.py contract/examples/punches_example.csv
       - name: Testy overovača exportu

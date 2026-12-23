@@ -9,8 +9,10 @@ import {
   CORRECTION_REASONS,
   daysToShow,
   kioskMonthView,
+  kioskPunchLabeler,
   MSG_CORRECTION,
   MSG_VOID,
+  punchLabel,
   VOID_REASONS,
 } from "./kiosk-month";
 import { KIOSK_CORRECTION_RESULTS, KIOSK_VOID_RESULTS } from "./kiosk-api";
@@ -197,5 +199,28 @@ describe("texty a zoznamy dôvodov", () => {
       expect(r.trim().length).toBeGreaterThanOrEqual(3);
       expect(r.length).toBeLessThanOrEqual(500);
     }
+  });
+});
+
+describe("názov razenia na kiosku", () => {
+  const config = { names: [{ code: "TRAINING", label: "Školenie" }] };
+
+  it("bez konfigurácie: názvy aplikácie, názov tlačidla pre ERRAND, inak kód so smerom", () => {
+    expect(punchLabel("WORK", "IN")).toBe("Príchod");
+    expect(punchLabel("DOCTOR", "OUT")).toBe("Lekár");
+    expect(punchLabel("ERRAND", "OUT")).toBe("Služobné vzdialenie");
+    expect(punchLabel("TRAINING", "OUT")).toBe("TRAINING OUT");
+  });
+
+  it("s konfiguráciou: názov kódu z Accessu, pevné názvy aplikácie majú prednosť", () => {
+    const label = kioskPunchLabeler(config);
+    expect(label("TRAINING", "OUT")).toBe("Školenie");
+    expect(label("WORK", "OUT")).toBe("Odchod");
+    expect(label("DOCTOR", "OUT")).toBe("Lekár");
+    // názov patrí odchodu s dôvodom, návrat z prerušenia je vždy Príchod
+    expect(label("TRAINING", "IN")).toBe("TRAINING IN");
+    // kód, ktorý konfigurácia nepozná, ostane ako doteraz
+    expect(label("INÉ", "OUT")).toBe("INÉ OUT");
+    expect(kioskPunchLabeler(null)("ERRAND", "OUT")).toBe("Služobné vzdialenie");
   });
 });

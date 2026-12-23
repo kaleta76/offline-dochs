@@ -8,6 +8,7 @@ import {
   fullDayCodes,
   needsApprovalCodes,
   newestTerminalConfig,
+  parseStoredTerminalConfig,
   parseTerminalConfig,
   readTerminalCache,
   terminalActions,
@@ -16,6 +17,57 @@ import {
 
 const golden = () => JSON.parse(readFileSync("contract/examples/config_example.json", "utf8"));
 const version = "2026.11.04.1200";
+
+describe("konfigurácia, ktorú server posiela kiosku (kiosk_terminal_config)", () => {
+  interface InterruptionRow {
+    code: number;
+    name: string;
+    terminal_button?: boolean;
+    terminal_label?: string;
+    terminal_order?: number;
+    terminal_icon?: string;
+    terminal_request?: boolean;
+    needs_approval?: boolean;
+    full_day_only?: boolean;
+  }
+  /** Len polia, ktoré server posiela kiosku (migrácia 0035): bez plánov, zamestnancov, sviatkov a režimov. */
+  const projection = () => {
+    const doc = golden();
+    return {
+      rules: { correction_deadline_day: doc.rules.correction_deadline_day },
+      interruptions: doc.interruptions.map((it: InterruptionRow) => ({
+        code: it.code,
+        name: it.name,
+        terminal_button: it.terminal_button,
+        terminal_label: it.terminal_label,
+        terminal_order: it.terminal_order,
+        terminal_icon: it.terminal_icon,
+        terminal_request: it.terminal_request,
+        needs_approval: it.needs_approval,
+        full_day_only: it.full_day_only,
+      })),
+      terminal_code_map: doc.terminal_code_map,
+    };
+  };
+
+  it("z projekcie vzniknú tie isté tlačidlá, žiadosti a názvy ako z celého dokumentu", () => {
+    const full = parseTerminalConfig(version, golden(), 4);
+    const thin = parseTerminalConfig(version, projection(), 4);
+    expect(thin).not.toBeNull();
+    expect(thin).toEqual(full);
+    expect(thin?.buttons.length).toBeGreaterThan(0);
+    expect(thin?.names.length).toBeGreaterThan(0);
+  });
+
+  it("uložená kópia sa overí tým istým tvarom a poškodená sa neprijme", () => {
+    const config = parseTerminalConfig(version, projection(), 4)!;
+    expect(parseStoredTerminalConfig(JSON.parse(JSON.stringify(config)))).toEqual(config);
+    expect(parseStoredTerminalConfig(null)).toBeNull();
+    expect(parseStoredTerminalConfig("x")).toBeNull();
+    expect(parseStoredTerminalConfig({ ...config, version: "zle" })).toBeNull();
+    expect(parseStoredTerminalConfig({ ...config, buttons: "nie" })).toBeNull();
+  });
+});
 
 describe("Access terminal button mapping", () => {
   it("keeps arrival/departure and maps configured buttons to unchanged OUT punching", () => {
@@ -249,7 +301,8 @@ describe("Názvy kódov z konfigurácie (names)", () => {
     );
     expect(config).not.toBeNull();
     const codes = config?.names.map((n) => n.code) ?? [];
-    for (const bad of ["PRAZDNY", "male_pismena", "RIADIACI", "DLHY"]) expect(codes).not.toContain(bad);
+    for (const bad of ["PRAZDNY", "male_pismena", "RIADIACI", "DLHY"])
+      expect(codes).not.toContain(bad);
     expect(config?.names).toContainEqual({ code: "MEDZERY", label: "s medzerami" });
   });
 

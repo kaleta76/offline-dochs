@@ -82,6 +82,12 @@ const snapshotSchema = z
     }
   });
 export type TerminalConfig = z.infer<typeof snapshotSchema>;
+
+/** Overí uloženú konfiguráciu terminálu (cache v prehliadači, kópia kiosku); neplatný tvar je null. */
+export function parseStoredTerminalConfig(value: unknown): TerminalConfig | null {
+  const parsed = snapshotSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 const docSchema = z.object({
   rules: z
     .object({ correction_deadline_day: z.number().int().min(0).max(31).optional() })

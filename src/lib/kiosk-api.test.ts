@@ -16,6 +16,7 @@ import {
   kioskRegister,
   kioskSync,
   kioskTap,
+  kioskTerminalConfig,
   kioskUnverifiedAct,
   kioskUnverifiedList,
   kioskVoidRequest,
@@ -29,6 +30,7 @@ import {
   parseRegistration,
   parseSync,
   parseTap,
+  parseTerminalConfigReply,
   parseUnverifiedAct,
   parseUnverifiedList,
   parseVoidResult,
@@ -900,5 +902,78 @@ describe("Môj mesiac a žiadosti z kiosku (migrácia 0031)", () => {
     );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(JSON.stringify(res.error)).not.toMatch(new RegExp(`${DEVICE_KEY}|${FP1}`));
+  });
+});
+
+describe("konfigurácia tlačidiel pre kiosk (migrácia 0035)", () => {
+  const DOC = {
+    rules: { correction_deadline_day: 5 },
+    interruptions: [{ code: 2, name: "Lekár", terminal_button: true }],
+    terminal_code_map: [{ code: "DOCTOR", interruption: 2 }],
+  };
+
+  it("kioskTerminalConfig volá kiosk_terminal_config s kľúčom zariadenia a nič iné neposiela", async () => {
+    const rpc = ok({ config_version: "2026.12.23.1800", ord: 3, doc: DOC });
+    const res = await kioskTerminalConfig(DEVICE_KEY, rpc);
+    expect(res).toEqual({
+      ok: true,
+      value: { configVersion: "2026.12.23.1800", ord: 3, doc: DOC },
+    });
+    expect(rpc).toHaveBeenCalledWith("kiosk_terminal_config", { _key: DEVICE_KEY });
+  });
+
+  it("organizácia bez verzie nastavení vráti doc = null (kiosk ostane pri pevnom menu)", () => {
+    expect(parseTerminalConfigReply({ config_version: null, ord: null, doc: null })).toEqual({
+      configVersion: "",
+      ord: 0,
+      doc: null,
+    });
+    expect(parseTerminalConfigReply({ doc: null })).toMatchObject({ doc: null });
+  });
+
+  it("chýbajúca verzia konfigurácie v dokumente je prázdny text, nie chyba", () => {
+    expect(parseTerminalConfigReply({ config_version: null, ord: 1, doc: DOC })).toEqual({
+      configVersion: "",
+      ord: 1,
+      doc: DOC,
+    });
+  });
+
+  it("odpoveď iného tvaru sa neprijme", () => {
+    for (const bad of [
+      null,
+      "x",
+      [],
+      { config_version: "v", ord: 0, doc: DOC },
+      { config_version: "v", ord: 1.5, doc: DOC },
+      { config_version: "v", ord: "1", doc: DOC },
+      { config_version: 5, ord: 1, doc: DOC },
+      { config_version: "v", ord: 1, doc: "nie" },
+      { config_version: "v", ord: 1, doc: [] },
+    ])
+      expect(parseTerminalConfigReply(bad)).toBeNull();
+  });
+
+  it("neznáma odpoveď servera je bad_response a server bez migrácie 0035 je rozpoznateľná chyba", async () => {
+    const odd = await kioskTerminalConfig(DEVICE_KEY, ok({ ord: "x", doc: {} }));
+    expect(odd).toMatchObject({ ok: false, error: { kind: "bad_response" } });
+    const missing = await kioskTerminalConfig(
+      DEVICE_KEY,
+      fails(
+        { message: "Could not find the function public.kiosk_terminal_config", code: "PGRST202" },
+        404,
+      ),
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(kioskFunctionMissing(missing.error)).toBe(true);
+  });
+
+  it("chyba v hlásení neobsahuje kľúč zariadenia", async () => {
+    const res = await kioskTerminalConfig(
+      DEVICE_KEY,
+      fails({ message: "Zariadenie nie je schválené alebo bolo zrušené", code: "28000" }),
+    );
+    expect(res.ok).toBe(false);
+    expect(JSON.stringify(res)).not.toContain(DEVICE_KEY);
   });
 });

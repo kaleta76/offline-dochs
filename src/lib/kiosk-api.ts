@@ -224,6 +224,28 @@ export function parseSync(data: unknown): KioskSync | null {
   };
 }
 
+/**
+ * Odpoveď `kiosk_terminal_config` (migrácia 0035): projekcia konfigurácie platnej pre aktuálny mesiac organizácie kiosku. `doc` je null,
+ * keď organizácia nemá verziu nastavení (kiosk ostane pri pevnom menu). Tvar tlačidiel vyhodnocuje `parseTerminalConfig`, nie táto funkcia.
+ */
+export interface KioskTerminalConfigReply {
+  configVersion: string;
+  ord: number;
+  doc: unknown | null;
+}
+
+export function parseTerminalConfigReply(data: unknown): KioskTerminalConfigReply | null {
+  if (!isRecord(data)) return null;
+  const doc = data["doc"];
+  if (doc === null || doc === undefined) return { configVersion: "", ord: 0, doc: null };
+  if (!isRecord(doc)) return null;
+  const ord = data["ord"];
+  if (typeof ord !== "number" || !Number.isInteger(ord) || ord < 1) return null;
+  const version = data["config_version"];
+  if (version !== null && version !== undefined && typeof version !== "string") return null;
+  return { configVersion: version ?? "", ord, doc };
+}
+
 /** Posledné razenie dňa v odpovedi servera (`null`/chýba = žiadne); neplatný tvar je `undefined`. */
 function parseLastPunch(lp: unknown): KioskLastPunch | null | undefined {
   if (lp === null || lp === undefined) return null;
@@ -364,6 +386,10 @@ export const kioskRegister = (
 
 export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
+
+/** Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035). Pri chybe alebo chýbajúcej funkcii kiosk ostane pri doterajšej kópii. */
+export const kioskTerminalConfig = (key: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_terminal_config", { _key: key }, parseTerminalConfigReply);
 
 export const kioskTap = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);

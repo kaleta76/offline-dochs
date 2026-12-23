@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Briefcase,
   CheckCircle2,
@@ -55,11 +55,8 @@ import {
   subscribeKioskQueue,
   triggerKioskSync,
 } from "@/lib/kiosk-queue";
-import {
-  DEFAULT_TERMINAL_ACTIONS,
-  type TerminalAction,
-  type TerminalIcon,
-} from "@/lib/terminal-actions";
+import { kioskPunchLabeler } from "@/lib/kiosk-month";
+import { terminalActions, type TerminalAction, type TerminalIcon } from "@/lib/terminal-actions";
 import {
   SOUND_LABELS,
   cycleSoundLevel,
@@ -142,9 +139,6 @@ const identityOf = (s: KnownScreen): KioskIdentity | null =>
   s.fp !== null ? { fp: s.fp } : s.login ? { loginId: s.login.loginId } : null;
 
 const timeOf = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
-
-const actionLabel = (code: string, dir: string) =>
-  DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === dir)?.label ?? code;
 
 const readStore = (key: string): string | null => {
   try {
@@ -340,6 +334,9 @@ function SoundToggle() {
 export function KioskScreen({ createSocket }: { createSocket?: (url: string) => SocketLike } = {}) {
   const device = useKioskDevice();
   const queue = useSyncExternalStore(subscribeKioskQueue, getKioskQueueStatus, getKioskQueueStatus);
+  // Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035); bez nej pevné menu ako doteraz.
+  const actions = useMemo(() => terminalActions(device.terminalConfig), [device.terminalConfig]);
+  const labelFor = useMemo(() => kioskPunchLabeler(device.terminalConfig), [device.terminalConfig]);
   const deviceRef = useRef(device);
   useEffect(() => {
     deviceRef.current = device;
@@ -756,6 +753,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             identity={subIdentity}
             sapId={screen.from.sapId}
             items={screen.items}
+            labelFor={labelFor}
             onBack={(remaining) =>
               setScreen({ ...screen.from, unverified: remaining.length > 0 ? remaining : null })
             }
@@ -765,6 +763,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
 
         {device.phase === "active" && screen.kind === "forgot" && device.key && subIdentity && (
           <KioskForgot
+            actions={actions}
             deviceKey={device.key}
             identity={subIdentity}
             sapId={screen.from.sapId}
@@ -775,6 +774,8 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
 
         {device.phase === "active" && screen.kind === "month" && device.key && subIdentity && (
           <KioskMonth
+            actions={actions}
+            labelFor={labelFor}
             deviceKey={device.key}
             identity={subIdentity}
             sapId={screen.from.sapId}
@@ -810,7 +811,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </div>
               {screen.last && (
                 <div className="mt-1 text-lg text-muted-foreground" data-testid="last-punch">
-                  Posledné razenie: {actionLabel(screen.last.code, screen.last.direction)}{" "}
+                  Posledné razenie: {labelFor(screen.last.code, screen.last.direction)}{" "}
                   {timeOf(new Date(screen.last.clientTime))}
                 </div>
               )}
@@ -841,7 +842,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {DEFAULT_TERMINAL_ACTIONS.map((a, i) => {
+              {actions.map((a, i) => {
                 const Icon = ICONS[a.icon];
                 const cls =
                   a.icon === "in"

@@ -7,17 +7,21 @@
 //
 // Beh odosielania fronty razení (kiosk-queue.ts) sa spúšťa tu, jeden na celú stránku.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { kioskRegister, kioskSync } from "./kiosk-api";
+import { kioskRegister, kioskSync, kioskTerminalConfig } from "./kiosk-api";
 import {
   clearKioskSnapshot,
+  clearKioskTerminalConfig,
   getOrCreateKioskDeviceKey,
   loadKioskSnapshot,
+  loadKioskTerminalConfig,
   replaceKioskDeviceKey,
   saveKioskSnapshot,
+  saveKioskTerminalConfig,
   snapshotFromSync,
   type KioskSnapshot,
 } from "./kiosk-device";
 import { startKioskSync } from "./kiosk-queue";
+import { newestTerminalConfig, parseTerminalConfig, type TerminalConfig } from "./terminal-actions";
 
 export const PAIRING_POLL_MS = 5_000;
 export const REFRESH_MS = 5 * 60_000;
@@ -31,6 +35,11 @@ export interface KioskDevice {
   key: string | null;
   pairing: { code: string; expiresAt: string | null } | null;
   snapshot: KioskSnapshot | null;
+  /**
+   * Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035), z poslednej úspešnej výmeny alebo z lokálnej kópie.
+   * null = server konfiguráciu nedal alebo ešte nedal: kiosk ukazuje pevné menu (Príchod, Odchod, Lekár, …).
+   */
+  terminalConfig: TerminalConfig | null;
   /** null = zatiaľ nevieme; false = posledná výmena so serverom zlyhala (kiosk pracuje z uloženej kópie). */
   serverReachable: boolean | null;
   /** Schválený kiosk, ale server nevrátil kľúč organizácie (nemalo by nastať); text pre obrazovku. */
@@ -44,6 +53,7 @@ const initial: KioskDevice = {
   key: null,
   pairing: null,
   snapshot: null,
+  terminalConfig: null,
   serverReachable: null,
   problem: null,
   storageFailed: false,
@@ -64,6 +74,8 @@ export const retryDelay = (failures: number): number =>
 export function useKioskDevice(): KioskDeviceControls {
   const [state, setState] = useState<KioskDevice>(initial);
   const keyRef = useRef<string | null>(null);
+  /** Aktuálna konfigurácia tlačidiel; ref, aby sa novšia verzia dala určiť hneď, nie až pri vykreslení. */
+  const configRef = useRef<TerminalConfig | null>(null);
   const failures = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef(false);
@@ -88,6 +100,36 @@ export function useKioskDevice(): KioskDeviceControls {
     setState((s) => ({ ...s, serverReachable: false }));
     schedule(retryDelay(failures.current));
   }, [schedule]);
+
+  /**
+   * Stiahne tlačidlá a názvy kódov z konfigurácie z Accessu. Je to doplnok k synchronizácii: chyba spojenia, server bez migrácie 0035
+   * aj neplatná odpoveď nechajú doterajšiu kópiu (alebo pevné menu) a nikdy neovplyvnia stav kiosku ani razenie. Server bez platnej
+   * verzie nastavení (doc = null) kópiu zruší. Novšia kópia nahradí staršiu len ak nie je staršia (ako v aplikácii).
+   */
+  const refreshConfig = useCallback(async (key: string) => {
+    try {
+      const res = await kioskTerminalConfig(key);
+      if (stopped.current || keyRef.current !== key || !res.ok) return;
+      const { doc, configVersion, ord } = res.value;
+      if (doc === null) {
+        configRef.current = null;
+        await clearKioskTerminalConfig();
+        if (!stopped.current && keyRef.current === key)
+          setState((s) => ({ ...s, terminalConfig: null }));
+        return;
+      }
+      const parsed = parseTerminalConfig(configVersion, doc, ord);
+      if (!parsed) return;
+      const current = configRef.current;
+      const next = newestTerminalConfig(current, parsed);
+      if (next === current) return;
+      configRef.current = next;
+      setState((s) => ({ ...s, terminalConfig: next }));
+      await saveKioskTerminalConfig(next);
+    } catch {
+      /* konfigurácia je doplnok; úložisko alebo odpoveď sa nepodarili: ostáva doterajšia kópia */
+    }
+  }, []);
 
   const check = useCallback(async () => {
     const key = keyRef.current;
@@ -117,12 +159,14 @@ export function useKioskDevice(): KioskDeviceControls {
         failures.current = 0;
         // Kópiu kariet zrušený kiosk nesmie držať; fronta razení ostáva (nikdy sa tu nemaže).
         await clearKioskSnapshot().catch(() => undefined);
+        configRef.current = null;
         if (keyRef.current !== key) return schedule(0);
         setState((s) => ({
           ...s,
           phase: "revoked",
           pairing: null,
           snapshot: null,
+          terminalConfig: null,
           serverReachable: true,
           problem: null,
         }));
@@ -159,10 +203,11 @@ export function useKioskDevice(): KioskDeviceControls {
         storageFailed: s.storageFailed || storageFailed,
       }));
       schedule(REFRESH_MS);
+      void refreshConfig(key);
     } finally {
       running.current = false;
     }
-  }, [fail, schedule]);
+  }, [fail, refreshConfig, schedule]);
 
   useEffect(() => {
     checkRef.current = check;
@@ -174,10 +219,18 @@ export function useKioskDevice(): KioskDeviceControls {
       try {
         const { key } = await getOrCreateKioskDeviceKey();
         const snapshot = await loadKioskSnapshot();
+        const terminalConfig = snapshot ? await loadKioskTerminalConfig().catch(() => null) : null;
         if (stopped.current) return;
         keyRef.current = key;
+        configRef.current = terminalConfig;
         // Uložená kópia znamená, že kiosk už bol schválený: pracuje hneď, aj keď server neodpovedá.
-        setState((s) => ({ ...s, key, snapshot, phase: snapshot ? "active" : "loading" }));
+        setState((s) => ({
+          ...s,
+          key,
+          snapshot,
+          terminalConfig,
+          phase: snapshot ? "active" : "loading",
+        }));
       } catch {
         if (!stopped.current) setState((s) => ({ ...s, storageFailed: true }));
         return;
@@ -210,6 +263,7 @@ export function useKioskDevice(): KioskDeviceControls {
       const key = await replaceKioskDeviceKey();
       if (stopped.current) return false;
       keyRef.current = key;
+      configRef.current = null;
       failures.current = 0;
       clearTimer();
       setState((s) => ({
@@ -218,6 +272,7 @@ export function useKioskDevice(): KioskDeviceControls {
         phase: "loading",
         pairing: null,
         snapshot: null,
+        terminalConfig: null,
         serverReachable: null,
         problem: null,
       }));

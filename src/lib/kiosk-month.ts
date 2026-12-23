@@ -2,8 +2,9 @@
 // Výpočet mesiaca je ten istý ako v aplikácii (`buildMonth` v month.ts nad `computeDay` z engine.ts); tu je len skladanie vstupov
 // z odpovede servera, súhrn pre obrazovku a texty.
 import type { KioskMonthData, KioskCorrectionResult, KioskVoidResult } from "./kiosk-api";
-import { buildMonth, dayKey, labelOf, type DayRow } from "./month";
-import { DEFAULT_TERMINAL_ACTIONS } from "./terminal-actions";
+import { buildMonth, dayKey, type DayRow } from "./month";
+import { punchLabeler } from "./punch-labels";
+import { DEFAULT_TERMINAL_ACTIONS, type TerminalConfig } from "./terminal-actions";
 
 /** Po akej dobe bez dotyku sa obrazovka „Môj mesiac“ a žiadosti samy zatvoria. */
 export const KIOSK_MONTH_IDLE_MS = 60_000;
@@ -13,12 +14,24 @@ export const KIOSK_REQUEST_RESULT_MS = 12_000;
 /** Najstaršie razenie, ktoré sa dá z kiosku zneplatniť, a najstarší čas opravy (server drží to isté: 14 dní). */
 export const KIOSK_REQUEST_MAX_DAYS = 14;
 
-/** Názov razenia na obrazovke: ako v aplikácii, a pre kódy z tlačidiel kiosku, ktoré aplikácia nepozná, názov tlačidla (nie „ERRAND OUT“). */
-export function punchLabel(code: string, direction: string): string {
-  const own = DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === direction);
-  const known = labelOf(code, direction);
-  return known === `${code} ${direction}` && own ? own.label : known;
+/**
+ * Názov razenia na obrazovke kiosku: ako v aplikácii, potom názov kódu z konfigurácie z Accessu, potom názov tlačidla z pevného menu
+ * (ERRAND), inak surový kód. Bez konfigurácie (`null`) sa správa ako doteraz.
+ */
+export function kioskPunchLabeler(
+  config: Pick<TerminalConfig, "names"> | null | undefined,
+): (code: string, direction: string) => string {
+  const byConfig = punchLabeler(config);
+  return (code, direction) => {
+    const label = byConfig(code, direction);
+    if (label !== `${code} ${direction}`) return label;
+    const own = DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === direction);
+    return own ? own.label : label;
+  };
 }
+
+/** Názov razenia bez konfigurácie z Accessu (pevné názvy). */
+export const punchLabel = kioskPunchLabeler(null);
 
 /** Dôvody zo zoznamu (zamestnanec na kiosku nepíše text). Server berie 3 až 500 znakov a text ukáže vedúcemu pri rozhodovaní. */
 export const CORRECTION_REASONS = [

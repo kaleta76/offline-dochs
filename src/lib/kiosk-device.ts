@@ -10,9 +10,11 @@ import { ensurePersistent } from "./device";
 import { generateDeviceKey, isDeviceKey, type KioskCard, type KioskSync } from "./kiosk-api";
 import { isCardKey } from "./kiosk-card";
 import { metaDelete, metaGet, metaPut } from "./kiosk-db";
+import { parseStoredTerminalConfig, type TerminalConfig } from "./terminal-actions";
 
 const KEY_META = "device_key";
 const SYNC_META = "sync";
+const CONFIG_META = "terminal_config";
 
 /** Kľúč zariadenia, ak už existuje a má správny tvar. */
 export async function getKioskDeviceKey(): Promise<string | null> {
@@ -91,8 +93,21 @@ export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
   return { ...value, pinLogin: (value as { pinLogin?: unknown }).pinLogin === true };
 }
 
-/** Zmaže lokálnu kópiu (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
-export const clearKioskSnapshot = () => metaDelete(SYNC_META);
+/**
+ * Kópia konfigurácie tlačidiel a názvov kódov z Accessu (migrácia 0035), aby kiosk mal rovnaké menu aj bez siete po reštarte.
+ * Neobsahuje osobné údaje ani kľúče. Neplatná alebo poškodená kópia sa berie ako žiadna (kiosk ostane pri pevnom menu).
+ */
+export async function loadKioskTerminalConfig(): Promise<TerminalConfig | null> {
+  return parseStoredTerminalConfig(await metaGet<unknown>(CONFIG_META));
+}
+export const saveKioskTerminalConfig = (config: TerminalConfig) => metaPut(CONFIG_META, config);
+export const clearKioskTerminalConfig = () => metaDelete(CONFIG_META);
+
+/** Zmaže lokálnu kópiu kariet aj konfigurácie (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
+export const clearKioskSnapshot = async () => {
+  await metaDelete(SYNC_META);
+  await metaDelete(CONFIG_META);
+};
 
 /**
  * Znovu-spárovanie zrušeného kiosku. Server zrušený kľúč už nikdy nepovolí (`kiosk_register` ho vráti ako zrušený), preto

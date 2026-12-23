@@ -456,11 +456,13 @@ class BezSyslogu(unittest.TestCase):
             "sys.modules['syslog'] = None\n"  # import syslog vyvolá ImportError, ako vo Windows
             "s = importlib.util.spec_from_file_location('virtualny_most', sys.argv[1])\n"
             "m = importlib.util.module_from_spec(s); sys.modules['virtualny_most'] = m; s.loader.exec_module(m)\n"
-            "print(m.most.msg_status((m.NAZOV_CITACKY,), False), m.most.TEXT_BEZ_CITACKY)\n"
+            "assert m.NAZOV_CITACKY in m.most.msg_status((m.NAZOV_CITACKY,), False)\n"
+            "assert m.most.TEXT_BEZ_CITACKY\n"
+            "print('OK')\n"  # len ASCII: výstup podprocesu sa vo Windows kóduje podľa národného nastavenia, nie UTF-8
         )
         vysledok = subprocess.run([sys.executable, "-I", "-c", kod, vm.__file__], capture_output=True, timeout=30)
         self.assertEqual(vysledok.returncode, 0, vysledok.stderr.decode("utf-8", "replace"))
-        self.assertIn(vm.NAZOV_CITACKY, vysledok.stdout.decode("utf-8", "replace"))
+        self.assertEqual(vysledok.stdout.strip(), b"OK")
 
 
 class Argumenty(unittest.TestCase):

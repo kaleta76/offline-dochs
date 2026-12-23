@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import unittest
 
@@ -445,6 +446,21 @@ class Obmedzenia(ZakladTestu):
         for server in self.most._servery:
             for sock in server.sockets:
                 self.assertEqual(sock.getsockname()[0], "127.0.0.1")
+
+
+class BezSyslogu(unittest.TestCase):
+    def test_nacita_sa_aj_tam_kde_nie_je_syslog(self):
+        """Windows nemá modul syslog: most sa musí načítať a poslať rovnaké správy ako inde."""
+        kod = (
+            "import importlib.util, sys\n"
+            "sys.modules['syslog'] = None\n"  # import syslog vyvolá ImportError, ako vo Windows
+            "s = importlib.util.spec_from_file_location('virtualny_most', sys.argv[1])\n"
+            "m = importlib.util.module_from_spec(s); sys.modules['virtualny_most'] = m; s.loader.exec_module(m)\n"
+            "print(m.most.msg_status((m.NAZOV_CITACKY,), False), m.most.TEXT_BEZ_CITACKY)\n"
+        )
+        vysledok = subprocess.run([sys.executable, "-I", "-c", kod, vm.__file__], capture_output=True, timeout=30)
+        self.assertEqual(vysledok.returncode, 0, vysledok.stderr.decode("utf-8", "replace"))
+        self.assertIn(vm.NAZOV_CITACKY, vysledok.stdout.decode("utf-8", "replace"))
 
 
 class Argumenty(unittest.TestCase):

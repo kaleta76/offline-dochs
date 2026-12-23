@@ -17,7 +17,7 @@ Bezpečnosť: oba porty počúvajú len na 127.0.0.1 a kontrolujú hlavičku Hos
 most); riadiace rozhranie odmieta požiadavky z prehliadača (hlavičky Origin a Sec-Fetch-Site), aby ho nemohla ovládať cudzia stránka.
 UID kariet sú vymyslené, do záznamov sa píšu len posledné 4 znaky a na disk sa nezapisujú. Nič sa neukladá.
 
-Bez cudzích knižníc (len štandardná knižnica Pythonu 3.12). Správy, kontrolu Host/Origin a texty preberá zo skutočného mosta, aby
+Bez cudzích knižníc (len štandardná knižnica Pythonu, beží na Linuxe aj vo Windows). Správy, kontrolu Host/Origin a texty preberá zo skutočného mosta, aby
 sa skúšal ten istý protokol. Spustenie:
 
   python3 -I tools/test_kiosk/virtualny_most.py --povolene https://ADRESA-STRANKY-KIOSKU
@@ -39,9 +39,21 @@ import secrets
 import signal
 import sys
 import time
+import types
 from collections import deque
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
+
+
+def _syslog_nahrada() -> types.ModuleType:
+    """Windows nemá modul syslog, ktorý skutočný most importuje na úrovni modulu. Most z neho používa len zápis do záznamu systému
+    (označenie lab-kiosk) a virtuálny most ho nepoužíva (píše na chybový výstup), preto stačí prázdna náhrada s rovnakými názvami."""
+    modul = types.ModuleType("syslog")
+    for meno, hodnota in (("LOG_ERR", 3), ("LOG_WARNING", 4), ("LOG_INFO", 6), ("LOG_PID", 1), ("LOG_LOCAL5", 168)):
+        setattr(modul, meno, hodnota)
+    modul.openlog = lambda *args, **kwargs: None
+    modul.syslog = lambda *args, **kwargs: None
+    return modul
 
 
 def _nacitaj_skutocny_most():
@@ -52,6 +64,10 @@ def _nacitaj_skutocny_most():
     spec = importlib.util.spec_from_file_location("citacka_most", cesta)
     if spec is None or spec.loader is None:
         raise ImportError(f"Nenašiel som skutočný most: {cesta}")
+    try:
+        import syslog  # noqa: F401
+    except ImportError:  # Windows
+        sys.modules["syslog"] = _syslog_nahrada()
     modul = importlib.util.module_from_spec(spec)
     sys.modules["citacka_most"] = modul
     spec.loader.exec_module(modul)
@@ -545,7 +561,10 @@ async def hlavna(args: argparse.Namespace) -> None:
     stop = asyncio.Event()
     slucka = asyncio.get_running_loop()
     for cislo in (signal.SIGTERM, signal.SIGINT):
-        slucka.add_signal_handler(cislo, stop.set)
+        try:
+            slucka.add_signal_handler(cislo, stop.set)
+        except NotImplementedError:  # Windows: ukončenie cez Ctrl+C (KeyboardInterrupt v asyncio.run) alebo zastavením procesu
+            pass
     vm = VirtualnyMost(args.port, args.riadiaci_port, args.povolene, Zapis())
     await vm.spusti()
     try:
@@ -555,4 +574,11 @@ async def hlavna(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(hlavna(argumenty()))
+    try:
+        sys.stderr.reconfigure(errors="replace")  # konzola s inou znakovou sadou (Windows) nesmie zhodiť zápis diakritiky
+    except (AttributeError, ValueError):
+        pass
+    try:
+        asyncio.run(hlavna(argumenty()))
+    except KeyboardInterrupt:
+        pass

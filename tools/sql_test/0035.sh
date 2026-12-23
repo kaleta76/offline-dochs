@@ -39,6 +39,13 @@ if ! grep -q "Migrácia 0035 potrebuje migráciu 0024" <<<"$OUT"; then echo "CHY
 echo "OK: 0035 bez migrácie 0024 sa správne odmietla"
 # 3. Hlavný beh: základ, reťazec kiosku, skutočná settings_versions a funkcie verzií, príprava, 0035 (dvakrát), testy, návrat (dvakrát), kontrola, znova 0035, kontrola.
 # Kontroly pred a po (len čítanie) sa spúšťajú aj tu, aby sa overilo, že sa dajú vykonať.
-exec "$HERE/run.sh" "${ZAKLAD[@]}" "${KIOSK[@]}" "$HERE/0035_nahrad_stub.sql" "$SV" "$FN" "$HERE/0035_priprava.sql" "$M/0035_kontrola_pred.sql" \
+OUT=$(PGTEST_SHOW=1 "$HERE/run.sh" "${ZAKLAD[@]}" "${KIOSK[@]}" "$HERE/0035_nahrad_stub.sql" "$SV" "$FN" "$HERE/0035_priprava.sql" "$M/0035_kontrola_pred.sql" \
   "$M/0035_kiosk_konfiguracia_terminalu.sql" "$M/0035_kiosk_konfiguracia_terminalu.sql" "$HERE/0035_testy.sql" "$M/0035_kontrola_po.sql" \
-  "$M/0035_spat_zachranny.sql" "$M/0035_spat_zachranny.sql" "$HERE/0035_po_navrate.sql" "$M/0035_kiosk_konfiguracia_terminalu.sql" "$HERE/0035_po_znova.sql"
+  "$M/0035_spat_zachranny.sql" "$M/0035_spat_zachranny.sql" "$HERE/0035_po_navrate.sql" "$M/0035_kiosk_konfiguracia_terminalu.sql" "$HERE/0035_po_znova.sql")
+echo "$OUT"
+# Kontrola po musí pri funkcii kiosk_terminal_config ukázať vo všetkých piatich stĺpcoch „t“ (SECURITY DEFINER, prázdny search_path, anon, authenticated, PUBLIC nesmie):
+# výraz kontroly sa už raz pomýlil (porovnával text „=X/“, ktorý nájde aj anon=X/), preto sa výpis kontroluje tu.
+if ! grep -Eq 'kiosk_terminal_config\(text\) +\| t +\| t +\| t +\| t +\| t *$' <<<"$OUT"; then
+  echo "CHYBA: kontrola po migrácii 0035 neukázala vo všetkých stĺpcoch „t“ pri funkcii kiosk_terminal_config"; exit 1
+fi
+echo "OK: kontrola po migrácii 0035 ukazuje správne práva funkcie"

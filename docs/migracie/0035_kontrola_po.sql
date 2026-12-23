@@ -7,7 +7,7 @@ SELECT p.oid::regprocedure::text AS funkcia, p.prosecdef AS security_definer,
        'search_path=""' = ANY (coalesce(p.proconfig, ARRAY[]::text[])) AS prazdny_search_path,
        has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_moze,
        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_moze,
-       coalesce(p.proacl::text, 'NULL') NOT LIKE '%=X/%' AS public_nesmie
+       NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_nesmie
   FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'kiosk_terminal_config';
 -- 2. Zostáva beze zmeny: kiosk_sync a kiosk_punch majú naďalej práva pre anon a authenticated.
 SELECT p.proname AS funkcia, has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_moze

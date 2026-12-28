@@ -2,20 +2,20 @@
 
 ## Balík 2.21.0
 Nariadený nadčas, príplatky a mesačný výkaz. Pravidlá potvrdila majiteľka 28. 12. 2026.
-- **Príkazy na nadčas** (karta 6, `mod_UI_Nadcas` 1.0.0): zamestnanec alebo viac zamestnancov, obdobie, číslo spisu, dôvod, prestávka. Príkaz sa nemaže, len zruší. Bez čísla spisu sa mesiac s nadčasom neuzavrie.
-- **Výpočet** (`mod_24_Nadcas` 1.0.0, `mod_08_UdalostiDna` 1.7.0): zamestnanec označí čas prerušením č. 3 „Nadčas“. Bez príkazu je to bežná práca (aj orezanie oknom práce). S príkazom sa najprv plní denný fond, nadčas je len čas nad ním; z bežného salda sa vyníma.
+- **Príkazy na nadčas** (karta 6, `mod_UI_Nadcas` 1.0.1): zamestnanec alebo viac zamestnancov, obdobie, číslo spisu, dôvod, prestávka. Príkaz sa nemaže, len zruší. Bez čísla spisu sa mesiac s nadčasom neuzavrie.
+- **Výpočet** (`mod_24_Nadcas` 1.0.1, `mod_08_UdalostiDna` 1.7.0): zamestnanec označí čas prerušením č. 3 „Nadčas“. Bez príkazu je to bežná práca (aj orezanie oknom práce). S príkazom sa najprv plní denný fond, nadčas je len čas nad ním; z bežného salda sa vyníma.
 - **Príplatky** noc, sobota a nedeľa, sviatok len s príkazom. Príplatok za sviatok patrí za celú prácu dňa s príkazom, aj keď deň nie je voľný a nadčas nevznikol (napr. 8. 5. 2026); taký deň netreba označiť tlačidlom Nadčas.
-- **Nadčasy mesiaca** (karta 6): chýbajúci fond sa vyrovná z nadčasu v pracovný deň, potom zo soboty a nedele (HR môže zmeniť). HR zadá hodiny náhradného voľna, 0 = všetko preplatiť; berú sa najprv z nadčasu v pracovný deň. Celé hodiny až za mesiac, každý stĺpec zvlášť.
-- **Výkaz** (`mod_25_NadcasVykaz` 1.0.0, zostava `rptNadcasVykaz`): A4 na šírku, jeden na osobu a mesiac, tlač všetkých naraz, strana 2 pri každom. Stĺpce pohotovosti sú prázdne na ručné doplnenie (na dopísanie do dní bez nadčasu zapnite nastavenie „Výkaz vypíše každý deň mesiaca“).
+- **Nadčasy mesiaca** (karta 6): chýbajúci fond sa vyrovná z nadčasu v pracovný deň, potom zo soboty a nedele (HR môže zmeniť). HR zadá hodiny náhradného voľna, 0 = všetko preplatiť; berú sa najprv z nadčasu v pracovný deň. Voľno za prácu vo sviatok sa zadáva zvlášť a uberá z príplatku za sviatok; príplatky za noc, sobotu a nedeľu ostávajú. Voľno je hodina za hodinu. Celé hodiny až za mesiac, každý stĺpec zvlášť.
+- **Výkaz** (`mod_25_NadcasVykaz` 1.0.1, zostava `rptNadcasVykaz`): A4 na šírku, jeden na osobu a mesiac, tlač všetkých naraz, strana 2 pri každom. Stĺpce pohotovosti sú prázdne na ručné doplnenie (na dopísanie do dní bez nadčasu zapnite nastavenie „Výkaz vypíše každý deň mesiaca“).
 - **Nastavenia nadčasov** (karta 5): noc, prestávka cez víkend a sviatok, zaokrúhlenie, príplatky za čas použitý na fond, sadzby, názvy stĺpcov, útvar, podpisy, texty strany 2 (najviac 2000 znakov). Útvar a texty strany 2 sú prázdne, zadá ich HR.
 - **Nadčas cez polnoc**: s príkazom na deň začiatku sa rozdelí o 24:00, ak je prvé razenie ďalšieho dňa odchod. Časť po polnoci patrí ďalšiemu dňu, v pracovný deň teda najprv plní jeho fond.
 - **Opravené chyby**: Príchod a Nadčas v tej istej minúte už nestratia interval; Nadčas ukončený Odchodom nie je anomália (výpočet ani editor); Nadčas dlhý 6 hodín a viac sa už nepočíta ako celý denný fond (v sobotu 0).
 - **Záznam o dochádzke**: „Uzn.nad.“ je uznaný nadčas (predtým súčet kladných sáld), „Nadčas pl.“ sú hodiny na preplatenie (predtým vždy 00:00), „Stav“ zahŕňa fond vyrovnaný z nadčasu. „Nadčas“ ostáva súčtom kladných denných sáld.
 - **Uzávierka**: výsledok nadčasu vstupuje do kontrolného kódu mesiaca. Mesiace bez nadčasu a staršie uzávierky majú kód rovnaký. Voľby v okne Nadčasy mesiaca preto urobte pred tlačou Záznamu o dochádzke. Kontrola pred uzávierkou vypíše označený nadčas bez príkazu a príkaz bez nadčasu.
 - **Tabuľky** (len nové): `NadcasPrikazy`, `NadcasDni`, `NadcasMesiac`, `NadcasNastavenia`, `NadcasVykaz`. Import zo staršej databázy prenesie príkazy, voľby a nastavenia.
-- **Čo to nerobí**: `contract/` sa nemení. Terminál príkazy nepozná, preto je jeho saldo v deň s nadčasom iné ako v HR. Tlačidlo „Nadčas“ zapne HR na karte 5 pri prerušení 3 a vytvorí novú konfiguráciu. Výkaz náhradného voľna nie je (chýba vzor).
+- **Čo to nerobí**: `contract/` sa nemení. Terminál príkazy nepozná, preto je jeho saldo v deň s nadčasom iné ako v HR. Tlačidlo „Nadčas“ zapne HR na karte 5 pri prerušení 3 a vytvorí novú konfiguráciu. Výkaz náhradného voľna (chýba vzor) ani jeho konto s prenosom medzi mesiacmi nie sú; „NV z m.m.“ a „Prenos NV“ ostávajú 00:00.
 - **Pozor**: ak zamestnanec odíde 13:00 a večer stlačí najprv Príchod a potom Nadčas, čas 13:00 až príchod sa podľa nastavenia „Odchod bez dôvodu“ berie ako obed. Pri večernom nadčase stačí stlačiť Nadčas. V editore dňa ostáva pri nadčase cez polnoc značka „!“.
-- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_nadcas.py` spúšťa skutočné výpočtové funkcie z modulov v LibreOffice Basic (18 skúšok vrátane všetkých príkladov zo zadania).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_nadcas.py` spúšťa skutočné výpočtové funkcie z modulov v LibreOffice Basic (19 skúšok vrátane všetkých príkladov zo zadania).
 - **Neoverené v skutočnom Accesse**: kompilácia, tabuľky, okná, zostava, uzávierka, import. Zaokrúhlenie začatej hodiny a prestávku treba potvrdiť v mzdovej učtárni.
 
 ## Balík 2.20.0

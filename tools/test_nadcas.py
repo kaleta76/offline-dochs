@@ -104,6 +104,9 @@ Dim v As TVyrovnanie
 VyrovnajMesiac sal, n1, n2, r2, nv, z, v
 Mesiac = v.Chyba & "|" & v.Fond1 & "|" & v.Fond2 & "|" & (v.Cele1 - v.NV1) & "|" & (v.Cele2 - v.NV2) & "|" & v.NV1 & "|" & v.NV2
 End Function
+Public Function Volno(a As Long, b As Long) As Long
+Volno = PouzitelneVolno(a, b)
+End Function
 Public Function HM(s As String) As Long
 HM = CitajHM(s)
 End Function
@@ -132,7 +135,7 @@ def zdroj():
         s += cast(m8, "Function", n)
     for n in ("PridajUsek", "RozdelDen", "VyrovnajMesiac", "RozdelPolnoc"):
         s += cast(m24, "Sub", n)
-    for n in ("CitajHM", "Prekryv", "NocneMinuty", "CeleHodiny", "KonciNadcasom"):
+    for n in ("CitajHM", "Prekryv", "NocneMinuty", "CeleHodiny", "PouzitelneVolno", "KonciNadcasom"):
         s += cast(m24, "Function", n)
     s += VOLANIA
     for meno, hodnota in re.findall(r"^Public Const (\w+) As Long = (\d+)", m24, re.M):
@@ -283,6 +286,9 @@ class Nadcas(unittest.TestCase):
         self.assertEqual(m(-600, 120, 60, -1, 0, 0), "600|120|60|0|0|0|0")
         self.assertEqual(m(0, 180, 300, -1, 4, 0), "0|0|0|0|4|3|1")
         self.assertEqual(m(0, 180, 300, -1, 99, 0), "0|0|0|0|0|3|5")
+
+    def test_volno_za_sviatok(self):
+        self.assertEqual([self.volaj("Volno", *x) for x in ((0, 8), (3, 8), (8, 8), (9, 8), (-1, 8), (2, 0))], [0, 3, 8, 8, 0, 0])
 
     def test_citanie_casu(self):
         for t, v in (("22:00", 1320), ("1:30", 90), ("4", 240), ("", -1), ("1:5", -1), ("1,5", -1), ("-1:00", -1), ("a", -1), ("1:75", -1)):

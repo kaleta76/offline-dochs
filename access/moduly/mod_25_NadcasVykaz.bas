@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_25_NadcasVykaz"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -81,7 +81,7 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Set rpt = CreateReport
     strR = rpt.Name
     rpt.RecordSource = "SELECT V.*, M.ChybaFondMin, M.Nadcas1Min, M.Nadcas2Min, M.Fond1Min, M.Fond2Min, M.NV1Hod, M.NV2Hod, M.Preplatit1Hod, M.Preplatit2Hod, " & _
-        "M.NocSpolu, M.SobNedSpolu, M.SviatokSpolu, M.NocMin, M.SobNedMin, M.SviatokMin, M.NocHod, M.SobNedHod, M.SviatokHod, " & _
+        "M.NocSpolu, M.SobNedSpolu, M.SviatokSpolu, M.NocMin, M.SobNedMin, M.SviatokMin, M.NocHod, M.SobNedHod, M.SviatokHod, M.NVSviatokHod, " & _
         "IIf(Nz(Z.CeleMeno,'')<>'', Z.CeleMeno, Trim(Nz(Z.Titul,'') & ' ' & Nz(Z.Meno,'') & ' ' & Nz(Z.Priezvisko,''))) AS MenoZam " & _
         "FROM (NadcasVykaz AS V INNER JOIN NadcasMesiac AS M ON (V.OsobneCislo = M.OsobneCislo) AND (V.Rok = M.Rok) AND (V.Mesiac = M.Mesiac)) " & _
         "LEFT JOIN Zamestnanci AS Z ON V.OsobneCislo = Z.OsobneCislo;"
@@ -141,7 +141,7 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("StlpecSobNed"), mod_24_Nadcas.NcNastavenie("SadzbaSobNed"), "CasSobNed", "HodSobNed", _
                  "=NcHM([SobNedSpolu])", "=NcSucet([SobNedSpolu],[SobNedMin])", "=NcHM([SobNedMin])", "", "=[SobNedHod]")
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("StlpecSviatok"), mod_24_Nadcas.NcNastavenie("SadzbaSviatok"), "CasSviatok", "HodSviatok", _
-                 "=NcHM([SviatokSpolu])", "=NcSucet([SviatokSpolu],[SviatokMin])", "=NcHM([SviatokMin])", "", "=[SviatokHod]")
+                 "=NcHM([SviatokSpolu])", "=NcSucet([SviatokSpolu],[SviatokMin])", "=NcHM([SviatokMin])", "=[NVSviatokHod]", "=[SviatokHod]")
     Call Popis(strR, SEK_HLAVA, mX, 1250, 1850, 850, "Dôvod", 8, True, True, 2)
     Call Pole(strR, acDetail, mX, 0, 1850, 230, "Dovod", 7, False, 1)
 
@@ -153,7 +153,7 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Next v
     Call Popis(strR, SEK_PATA, 0, 1330, 7000, 260, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
     Call Pole(strR, SEK_PATA, 7050, 1320, 900, 260, "=NcHM([ChybaFondMin])", 8, True)
-    Call Popis(strR, SEK_PATA, 8100, 1330, 7500, 260, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku.", 7)
+    Call Popis(strR, SEK_PATA, 8100, 1330, 7500, 260, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
     For i = 1 To 3
         Call Popis(strR, SEK_PATA, (i - 1) * 5200, 1950, 4900, 300, mod_24_Nadcas.NcNastavenie("Podpis" & i) & ": ______________________________", 9)
         Call Popis(strR, SEK_PATA, (i - 1) * 5200, 2270, 4900, 300, "Dátum: ____________", 9)

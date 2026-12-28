@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_24_Nadcas"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -15,7 +15,9 @@ Option Explicit
 '   - Chýbajúci fond mesiaca (záporné bežné saldo) sa vyrovná z nadčasu: najprv z pracovných dní, potom zo sobôt a nedieľ;
 '     HR môže určiť, koľko sa vezme zo sobôt a nedieľ.
 '   - Hodiny sa zaokrúhlia až za mesiac, v každom stĺpci zvlášť. HR zadá, koľko hodín bude náhradné voľno (0 = všetko preplatiť);
-'     berie sa najprv z nadčasu v pracovný deň. Príplatky ostávajú aj pri náhradnom voľne.
+'     berie sa najprv z nadčasu v pracovný deň. Voľno je vždy hodina za hodinu.
+'   - Voľno za prácu vo sviatok volí HR zvlášť: tieto hodiny sa odpočítajú z príplatku za sviatok. Nadčas vo sviatok má teda dve
+'     nezávislé voľby. Príplatky za noc, sobotu a nedeľu ostávajú aj pri voľne.
 '   - Príplatok za sviatok patrí za celú nariadenú prácu dňa, ktorý má v okne Sviatky príplatok, aj keď deň nie je voľný a nadčas nevznikol.
 '   - Nadčas cez polnoc sa rozdelí o 24:00, ak je na deň začiatku platný príkaz a prvé razenie ďalšieho dňa je odchod.
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
@@ -92,7 +94,7 @@ Public Sub ZabezpecTabulky(ByRef db As DAO.Database)
         db.Execute "CREATE TABLE " & TBL_MESIAC & " (ID AUTOINCREMENT PRIMARY KEY, OsobneCislo TEXT(20), Rok LONG, Mesiac LONG, SaldoMin LONG, " & _
                    "ChybaFondMin LONG, Nadcas1Min LONG, Nadcas2Min LONG, Fond1Min LONG, Fond2Min LONG, RucneFond2 LONG, NVHodiny LONG, " & _
                    "NV1Hod LONG, NV2Hod LONG, Preplatit1Hod LONG, Preplatit2Hod LONG, NocSpolu LONG, SobNedSpolu LONG, SviatokSpolu LONG, " & _
-                   "NocMin LONG, SobNedMin LONG, SviatokMin LONG, NocHod LONG, SobNedHod LONG, SviatokHod LONG, Zmenil TEXT(50), ZmeneneDna DATETIME)", dbFailOnError
+                   "NocMin LONG, SobNedMin LONG, SviatokMin LONG, NocHod LONG, SobNedHod LONG, SviatokHod LONG, NVSviatokHodiny LONG, NVSviatokHod LONG, Zmenil TEXT(50), ZmeneneDna DATETIME)", dbFailOnError
         db.Execute "CREATE UNIQUE INDEX idxNM_OC_RM ON " & TBL_MESIAC & " (OsobneCislo, Rok, Mesiac)", dbFailOnError
     End If
     If Not mod_00_Common.TabulkaExistujeDB(db, TBL_NAST) Then
@@ -345,6 +347,12 @@ Public Function CeleHodiny(ByVal lMin As Long, ByVal lRezim As Long) As Long
     End Select
 End Function
 
+' Hodiny náhradného voľna, ktoré sa dajú použiť: zadané, najviac však celé hodiny mesiaca.
+Public Function PouzitelneVolno(ByVal lZadane As Long, ByVal lCele As Long) As Long
+    PouzitelneVolno = IIf(lZadane < lCele, lZadane, lCele)
+    If PouzitelneVolno < 0 Then PouzitelneVolno = 0
+End Function
+
 '-------------------------------------------------------------------------------
 ' Vyrovnanie mesiaca. lRucne2 = koľko minút na fond vziať zo sobôt a nedieľ (-1 = automaticky: najprv z pracovných dní).
 ' lNV = hodiny náhradného voľna zadané HR. Hodnoty mimo možností sa orežú; upozorní na ne ChybaPredUzavretim.
@@ -537,7 +545,7 @@ End Function
 Public Sub PrepocitajMesiacNadcasu(ByRef db As DAO.Database, ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long)
     Dim rs As DAO.Recordset, rsM As DAO.Recordset, lN1 As Long, lN2 As Long, lSaldo As Long, lOzn As Long, v As TVyrovnanie
     Dim lNoc As Long, lSN As Long, lSv As Long, lNoc0 As Long, lSN0 As Long, lSv0 As Long, lR As Long, lNV As Long, lZaokr As Long, nRiad As Long
-    Dim lZ1 As Long, lZ2 As Long, lUber As Long, lMin As Long, lZost As Long, lPom As Long, strKde As String, lNO As Long, lND As Long
+    Dim lZ1 As Long, lZ2 As Long, lUber As Long, lMin As Long, lZost As Long, lPom As Long, strKde As String, lNO As Long, lND As Long, lNVSv As Long, lCeleSv As Long
     If Not mod_00_Common.TabulkaExistujeDB(db, TBL_MESIAC) Then Exit Sub
     strKde = "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Rok = " & iRok & " AND Mesiac = " & iMes
     lSaldo = SucetDni(db, "SaldoMin", strOC, iRok, iMes)
@@ -558,8 +566,9 @@ Public Sub PrepocitajMesiacNadcasu(ByRef db As DAO.Database, ByVal strOC As Stri
     If Not rsM.EOF Then
         If Not IsNull(rsM!RucneFond2) Then lR = CLng(rsM!RucneFond2)
         lNV = CLng(Nz(rsM!NVHodiny, 0))
+        lNVSv = CLng(Nz(rsM!NVSviatokHodiny, 0))
     End If
-    If nRiad = 0 And (rsM.EOF Or (lR < 0 And lNV = 0)) Then
+    If nRiad = 0 And (rsM.EOF Or (lR < 0 And lNV = 0 And lNVSv = 0)) Then
         ' bez nadčasu a bez volieb HR riadok netreba
         If Not rsM.EOF Then rsM.Delete
         rsM.Close: rs.Close
@@ -602,6 +611,7 @@ Public Sub PrepocitajMesiacNadcasu(ByRef db As DAO.Database, ByVal strOC As Stri
         rsM!Rok = iRok
         rsM!Mesiac = iMes
         rsM!NVHodiny = 0
+        rsM!NVSviatokHodiny = 0
     Else
         rsM.Edit
     End If
@@ -623,7 +633,9 @@ Public Sub PrepocitajMesiacNadcasu(ByRef db As DAO.Database, ByVal strOC As Stri
     rsM!SviatokMin = lSv
     rsM!NocHod = CeleHodiny(lNoc, lZaokr)
     rsM!SobNedHod = CeleHodiny(lSN, lZaokr)
-    rsM!SviatokHod = CeleHodiny(lSv, lZaokr)
+    lCeleSv = CeleHodiny(lSv, lZaokr)
+    rsM!NVSviatokHod = PouzitelneVolno(lNVSv, lCeleSv)
+    rsM!SviatokHod = lCeleSv - PouzitelneVolno(lNVSv, lCeleSv)
     rsM.Update
     rsM.Close
     db.Execute "UPDATE DochadzkaMesiacSumar SET NadcasMin = " & lOzn & ", UznanyNadcasMin = " & (lN1 + lN2) & ", StavMesiacaMin = " & (lSaldo + v.Fond1 + v.Fond2) & _
@@ -631,9 +643,10 @@ Public Sub PrepocitajMesiacNadcasu(ByRef db As DAO.Database, ByVal strOC As Stri
 End Sub
 
 '-------------------------------------------------------------------------------
-' Voľby HR pre mesiac zamestnanca. vRucne2 = Null (automaticky) alebo minúty zo sobôt a nedieľ na chýbajúci fond. Vráti chybovú správu, prázdna = OK.
+' Voľby HR pre mesiac zamestnanca. vRucne2 = Null (automaticky) alebo minúty zo sobôt a nedieľ na chýbajúci fond.
+' lNV = hodiny náhradného voľna za nadčas, lNVSv = hodiny náhradného voľna za prácu vo sviatok. Vráti chybovú správu, prázdna = OK.
 '-------------------------------------------------------------------------------
-Public Function UlozVyrovnanie(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long, ByVal vRucne2 As Variant, ByVal lNV As Long) As String
+Public Function UlozVyrovnanie(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long, ByVal vRucne2 As Variant, ByVal lNV As Long, ByVal lNVSv As Long) As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, v As TVyrovnanie, lR As Long, lZaokr As Long
     Call mod_18_Uzavierka.ResetCache
@@ -648,12 +661,15 @@ Public Function UlozVyrovnanie(ByVal strOC As String, ByVal iRok As Long, ByVal 
     If lR >= 0 And lR <> v.Fond2 Then
         UlozVyrovnanie = "Zo sobôt a nedieľ sa na chýbajúci fond nedá vziať " & NcHM(lR) & " (najbližšia možná hodnota je " & NcHM(v.Fond2) & ")."
     ElseIf lNV < 0 Or lNV > v.Cele1 + v.Cele2 Then
-        UlozVyrovnanie = "Náhradné voľno môže mať 0 až " & (v.Cele1 + v.Cele2) & " hodín."
+        UlozVyrovnanie = "Náhradné voľno za nadčas môže mať 0 až " & (v.Cele1 + v.Cele2) & " hodín."
+    ElseIf lNVSv < 0 Or lNVSv > CeleHodiny(CLng(Nz(rs!SviatokMin, 0)), lZaokr) Then
+        UlozVyrovnanie = "Náhradné voľno za sviatok môže mať 0 až " & CeleHodiny(CLng(Nz(rs!SviatokMin, 0)), lZaokr) & " hodín."
     End If
     If Len(UlozVyrovnanie) > 0 Then rs.Close: Exit Function
     rs.Edit
     If lR >= 0 Then rs!RucneFond2 = lR Else rs!RucneFond2 = Null
     rs!NVHodiny = lNV
+    rs!NVSviatokHodiny = lNVSv
     rs!Zmenil = mod_00_Common.Uzivatel()
     rs!ZmeneneDna = Now
     rs.Update
@@ -803,6 +819,8 @@ Public Function ChybaPredUzavretim(ByRef db As DAO.Database, ByVal strOC As Stri
     If Not rs.EOF Then
         If CLng(Nz(rs!NVHodiny, 0)) <> CLng(Nz(rs!NV1Hod, 0)) + CLng(Nz(rs!NV2Hod, 0)) Then
             ChybaPredUzavretim = "Zadané náhradné voľno (" & CLng(Nz(rs!NVHodiny, 0)) & " h) je viac než nadčas mesiaca (karta 6, Nadčasy mesiaca)."
+        ElseIf CLng(Nz(rs!NVSviatokHodiny, 0)) <> CLng(Nz(rs!NVSviatokHod, 0)) Then
+            ChybaPredUzavretim = "Zadané náhradné voľno za sviatok (" & CLng(Nz(rs!NVSviatokHodiny, 0)) & " h) je viac než práca vo sviatok (karta 6, Nadčasy mesiaca)."
         ElseIf Not IsNull(rs!RucneFond2) Then
             If CLng(rs!RucneFond2) <> CLng(Nz(rs!Fond2Min, 0)) Then ChybaPredUzavretim = "Ručný odpočet zo sobôt a nedieľ na chýbajúci fond už nesedí (karta 6, Nadčasy mesiaca)."
         End If

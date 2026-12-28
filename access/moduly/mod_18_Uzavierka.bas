@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_18_Uzavierka"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -459,7 +459,7 @@ Public Function SpocitajSucty(ByRef db As DAO.Database, ByVal strOC As String, B
         rs.Close
         Set rs = db.OpenRecordset("SELECT * FROM NadcasMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & _
                                   " AND Rok = " & iRok & " AND Mesiac = " & iMes & ";", dbOpenSnapshot)
-        Call HashRs(rs, "M", Array("ChybaFondMin", "Fond1Min", "Fond2Min", "NV1Hod", "NV2Hod", "Preplatit1Hod", "Preplatit2Hod", "NocHod", "SobNedHod", "SviatokHod"))
+        Call HashRs(rs, "M", Array("ChybaFondMin", "Fond1Min", "Fond2Min", "NV1Hod", "NV2Hod", "Preplatit1Hod", "Preplatit2Hod", "NocHod", "SobNedHod", "SviatokHod", "NVSviatokHod"))
         rs.Close
     End If
     sVyp = HashVysledok()

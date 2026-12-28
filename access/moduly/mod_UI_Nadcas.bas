@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -292,19 +292,21 @@ Private Sub VytvorMesiac()
     Set frm = mod_UI_Spolocne.DlgNovyFormular("Nadčasy mesiaca", 15300, 8300, t)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 100, 14700, 400, "Nadčasy mesiaca, náhradné voľno a výkaz", 13, True, FARBA_NADPIS)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 540, 14700, 700, _
-        "Postup: 1. zadajte príkazy, 2. prepočítajte mesiac, 3. pri zamestnancovi určte odpočet na chýbajúci fond a hodiny náhradného voľna, 4. vytlačte Záznam o dochádzke a výkaz, 5. mesiac uzavrite. " & _
+        "Postup: 1. zadajte príkazy, 2. prepočítajte mesiac, 3. pri zamestnancovi určte odpočet na chýbajúci fond a hodiny voľna (zvlášť za nadčas a za sviatok), 4. vytlačte Záznam o dochádzke a výkaz, 5. mesiac uzavrite. " & _
         "Chýbajúci fond sa berie najprv z nadčasu v pracovný deň; ak má byť zo soboty a nedele, zadajte koľko.", 9, False, RGB(60, 60, 60))
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 1340, 900, 300, "Mesiac:", 10, True)
     Call mod_UI_Spolocne.DlgVyber(t, "cboNmMesiac", 1250, 1300, 2400, mod_UI_Spolocne.ZoznamMesiacovRowSource(), "=Nm_ObnovUI()")
-    vS = Array(950, 2100, 1000, 1000, 1000, 1000, 1000, 900, 1100, 1300, 3350)
-    Call Hlavicka(t, 1760, Array("Os. číslo", "Zamestnanec", "PD", "SO, NE", "Chýba fond", "Fond z PD", "z SO, NE", "Náhr. v.", "Preplatiť", "Noc/SN/sv.", "Upozornenie"), vS)
+    vS = Array(950, 2100, 1000, 1000, 1000, 1000, 1000, 1200, 1100, 1300, 3050)
+    Call Hlavicka(t, 1760, Array("Os. číslo", "Zamestnanec", "PD", "SO, NE", "Chýba fond", "Fond z PD", "z SO, NE", "Voľno N+sv.", "Preplatiť", "Noc/SN/sv.", "Upozornenie"), vS)
     Call Zoznam(t, "lstNmZoznam", 2020, 14700, 3700, vS, 0, "=Nm_VyberUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(t, "lblNmKto", 300, 5850, 14700, 300, "", 10, True, FARBA_NADPIS)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 5600, 300, "Na chýbajúci fond zo soboty a nedele (H:MM, prázdne = automaticky):")
-    Call mod_UI_Spolocne.DlgPole(t, "txtNmFond2", 6000, 6240, 1100)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 7600, 6280, 3700, 300, "Náhradné voľno, hodiny (0 = preplatiť):")
-    Call mod_UI_Spolocne.DlgPole(t, "txtNmNV", 11400, 6240, 900)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 5600, 300, "Na chýbajúci fond zo SO, NE (H:MM, prázdne = auto):")
+    Call mod_UI_Spolocne.DlgPole(t, "txtNmFond2", 4850, 6240, 900)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 5950, 6280, 3900, 300, "Voľno v hodinách (0 = preplatiť): za nadčas")
+    Call mod_UI_Spolocne.DlgPole(t, "txtNmNV", 9900, 6240, 700)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 10750, 6280, 1050, 300, "za sviatok")
+    Call mod_UI_Spolocne.DlgPole(t, "txtNmNVSv", 11850, 6240, 700)
     Set ctl = mod_UI_Spolocne.DlgTlacidlo(t, "btnNmUloz", 12700, 6200, 2300, "&Uložiť voľby", "=Nm_UlozUI()", True, 420)
     ctl.Default = True
 
@@ -364,7 +366,7 @@ Public Function Nm_ObnovUI() As Boolean
             s = s & Bunka("") & Bunka("") & Bunka("") & Bunka("") & Bunka("") & Bunka("") & Bunka("") & Bunka("")
         Else
             s = s & Bunka(NcHM(rs!Nadcas1Min)) & Bunka(NcHM(rs!Nadcas2Min)) & Bunka(NcHM(rs!ChybaFondMin)) & Bunka(NcHM(rs!Fond1Min)) & Bunka(NcHM(rs!Fond2Min)) & _
-                Bunka(CLng(Nz(rs!NV1Hod, 0)) + CLng(Nz(rs!NV2Hod, 0)) & " h") & Bunka(rs!Preplatit1Hod & " + " & rs!Preplatit2Hod & " h") & _
+                Bunka(CLng(Nz(rs!NV1Hod, 0)) + CLng(Nz(rs!NV2Hod, 0)) & " + " & CLng(Nz(rs!NVSviatokHod, 0)) & " h") & Bunka(rs!Preplatit1Hod & " + " & rs!Preplatit2Hod & " h") & _
                 Bunka(rs!NocHod & " / " & rs!SobNedHod & " / " & rs!SviatokHod)
         End If
         rs.Close
@@ -375,6 +377,7 @@ Public Function Nm_ObnovUI() As Boolean
     frm!lblNmKto.Caption = ""
     frm!txtNmFond2 = Null
     frm!txtNmNV = Null
+    frm!txtNmNVSv = Null
     frm!lblNmStav.Caption = IIf(Date <= DateSerial(lRok, lMes + 1, 0), "Mesiac sa ešte neskončil: chýbajúci fond zahŕňa aj zostávajúce dni.", "")
     Nm_ObnovUI = True
     Exit Function
@@ -391,10 +394,12 @@ Public Function Nm_VyberUI() As Boolean
     frm!lblNmKto.Caption = strOC & "  " & MenoZam(strOC)
     frm!txtNmFond2 = Null
     frm!txtNmNV = 0
+    frm!txtNmNVSv = 0
     Set rs = CurrentDb.OpenRecordset("SELECT * FROM NadcasMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Rok = " & lRok & " AND Mesiac = " & lMes & ";", dbOpenSnapshot)
     If Not rs.EOF Then
         If Not IsNull(rs!RucneFond2) Then frm!txtNmFond2 = NcHM(rs!RucneFond2)
         frm!txtNmNV = CLng(Nz(rs!NVHodiny, 0))
+        frm!txtNmNVSv = CLng(Nz(rs!NVSviatokHodiny, 0))
     End If
     rs.Close
     frm!lblNmStav.Caption = Left$(mod_24_Nadcas.Upozornenia(CurrentDb, strOC, lRok, lMes, n), 400)
@@ -404,9 +409,22 @@ Chyba:
     Call Hlas("Nm_VyberUI")
 End Function
 
+' Celé hodiny z poľa; prázdne = 0.
+Private Function CitajHodiny(ByVal vText As Variant, ByRef lHod As Long) As Boolean
+    Dim s As String, i As Long
+    s = Trim$(CStr(Nz(vText, "")))
+    lHod = 0
+    If Len(s) > 4 Then Exit Function
+    For i = 1 To Len(s)
+        If InStr("0123456789", Mid$(s, i, 1)) = 0 Then Exit Function
+    Next i
+    If Len(s) > 0 Then lHod = CLng(s)
+    CitajHodiny = True
+End Function
+
 Public Function Nm_UlozUI() As Boolean
     On Error GoTo Chyba
-    Dim frm As Form, lRok As Long, lMes As Long, strOC As String, vFond As Variant, strNV As String, strE As String
+    Dim frm As Form, lRok As Long, lMes As Long, strOC As String, vFond As Variant, lNV As Long, lNVSv As Long, strE As String
     Set frm = Forms(FRM_NM)
     strOC = CStr(Nz(frm!lstNmZoznam.Value, ""))
     If Len(strOC) = 0 Or Not mod_UI_Spolocne.ObdobieZVyberu(frm!cboNmMesiac, lRok, lMes) Then MsgBox "Vyberte zamestnanca zo zoznamu.", vbExclamation, NADPIS_MSG: Exit Function
@@ -415,9 +433,8 @@ Public Function Nm_UlozUI() As Boolean
         vFond = CitajHM(CStr(frm!txtNmFond2.Value))
         If vFond < 0 Then MsgBox "Zadajte čas v tvare H:MM, napríklad 1:30.", vbExclamation, NADPIS_MSG: Exit Function
     End If
-    strNV = Trim$(CStr(Nz(frm!txtNmNV.Value, "0")))
-    If Not IsNumeric(strNV) Or InStr(strNV, ",") > 0 Or InStr(strNV, ".") > 0 Then MsgBox "Náhradné voľno zadajte v celých hodinách.", vbExclamation, NADPIS_MSG: Exit Function
-    strE = mod_24_Nadcas.UlozVyrovnanie(strOC, lRok, lMes, vFond, CLng(strNV))
+    If Not CitajHodiny(frm!txtNmNV.Value, lNV) Or Not CitajHodiny(frm!txtNmNVSv.Value, lNVSv) Then MsgBox "Náhradné voľno zadajte v celých hodinách.", vbExclamation, NADPIS_MSG: Exit Function
+    strE = mod_24_Nadcas.UlozVyrovnanie(strOC, lRok, lMes, vFond, lNV, lNVSv)
     If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS_MSG: Exit Function
     Call Nm_ObnovUI
     frm!lstNmZoznam.Value = strOC

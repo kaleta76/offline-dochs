@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.23.2
+Drobné opravy vzhľadu zo skúšky 2.22.1. Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Nadčasy mesiaca**: vysvetlenie pri nadčase bez príkazu a pri príkaze bez nadčasu je v texte len raz, dni sú za sebou. Pod zoznamom je miesto na 4 riadky; dlhší text sa skráti s odkazom na kontrolu pred uzávierkou (predtým sa odrezal po 400 znakoch uprostred vety). Rovnaký text je aj v kontrole pred uzávierkou, počet položiek sa nemení.
+- **Stĺpec Upozornenie** ukazuje krátky text, napríklad „bez príkazu: 5. 5. (5:00) (+1)“; skrátený text končí tromi bodkami.
+- **Pravidlá prerušení**: okno je nižšie, zmestí sa nad panel úloh aj pri mierke 150 %.
+- **Editor dochádzky**: stavový riadok je kratší a má miesto na dva riadky, pri uzavretom mesiaci už nie je odrezaný. Hlavná konzola sa po inštalácii vytvorí znova.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; nové textové funkcie v LibreOffice Basic (`tools/test_nadcas.py`).
+- **Neoverené v skutočnom Accesse**: vzhľad týchto štyroch miest.
+
 ## Balík 2.23.1
 - **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.1): deň s celodennou neprítomnosťou z aplikácie, ktorá je už započítaná, nemá „!“ a v okne dňa je „Celodenná neprítomnosť, započítaný je celý denný fond.“ (skúška 28. 12. 2026). Nezapočítaná neprítomnosť, zmiešaný deň a iné prerušenie bez návratu sa označia ako doteraz.
 - `mod_09_AutoOprava` 1.6.1 iba sprístupňuje funkciu `JeCelodenne` editoru. Výpočty, tabuľky, okná ani uzávierka sa nemenia.

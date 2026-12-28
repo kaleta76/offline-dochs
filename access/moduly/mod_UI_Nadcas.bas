@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.1.2
+'@Verzia 1.1.3
 Option Compare Database
 Option Explicit
 
@@ -17,7 +17,7 @@ Option Explicit
 Private Const FRM_NP As String = "frmNadcasPrikazy"
 Private Const FRM_NM As String = "frmNadcasMesiac"
 Private Const FRM_NN As String = "frmNadcasNastavenia"
-Private Const VERZIA_NC As String = "1.3"
+Private Const VERZIA_NC As String = "1.4"
 Private Const KLUC_VER_NC As String = "NadcasFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Nariadený nadčas"
@@ -59,6 +59,47 @@ End Sub
 
 Private Function Bunka(ByVal s As String) As String
     Bunka = Chr$(34) & Replace(Replace(Replace(s, Chr$(34), "'"), ";", ","), vbCrLf, " ") & Chr$(34) & ";"
+End Function
+
+' ČISTÁ: krátky text do stĺpca Upozornenie: prvá položka bez vysvetlenia, najviac 42 znakov, a počet ďalších (+n).
+Private Function SkratkaUpozornenia(ByVal strText As String) As String
+    Dim s As String, v As Variant, lDalsie As Long, lPos As Long, strPlus As String
+    For Each v In Split(strText, vbCrLf)
+        If Len(Trim$(CStr(v))) > 0 Then
+            If Len(s) = 0 Then s = Trim$(CStr(v)) Else lDalsie = lDalsie + 1
+        End If
+    Next v
+    lPos = InStr(s, " - ")
+    If lPos > 0 Then s = Left$(s, lPos - 1)
+    s = Replace(s, "označený nadčas bez príkazu", "bez príkazu")
+    If lDalsie > 0 Then strPlus = " (+" & lDalsie & ")"
+    If Len(s) + Len(strPlus) > 42 Then s = RTrim$(Left$(s, 39 - Len(strPlus))) & "..."
+    SkratkaUpozornenia = s & strPlus
+End Function
+
+' ČISTÁ: text pod zoznamom, najviac 4 riadky po 170 znakov; ak sa nezmestí, povie, kde je celý.
+Private Function TextPodZoznam(ByVal strText As String) As String
+    Const ZNAKOV As Long = 170
+    Const DALSIE As String = " ... (celý text: Kontrola pred uzávierkou)"
+    Dim s As String, v As Variant, lVolne As Long, lR As Long, strR As String
+    lVolne = 4
+    For Each v In Split(strText, vbCrLf)
+        strR = RTrim$(CStr(v))
+        If Len(strR) > 0 Then
+            lR = (Len(strR) - 1) \ ZNAKOV + 1
+            If lR > lVolne Then
+                If lVolne > 0 Then
+                    s = s & IIf(Len(s) > 0, vbCrLf, "") & Left$(strR, lVolne * ZNAKOV - Len(DALSIE)) & DALSIE
+                Else
+                    s = Left$(s, Len(s) - IIf(Len(s) > Len(DALSIE), Len(DALSIE), 0)) & DALSIE
+                End If
+                Exit For
+            End If
+            s = s & IIf(Len(s) > 0, vbCrLf, "") & strR
+            lVolne = lVolne - lR
+        End If
+    Next v
+    TextPodZoznam = s
 End Function
 
 Private Function BezKonca(ByVal s As String) As String
@@ -290,7 +331,7 @@ End Function
 Private Sub VytvorMesiac()
     Dim frm As Form, t As String, ctl As Control, vS As Variant
     Call mod_UI_Spolocne.DlgZmazFormular(FRM_NM)
-    Set frm = mod_UI_Spolocne.DlgNovyFormular("Nadčasy mesiaca", 16800, 8300, t)
+    Set frm = mod_UI_Spolocne.DlgNovyFormular("Nadčasy mesiaca", 16800, 8650, t)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 100, 16200, 400, "Nadčasy mesiaca, náhradné voľno a výkaz", 13, True, FARBA_NADPIS)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 540, 16200, 700, _
         "Postup: 1. zadajte príkazy, 2. prepočítajte mesiac, 3. pri zamestnancovi určte odpočet na chýbajúci fond a hodiny voľna (zvlášť za nadčas a za sviatok), 4. vytlačte Záznam o dochádzke a výkaz, 5. mesiac uzavrite. " & _
@@ -318,7 +359,7 @@ Private Sub VytvorMesiac()
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmTlacVsetko", 7750, 6850, 2500, "Tlačiť v&šetky", "=Nm_TlacVsetkoUI()", False, 450)
     Set ctl = mod_UI_Spolocne.DlgTlacidlo(t, "btnNmZavri", 14600, 6850, 1900, "Za&vrieť", "=Nm_ZavriUI()", False, 450)
     ctl.Cancel = True
-    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmStav", 300, 7450, 16200, 600, "", 9, False, RGB(0, 100, 0))
+    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmStav", 300, 7450, 16200, 1100, "", 9, False, RGB(0, 100, 0))
     Call mod_UI_Spolocne.DlgUlozFormular(frm, t, FRM_NM)
 End Sub
 
@@ -381,7 +422,7 @@ Public Function Nm_ObnovUI() As Boolean
             s = s & Bunka(NcHM(rs!KoniecMin)) & Bunka(NcHM(CLng(Nz(rs!Prep1Min, 0)) + CLng(Nz(rs!Prep2Min, 0)) + CLng(Nz(rs!Prep3Min, 0))))
         End If
         rs.Close
-        s = s & Bunka(Left$(strU, 90))        ' zoznam hodnôt má obmedzenú dĺžku, celý text je pod zoznamom
+        s = s & Bunka(SkratkaUpozornenia(strU))        ' zoznam hodnôt má obmedzenú dĺžku, celý text je pod zoznamom
     Next v
     frm!lstNmZoznam.RowSource = BezKonca(s)
     frm!lstNmZoznam.Value = Null
@@ -413,7 +454,7 @@ Public Function Nm_VyberUI() As Boolean
         frm!txtNmNVSv = CLng(Nz(rs!NVSviatokHodiny, 0))
     End If
     rs.Close
-    frm!lblNmStav.Caption = Left$(mod_26_KontoVolna.UpozornenieKonta(CurrentDb, strOC, lRok, lMes, n) & mod_24_Nadcas.Upozornenia(CurrentDb, strOC, lRok, lMes, n), 400)
+    frm!lblNmStav.Caption = TextPodZoznam(mod_26_KontoVolna.UpozornenieKonta(CurrentDb, strOC, lRok, lMes, n) & mod_24_Nadcas.Upozornenia(CurrentDb, strOC, lRok, lMes, n))
     Nm_VyberUI = True
     Exit Function
 Chyba:

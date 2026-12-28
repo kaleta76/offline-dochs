@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Core"
-'@Verzia 2.9.1
+'@Verzia 2.9.2
 Option Compare Database
 Option Explicit
 
@@ -45,7 +45,7 @@ Option Explicit
 ' - UI_DiagnostikaText()           : Stručná diagnostika rozloženia (pre protokol inštalátora).
 '===============================================================================
 
-Public Const VERZIA_UI As String = "2.10.0"
+Public Const VERZIA_UI As String = "2.10.1"
 
 Private Const FRM_KONZOLA As String = "frmHlavnaKonzola"
 Private Const TAB_KONZOLA As String = "tabMainKonzola"

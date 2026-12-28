@@ -110,6 +110,13 @@ End Function
 Public Function HM(s As String) As Long
 HM = CitajHM(s)
 End Function
+
+Public Function TSkratka(ByVal s As String) As String
+    TSkratka = SkratkaUpozornenia(s)
+End Function
+Public Function TPodZoznam(ByVal s As String) As String
+    TPodZoznam = TextPodZoznam(s)
+End Function
 """
 
 
@@ -137,6 +144,9 @@ def zdroj():
         s += cast(m24, "Sub", n)
     for n in ("CitajHM", "Prekryv", "NocneMinuty", "CeleHodiny", "PouzitelneVolno", "KonciNadcasom"):
         s += cast(m24, "Function", n)
+    m_ui = modul("mod_UI_Nadcas")
+    for n in ("SkratkaUpozornenia", "TextPodZoznam"):
+        s += cast(m_ui, "Function", n)
     s += VOLANIA
     for meno, hodnota in re.findall(r"^Public Const (\w+) As Long = (\d+)", m24, re.M):
         s = re.sub(r"\b%s\b" % meno, hodnota, s)
@@ -289,6 +299,24 @@ class Nadcas(unittest.TestCase):
 
     def test_volno_za_sviatok(self):
         self.assertEqual([self.volaj("Volno", *x) for x in ((0, 8), (3, 8), (8, 8), (9, 8), (-1, 8), (2, 0))], [0, 3, 8, 8, 0, 0])
+
+    def test_kratke_upozornenie(self):
+        dni = "  označený nadčas bez príkazu: 5. 5. (5:00) - platia bežné pravidlá\r\n"
+        self.assertEqual(self.volaj("TSkratka", ""), "")
+        self.assertEqual(self.volaj("TSkratka", dni), "bez príkazu: 5. 5. (5:00)")
+        self.assertEqual(self.volaj("TSkratka", dni + "  druhé\r\n  tretie\r\n"), "bez príkazu: 5. 5. (5:00) (+2)")
+        dlhe = self.volaj("TSkratka", "Príkaz na nadčas od 1. 5. 2026 nemá číslo spisu (karta 6, Príkazy na nadčas).")
+        self.assertEqual((dlhe[-3:], len(dlhe) <= 42), ("...", True))
+
+    def test_text_pod_zoznamom(self):
+        r = "  " + "x" * 100
+        koniec = " ... (celý text: Kontrola pred uzávierkou)"
+        self.assertEqual(self.volaj("TPodZoznam", ""), "")
+        self.assertEqual(self.volaj("TPodZoznam", (r + "\r\n") * 4), "\r\n".join([r] * 4))
+        for text in ((r + "\r\n") * 5, "y" * 2000, r + "\r\n" + "y" * 900):
+            v = self.volaj("TPodZoznam", text)
+            self.assertTrue(v.endswith(koniec))
+            self.assertLessEqual(sum((len(x) - 1) // 170 + 1 for x in v.split("\r\n")), 4)
 
     def test_citanie_casu(self):
         for t, v in (("22:00", 1320), ("1:30", 90), ("4", 240), ("", -1), ("1:5", -1), ("1,5", -1), ("-1:00", -1), ("a", -1), ("1:75", -1)):

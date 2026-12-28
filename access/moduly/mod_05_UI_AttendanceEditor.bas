@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.9.1
+'@Verzia 2.9.2
 Option Compare Database
 Option Explicit
 
@@ -137,7 +137,7 @@ Public Sub BuildUI(ByVal strFormName As String, ByVal strPageName As String)
     ctl.FontBold = True
     ctl.OnClick = "=Ed_TlacZostavy()"
 
-    Set ctl = CreateControl(strFormName, acLabel, acDetail, strPageName, "", 7250, 1580, 4100, 330)
+    Set ctl = CreateControl(strFormName, acLabel, acDetail, strPageName, "", 7250, 1550, 4100, 480)
     ctl.Name = "lblEditorInfo"
     ctl.Caption = ""
     ctl.FontSize = 8
@@ -610,8 +610,8 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     If lRiadkyDni = 0 Then
         frm!lblEditorInfo.Caption = "Mesiac nie je prepočítaný - kliknite na Načítať / Prepočítať."
     Else
-        frm!lblEditorInfo.Caption = Trim$(Ed_MenoZam(strOC)) & " | razení: " & lPocRazeni & " | upravených dní: " & lPocUpr & " | dní s upozornením: " & lPocVar & _
-                                    IIf(mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMes), " | MESIAC JE UZAVRETÝ (iba na čítanie)", "")
+        frm!lblEditorInfo.Caption = Trim$(Ed_MenoZam(strOC)) & " | razení: " & lPocRazeni & " | upravené dni: " & lPocUpr & " | upozornenia: " & lPocVar & _
+                                    IIf(mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMes), " | UZAVRETÝ (iba na čítanie)", "")
     End If
     Exit Sub
 ChybaHandler:

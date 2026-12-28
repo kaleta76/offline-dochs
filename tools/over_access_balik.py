@@ -10,6 +10,7 @@ Kontroluje:
   1. manifest.json: každý modul existuje, jeho SHA-256 a verzia ('@Verzia) sedia, v moduly/ nie je nič navyše.
   2. Do verejného balíka nepatrí nezverejnený modul snímača SKE (mod_07_SKE), databáza (.accdb, .laccdb, .mdb), protokoly (.log) ani ZIP.
   3. Horná sekcia CHANGELOG.md je verzia balíka z manifest.json.
+  4. Klient na razenie: VERZIA_KLIENTA v kl_00_Spolocne (ide do okna, protokolu a súboru razenia) je verzia balíka.
 Nič nemení.
 """
 import argparse, hashlib, json, os, re, sys
@@ -21,6 +22,8 @@ TEXTOVE = (".bas", ".md", ".txt", ".ps1", ".cmd", ".json", ".py", ".csv", ".giti
 RE_VERZIA = re.compile(r"^\d+\.\d+\.\d+$")
 RE_MOD_VERZIA = re.compile(r"^'@Verzia\s+(\d+\.\d+\.\d+)\s*$")
 RE_SEKCIA = re.compile(r"^## Balík (\d+\.\d+\.\d+)\s*$")
+MODUL_VERZIE_KLIENTA = "kl_00_Spolocne"
+RE_VERZIA_KLIENTA = re.compile(r'^Public Const VERZIA_KLIENTA As String = "([^"]*)"', re.M)
 
 
 def sha(b):
@@ -70,6 +73,12 @@ def kontrola(koren):
             chyby.append("%s: 2. riadok nie je  '@Verzia X.Y.Z" % nazov)
         elif mv.group(1) != e["verzia"]:
             chyby.append("%s: verzia v súbore %s, v manifest.json %s" % (nazov, mv.group(1), e["verzia"]))
+        if nazov == MODUL_VERZIE_KLIENTA:
+            vk = RE_VERZIA_KLIENTA.search("\n".join(riadky))
+            if not vk:
+                chyby.append("%s: chýba konštanta VERZIA_KLIENTA" % nazov)
+            elif vk.group(1) != ver:
+                chyby.append("%s: VERZIA_KLIENTA je %s, balík je %s" % (nazov, vk.group(1), ver))
     mdir = os.path.join(koren, "moduly")
     for f in sorted(os.listdir(mdir)) if os.path.isdir(mdir) else []:
         p = os.path.normcase(os.path.abspath(os.path.join(mdir, f)))

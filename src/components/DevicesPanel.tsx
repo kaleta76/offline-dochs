@@ -52,8 +52,13 @@ export function DevicesPanel({ uid }: { uid: string }) {
   const names = new Map((devices.data ?? []).map((d) => [d.id, d.name]));
   const changes = deviceChanges(devices.data ?? []);
   function revoke(id: string) {
-    const reason = prompt("Dôvod zrušenia (strata, výmena…)");
-    if (reason && reason.trim().length >= 3) void act(supabase.rpc("revoke_device", { _id: id, _reason: reason.trim() }));
+    const reason = prompt("Dôvod zrušenia, povinný, aspoň 3 znaky (strata, výmena…)");
+    if (reason === null) return; // Zrušiť v okne: nič sa nemá stať ani hlásiť
+    if (reason.trim().length < 3) {
+      alert("Zariadenie sa nezrušilo: dôvod je povinný, napíšte aspoň 3 znaky.");
+      return;
+    }
+    void act(supabase.rpc("revoke_device", { _id: id, _reason: reason.trim() }));
   }
 
   return (

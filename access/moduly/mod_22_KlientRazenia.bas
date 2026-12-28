@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -18,6 +18,7 @@ Option Explicit
 '
 '        Kontrola súboru (rovnaké pravidlá ako referencia tools/klient_protokol.py):
 '          tvar (hlavička DOCHSRZN;1, riadok #END, povinné kľúče, platné hodnoty, názov = čas + id), potom
+'          zamestnanec nie je ku dňu razenia vyradený (Zamestnanci.Vyradeny, VyradenyOd); platí vždy
 '          účet: login v súbore patrí zamestnancovi s osobným číslom oc (Zamestnanci.LoginAD)      KlientKontrolaUctu
 '          vlastník súboru v sieti je ten istý účet ako login v súbore                              KlientKontrolaVlastnika
 '          čas razenia zodpovedá času vytvorenia súboru na serveri a nie je v budúcnosti            KlientMaxOdchylkaMin
@@ -561,6 +562,15 @@ Private Function KontrolaUctu(ByVal strLogin As String, ByVal strOsc As String) 
     KontrolaUctu = strVysl
 End Function
 
+' Zamestnanec vyradený ku dňu razenia (VyradenyOd = prvý deň, keď už nepracuje; prázdne = vyradený vždy). Vráti dôvod alebo "".
+Private Function KontrolaVyradenia(ByVal strOsc As String, ByVal dCas As Date) As String
+    If Not mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "Vyradeny") Then Exit Function
+    If DCount("*", "Zamestnanci", "OsobneCislo = " & mod_00_Common.SqlText(strOsc) & " AND " & _
+              mod_15_Zamestnanci.SqlNeaktivny("", DateValue(dCas))) > 0 Then
+        KontrolaVyradenia = "zamestnanec " & strOsc & " je ku dňu razenia vyradený"
+    End If
+End Function
+
 ' Prerušenie a smer, ktoré zodpovedajú kódu razenia Accessu (pre prehľad nanečisto), napríklad "č. 7 Z".
 Private Function PopisKoduRazenia(ByVal lKod As Long) As String
     Dim rs As DAO.Recordset
@@ -613,6 +623,13 @@ Private Sub PripravSubor(ByRef r As TKlient, ByVal strPrijem As String, ByVal st
     If DCount("*", "TerminalInbox", "ExterneID = " & mod_00_Common.SqlText("KL-" & r.ExterneID)) > 0 Then
         r.Stav = "DUPLICITA"
         r.Poznamka = "razenie s týmto id je už prijaté"
+        Exit Sub
+    End If
+
+    strChyba = KontrolaVyradenia(r.Osc, r.Lokalny)
+    If Len(strChyba) > 0 Then
+        r.Stav = "ODMIETNUTE"
+        r.Poznamka = Left$("VYRADENÝ: " & strChyba, 255)
         Exit Sub
     End If
 

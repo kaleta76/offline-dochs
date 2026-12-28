@@ -1,5 +1,9 @@
 # Dochádzka – zmeny
 
+## Balík 2.19.1
+- **Vyradený zamestnanec v klientovi** (`mod_22_KlientRazenia` 1.1.1): príjem odmietne razenie, ktorého deň je v deň `VyradenyOd` alebo po ňom (dôvod `VYRADENÝ`, súbor ide do `chybne`). Doteraz ho prijal. Razenia spred vyradenia sa prijmú ako predtým. Po oprave dátumu vyradenia sa súbor dá vrátiť do `prijem`.
+- **Neoverené v skutočnom Accesse.** Skúška na kópii: vyraďte skúšobného zamestnanca od dneška, v klientovi zapíšte razenie a spustite príjem s `KlientAjDnesne` = 1: odmietnuté s dôvodom `VYRADENÝ`; razenie so včerajším časom sa prijme.
+
 ## Balík 2.19.0
 Hybridná prevádzka: jeden zamestnanec môže v ten istý deň raziť na kiosku (termináli) aj v klientovi na svojom počítači. Rozhodnutia majiteľky z 28. 12. 2026.
 - **Párovanie celého dňa zo všetkých zdrojov** (`mod_19_TerminalImport` 1.5.0, `mod_12_TerminalPriprava` 1.4.0). Doteraz sa význam razení (obed, odchod, návrat) určoval len v rámci jednej dávky. Deň s príchodom na kiosku a odchodmi v klientovi mal preto dva príchody a dva odchody bez obeda a odpočítal sa ešte aj automatický obed: chýbalo 30 minút bez hlásenia. Teraz sa po každom príjme dotknuté dni spárujú znova zo všetkých platných razení (`PreparujDni`). Rieši to aj opravu schválenú po importe, neskoro doručené razenie a zneplatnené razenie, ktoré predtým zmenilo význam odchodu.

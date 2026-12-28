@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Skúšky celodennej neprítomnosti z aplikácie (HR Access, od balíka 2.23.0): skutočné funkcie z mod_08, mod_09 a mod_27 spustené
+v LibreOffice Basic. Neoveruje tabuľky ani okná. Spustenie: python3 tools/test_nepritomnosti.py"""
+import os
+import re
+import shutil
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_nadcas as tn  # noqa: E402
+
+# Celodenné druhy sú 8 (dovolenka) a 11 (nemoc). Deň: "minúta:číslo:smer,...". Opravy sa hľadajú a uplatnia tak ako v mesačnej
+# analýze: trieda A vždy, trieda B len pri lRezim = 2. Výsledok: započítané/oprava/minúty 8/minúty 11/otvorené.
+VOLANIA = """
+Private Function CielAutoOpravy() As Long
+End Function
+Private Function PripadyAutoOpravy() As Long
+PripadyAutoOpravy = 3
+End Function
+Private Function PrmObedMin() As Long
+PrmObedMin = 30
+End Function
+Private Function PrmObedLimit() As Long
+PrmObedLimit = 360
+End Function
+Private Function MinutyNaCasText(ByVal l As Long) As String
+MinutyNaCasText = CStr(l)
+End Function
+Private Sub UplatniZaokruhlenie(ByRef r As TVysledokDna)
+End Sub
+Private Function JeAutoKoniec(ByVal l As Long) As Boolean
+JeAutoKoniec = (l = 8 Or l = 11 Or l = 12)
+End Function
+Private Function JeCelodenne(ByVal l As Long) As Boolean
+JeCelodenne = (l = 8 Or l = 11)
+End Function
+Public Function DenN(s As String, lFond As Long, lRezim As Long) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna, nav As TNavrh, o As Long, p As Long, t As String
+Dim m8 As Long, m11 As Long, bJe As Boolean, k As Long
+a = Split(s, ",")
+ReDim u(1 To 30)
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+For k = 1 To 6
+If Not JedenNavrh(u, n, lFond, nav) Then Exit For
+t = t & nav.Trieda & nav.Cas
+If nav.Trieda = "B" And lRezim < 2 Then Exit For
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = nav.Cas: u(n).Cislo = nav.Cislo: u(n).Smer = nav.Smer: u(n).Zdroj = nav.Zdroj: u(n).ID = 0
+ZoradUdalosti u, n
+Next k
+SpracujDen u, 1, n, r
+SumarDna r, lFond, o, p
+m8 = MinutyCelodennych(r, 8, lFond, 0, bJe)
+If Not bJe Then m8 = -1
+If m8 > 0 Then k = m8 Else k = 0
+m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
+If Not bJe Then m11 = -1
+DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
+End Function
+"""
+
+
+def zdroj():
+    m9, m27 = tn.modul("mod_09_AutoOprava"), tn.modul("mod_27_UdajePreAplikaciu")
+    s = tn.zdroj()
+    pred = tn.cast(m9, "Type", "TNavrh")
+    s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
+    return s + re.sub(r"\br\.Iv\b", "gIv", re.sub(r"\br\.An\b", "gAn", dopln))
+
+
+@unittest.skipUnless(tn.uno and shutil.which("soffice"), "LibreOffice s Pythonom (uno) nie je k dispozícii")
+class Nepritomnosti(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        povodny, tn.zdroj = tn.zdroj, zdroj
+        try:
+            # zdroj() volá pôvodnú funkciu, preto sa počas skladania vráti späť
+            tn.zdroj = povodny
+            text = zdroj()
+            tn.zdroj = lambda: text
+            tn.Nadcas.setUpClass.__func__(cls)
+        finally:
+            tn.zdroj = povodny
+
+    @classmethod
+    def tearDownClass(cls):
+        tn.Nadcas.tearDownClass.__func__(cls)
+
+    volaj = tn.Nadcas.volaj
+
+    def den(self, razenia, fond=450, rezim=1):
+        return self.volaj("DenN", razenia, fond, rezim)
+
+    def test_cely_den_je_fond_pri_kazdom_rezime(self):
+        for rezim in (0, 1, 2):
+            self.assertEqual(self.den("480:11:Z", rezim=rezim), "450/A930/-1/450/0")
+            self.assertEqual(self.den("480:8:Z", rezim=rezim), "450/A930/450/-1/0")
+
+    def test_kratsi_a_dlhsi_fond(self):
+        self.assertEqual(self.den("480:8:Z", fond=225), "225/A705/225/-1/0")
+        self.assertEqual(self.den("480:8:Z", fond=720), "720/A1200/720/-1/0")
+
+    def test_volny_den_nic_nezapocita(self):
+        self.assertEqual(self.den("480:11:Z", fond=0), "0/A480/-1/0/0")
+
+    def test_zmiesany_den_caka_na_schvalenie(self):
+        v = self.den("420:1:Z,660:11:Z")
+        self.assertIn("/B", v)
+        self.assertTrue(v.endswith("/1"), v)
+
+    def test_ine_prerusenie_bez_navratu_ostava_odhad(self):
+        self.assertIn("/B", self.den("480:12:Z"))
+
+    def test_pol_dna(self):
+        # dopoludnie dovolenka a potom práca; práca a popoludní dovolenka; nič sa neopravuje
+        self.assertEqual(self.den("480:8:Z,705:8:K,705:1:Z,930:1:K"), "450//225/-1/0")
+        self.assertEqual(self.den("480:1:Z,705:1:K,705:8:Z,930:8:K"), "450//225/-1/0")
+
+    def test_pol_dna_samotne(self):
+        self.assertEqual(self.den("480:8:Z,705:8:K"), "225//225/-1/0")
+
+    def test_dva_druhy_spolu_najviac_fond(self):
+        self.assertEqual(self.den("480:8:Z,705:8:K,706:11:Z,1100:11:K").split("/")[2:4], ["225", "225"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,8 +2,8 @@
 // claude/kiosk-pin-a-prepinac-navrh-16-12-2026.md v projekte). Spravuje ju správca v Správe (karta Prevádzka).
 //
 // Číta sa jedným POST dopytom (RPC `my_app_punch`, bez parametrov; prihlásený zamestnanec dostane len odpoveď pre seba). Odpoveď slúži len
-// na zobrazenie: terminál pri vypnutej voľbe neukáže tlačidlá razenia a nezaregistruje zariadenie. **Server voľbu zatiaľ nevynucuje**
-// (RLS na `punches` sa nemení, `app_punch_allowed` čaká na vynútenie v samostatnom PR), preto je každá neistota v prospech razenia:
+// na zobrazenie: terminál pri vypnutej voľbe neukáže tlačidlá razenia a nezaregistruje zariadenie. Od migrácie 0036 voľbu vynucuje aj server
+// (spúšťač `c_punches_app_guard`: nové razenie odmietne, razenie spred vypnutia prijme), preto smie byť každá neistota v prospech razenia:
 //   * funkcia v databáze ešte nie je (PGRST202): razenie je povolené;
 //   * chyba spojenia alebo neplatná odpoveď: ostáva posledná známa hodnota, a ak nijaká nie je, razenie je povolené.
 // Do úložiska zariadenia sa ukladá len áno/nie pre daný účet (kľúč `app-punch:<id účtu>`), nič iné; hodnota z úložiska je len nápoveda a pri

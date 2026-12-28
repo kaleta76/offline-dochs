@@ -1,5 +1,10 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.6
+
+- Klient sa v okne, v protokole a v súbore razenia hlási správnou verziou. Balík 1.0.5 sa hlásil ako 1.0.4 (`kl_00_Spolocne` 1.0.5). Iné správanie sa nemení.
+- **Neoverené v Accesse.**
+
 ## Balík 1.0.5
 
 - Otázka pri odchode bez príchodu hovorí, že ide o razenia tohto klienta a že razenia z kiosku klient nevidí (`kl_05_Razenie` 1.0.2). Správanie sa nemení.

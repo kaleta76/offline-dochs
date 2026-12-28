@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overenie súboru dochs_closures.json (uzávierky mesiacov z Accessu pre terminál, kontrakt 1.6.0, schema_version 1).
+"""Overenie súboru dochs_closures.json (uzávierky a neprítomnosti z Accessu pre terminál, kontrakt 1.7.0, schema_version 1).
 
 Použitie:  python3 -I verify_closures.py dochs_closures.json [--strict]
 
@@ -13,19 +13,23 @@ Kontroly (chyby ukončia program kódom 1; --strict zmení aj upozornenia na chy
      ani report_code.
   4. Jedinečnosť: jeden záznam na zamestnanca a mesiac.
   5. Úplnosť: counts.closures a counts.counted_punches zodpovedajú obsahu (zachytí orezaný alebo poškodený súbor).
+  6. days (1.7.0, voliteľné, len CLOSED): dni mesiaca vzostupne bez opakovania, súčet každého stĺpca sa rovná totals.
+  7. absences (1.7.0, voliteľné): rozsah mesiacov, jeden záznam na zamestnanca a deň v rozsahu, prerušenie v dni raz,
+     minúty dňa spolu najviac 1440; counts.absence_days zodpovedá počtu a je v súbore práve vtedy, keď je v ňom absences.
 Upozornenie: balance_min sa líši od worked_min − expected_min (Access smie uznávať nadčas inak, preto to nie je chyba);
 mesiac neskorší než čas zostavenia súboru.
 Výstup: kód 0 = v poriadku, 1 = chyba. Nič nemení, len číta. Používa len štandardnú knižnicu Pythonu.
 """
+import calendar
 import datetime
 import json
 import re
 import sys
 
 TOP_REQ = ["schema_version", "closures_version", "organization_id", "closures", "counts"]
-TOP_OPT = ["generated_at"]
+TOP_OPT = ["generated_at", "absences"]
 ENTRY_REQ = ["personnel_number", "year", "month", "state", "state_seq", "changed_at"]
-ENTRY_OPT = ["report_code", "totals", "counted_punches"]
+ENTRY_OPT = ["report_code", "totals", "counted_punches", "days"]
 TOTALS_KEYS = ["worked_min", "expected_min", "balance_min"]
 STATES = {"CLOSED", "REOPENED"}
 MAX_COUNTED = 5000
@@ -34,6 +38,8 @@ MAX_MIN = 44640   # 31 dní po 1440 minút
 VERSION_RE = re.compile(r"^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{4}$")
 LOCAL_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+MONTH_RE = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 PN_RE = re.compile(r"^[0-9A-Za-z]{1,20}$")
 
 
@@ -67,6 +73,94 @@ def check_totals(t, where, errs):
             errs.append(f"{where}: totals.{k} musí byť celé číslo {lo} až {MAX_MIN}")
             ok = False
     return t if ok else None
+
+
+def in_range(v, lo, hi):
+    return is_int(v) and lo <= v <= hi
+
+
+def exact_keys(obj, keys, where, errs):
+    if not isinstance(obj, dict) or set(obj) != set(keys):
+        errs.append(f"{where}: musí mať presne kľúče {sorted(keys)}")
+        return False
+    return True
+
+
+def check_days(days, totals, year, month, where, errs):
+    if not isinstance(days, list) or not days:
+        errs.append(f"{where}: days musí byť neprázdne pole")
+        return
+    sums = dict.fromkeys(TOTALS_KEYS, 0)
+    last = 0
+    for i, d in enumerate(days):
+        w = f"{where}.days[{i}]"
+        if not exact_keys(d, ["day"] + TOTALS_KEYS, w, errs):
+            return
+        if not (in_range(d["worked_min"], 0, 2880) and in_range(d["expected_min"], 0, 1440) and in_range(d["balance_min"], -1440, 2880)):
+            errs.append(f"{w}: hodnoty v minútach sú mimo rozsahu")
+            return
+        if not in_range(d["day"], 1, 31) or d["day"] <= last:
+            errs.append(f"{w}: day musí byť 1 až 31, vzostupne a bez opakovania")
+            return
+        last = d["day"]
+        for k in TOTALS_KEYS:
+            sums[k] += d[k]
+    if in_range(year, 2000, 2100) and in_range(month, 1, 12) and last > calendar.monthrange(year, month)[1]:
+        errs.append(f"{where}: days má deň {last}, ktorý v mesiaci {year}-{month:02d} nie je")
+    if totals and any(sums[k] != totals[k] for k in TOTALS_KEYS):
+        errs.append(f"{where}: súčet days {sums} sa nerovná totals")
+
+
+def check_absences(a, errs):
+    """Vráti počet záznamov (None, ak sa nedá určiť)."""
+    if not exact_keys(a, ["from_month", "to_month", "days"], "absences", errs):
+        return None
+    lo, hi, days = a["from_month"], a["to_month"], a["days"]
+    if not all(isinstance(m, str) and MONTH_RE.match(m) for m in (lo, hi)) or lo > hi:
+        errs.append("absences: from_month a to_month musia mať tvar RRRR-MM a from_month nesmie byť neskôr")
+        return None
+    if not isinstance(days, list):
+        errs.append("absences.days musí byť pole")
+        return None
+    seen = set()
+    for i, d in enumerate(days):
+        w = f"absences.days[{i}]"
+        if not exact_keys(d, ["personnel_number", "date", "items"], w, errs):
+            continue
+        pn, date, items = d["personnel_number"], d["date"], d["items"]
+        if not isinstance(pn, str) or not PN_RE.match(pn):
+            errs.append(f"{w}: personnel_number musí byť text z 1 až 20 znakov 0-9 a písmen")
+        ok = isinstance(date, str) and DATE_RE.match(date)
+        if ok:
+            try:
+                datetime.date.fromisoformat(date)
+            except ValueError:
+                ok = False
+        if not ok:
+            errs.append(f"{w}: date musí byť platný dátum RRRR-MM-DD")
+        elif not (lo <= date[:7] <= hi):
+            errs.append(f"{w}: date {date} je mimo rozsahu {lo} až {hi}")
+        if (str(pn), str(date)) in seen:
+            errs.append(f"{w}: duplicitný záznam pre osobné číslo {pn} a deň {date}")
+        seen.add((str(pn), str(date)))
+        if not isinstance(items, list) or len(items) > 10:
+            errs.append(f"{w}: items musí byť pole s najviac 10 položkami")
+            continue
+        total, codes = 0, set()
+        for j, it in enumerate(items):
+            if not exact_keys(it, ["interruption", "minutes"], f"{w}.items[{j}]", errs):
+                continue
+            if not in_range(it["interruption"], 2, 9999) or it["interruption"] in codes:
+                errs.append(f"{w}.items[{j}]: interruption musí byť 2 až 9999 a v dni raz")
+            else:
+                codes.add(it["interruption"])
+            if not in_range(it["minutes"], 0, 1440):
+                errs.append(f"{w}.items[{j}]: minutes musí byť celé číslo 0 až 1440")
+            else:
+                total += it["minutes"]
+        if total > 1440:
+            errs.append(f"{w}: minúty spolu ({total}) sú viac než 1440")
+    return len(days)
 
 
 def check(doc, strict=False):
@@ -152,6 +246,8 @@ def check(doc, strict=False):
             if totals and totals["balance_min"] != totals["worked_min"] - totals["expected_min"]:
                 warns.append(f"{where}: balance_min ({totals['balance_min']}) sa líši od worked_min − expected_min "
                              f"({totals['worked_min'] - totals['expected_min']})")
+            if "days" in c:
+                check_days(c["days"], totals, year, month, where, errs)
             if "counted_punches" in c:
                 cp = c["counted_punches"]
                 if not isinstance(cp, list):
@@ -174,14 +270,21 @@ def check(doc, strict=False):
         if gen is not None and is_int(year) and is_int(month) and (year, month) > (gen.year, gen.month):
             warns.append(f"{where}: mesiac {year}-{month:02d} je neskorší než čas zostavenia súboru")
 
+    want = {"closures", "counted_punches"}
+    n_abs = None
+    if "absences" in doc:
+        want = want | {"absence_days"}
+        n_abs = check_absences(doc["absences"], errs)
     counts = doc["counts"]
-    if not isinstance(counts, dict) or set(counts) != {"closures", "counted_punches"}:
-        errs.append("counts musí mať presne kľúče closures a counted_punches")
+    if not isinstance(counts, dict) or set(counts) != want:
+        errs.append(f"counts musí mať presne kľúče {sorted(want)}")
     else:
         if counts["closures"] != len(closures):
             errs.append(f"counts.closures ({counts['closures']}) nezodpovedá počtu záznamov ({len(closures)})")
         if counts["counted_punches"] != total_counted:
             errs.append(f"counts.counted_punches ({counts['counted_punches']}) nezodpovedá súčtu counted_punches ({total_counted})")
+        if n_abs is not None and counts["absence_days"] != n_abs:
+            errs.append(f"counts.absence_days ({counts['absence_days']}) nezodpovedá počtu záznamov ({n_abs})")
 
     if strict:
         errs.extend(f"(--strict) {w}" for w in warns)
@@ -216,7 +319,8 @@ def main(argv):
         return 1
     n_closed = sum(1 for c in doc["closures"] if c["state"] == "CLOSED")
     print(f"V poriadku: {len(doc['closures'])} záznamov ({n_closed} uzavretých, {len(doc['closures']) - n_closed} znova otvorených), "
-          f"{doc['counts']['counted_punches']} zarátaných razení, verzia {doc['closures_version']}"
+          f"{doc['counts']['counted_punches']} zarátaných razení, "
+          f"{doc['counts'].get('absence_days', 0)} dní neprítomností, verzia {doc['closures_version']}"
           + (f", {len(warns)} upozornení." if warns else "."))
     return 0
 

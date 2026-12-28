@@ -13,6 +13,7 @@
       "changed_at": "2026-11-20T08:12:40",
       "report_code": "A1B2C3D4E5F6",
       "totals": { "worked_min": 484, "expected_min": 450, "balance_min": 34 },
+      "days": [{ "day": 2, "worked_min": 484, "expected_min": 450, "balance_min": 34 }],
       "counted_punches": [
         "a0000000-0000-4000-8000-000000000101",
         "a0000000-0000-4000-8000-000000000103",
@@ -43,5 +44,14 @@
       "changed_at": "2026-11-19T15:02:11"
     }
   ],
-  "counts": { "closures": 3, "counted_punches": 7 }
+  "absences": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      { "personnel_number": "00123456", "date": "2026-11-23", "items": [{ "interruption": 11, "minutes": 450 }] },
+      { "personnel_number": "00123456", "date": "2026-11-24", "items": [] },
+      { "personnel_number": "1234567", "date": "2026-12-28", "items": [{ "interruption": 8, "minutes": 225 }] }
+    ]
+  },
+  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3 }
 }

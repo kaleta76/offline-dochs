@@ -37,6 +37,19 @@ bajty() {
   done
   echo "$spolu"
 }
+# Priebežné meranie do súboru $1, kým existuje $1.bezi. Počítadlo karty sa môže počas aktualizácie vynulovať (USB Wi-Fi sa odpojí a pripojí),
+# preto sa sčítavajú prírastky; pokles znamená nový začiatok od nuly.
+meraj() {
+  local minule teraz spolu=0
+  minule=$(bajty)
+  while [ -e "$1.bezi" ]; do
+    sleep "${LAB_AKT_KROK:-2}"
+    teraz=$(bajty)
+    if [ "$teraz" -ge "$minule" ]; then spolu=$((spolu + teraz - minule)); else spolu=$((spolu + teraz)); fi
+    minule=$teraz
+    echo "$spolu" >"$1"
+  done
+}
 mb() { echo "$(($1 / 1000000)) MB"; }
 
 stav() {
@@ -53,7 +66,7 @@ stav() {
   echo "Snapy: $(snap refresh --time 2>/dev/null | tr '\n' ' ' || true)"
   if [ -e "$RESTART" ]; then echo "POZOR: počítač čaká na reštart (sudo reboot)."; fi
   sek=$(cut -d. -f1 "$KOREN/proc/uptime"); b=$(bajty)
-  echo "Prenesené dáta od štartu ($((sek / 3600)) h): $(mb "$b")"
+  echo "Prenesené dáta od štartu ($((sek / 3600)) h): najmenej $(mb "$b") (po výpadku Wi-Fi karty počíta od nuly)"
   if [ "$sek" -ge 86400 ]; then echo "Priemer: $(mb $((b * 86400 / sek))) za deň, $(mb $((b * 86400 / sek * 30))) za 30 dní"; fi
 }
 
@@ -85,24 +98,32 @@ zapni_automaticke() {
 
 # Vlastná aktualizácia; volá ju --aktualizuj ako samostatný proces so záznamom do súboru.
 aktualizuj_vnutri() {
-  local pred
+  local meranie
   BEZAL=0
-  pred=$(bajty)
+  MERANIE="$STAV_ADR/meranie"
+  mkdir -p "$STAV_ADR"
+  echo 0 >"$MERANIE"
+  touch "$MERANIE.bezi"
+  meraj "$MERANIE" &
+  meranie=$!
   if systemctl is-active --quiet "$SLUZBA"; then BEZAL=1; fi
   # kiosk sa spustí znova pri každom konci, aj po chybe
-  spusti_kiosk() { if [ "$BEZAL" = 1 ]; then systemctl start "$SLUZBA" && echo "OK: kiosk znova beží" || echo "CHYBA: kiosk sa nespustil: sudo systemctl start $SLUZBA"; fi; }
+  spusti_kiosk() { rm -f "$MERANIE.bezi"; if [ "$BEZAL" = 1 ]; then systemctl start "$SLUZBA" && echo "OK: kiosk znova beží" || echo "CHYBA: kiosk sa nespustil: sudo systemctl start $SLUZBA"; fi; }
   trap spusti_kiosk EXIT
   if [ "$BEZAL" = 1 ]; then echo "== Zastavujem kiosk"; systemctl stop "$SLUZBA"; fi
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   echo "== Ubuntu"
   apt-get -q update
-  apt-get -q -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+  # bez --with-new-pkgs by sa nové jadro (potrebuje nový balík) vynechalo
+  apt-get -q -y --with-new-pkgs -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
   apt-get -q clean
   echo "== Snapy (Chromium)"
   snap refresh
   if riadene; then snap refresh --hold >/dev/null; fi
-  mkdir -p "$STAV_ADR"; date +%s >"$STAV_ADR/posledna"
-  echo "OK: aktualizované, prenesené dáta: $(mb $(($(bajty) - pred)))"
+  date +%s >"$STAV_ADR/posledna"
+  rm -f "$MERANIE.bezi"
+  wait "$meranie" || true
+  echo "OK: aktualizované, prenesené dáta: $(mb "$(cat "$MERANIE")")"
   if [ -e "$RESTART" ]; then echo "POZOR: treba reštart počítača: sudo reboot"; fi
 }
 

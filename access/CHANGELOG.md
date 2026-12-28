@@ -1,5 +1,11 @@
 # Dochádzka – zmeny
 
+## Balík 2.23.1
+- **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.1): deň s celodennou neprítomnosťou z aplikácie, ktorá je už započítaná, nemá „!“ a v okne dňa je „Celodenná neprítomnosť, započítaný je celý denný fond.“ (skúška 28. 12. 2026). Nezapočítaná neprítomnosť, zmiešaný deň a iné prerušenie bez návratu sa označia ako doteraz.
+- `mod_09_AutoOprava` 1.6.1 iba sprístupňuje funkciu `JeCelodenne` editoru. Výpočty, tabuľky, okná ani uzávierka sa nemenia.
+- Balík 2.23.0 prešiel skúškou v skutočnom Accesse 28. 12. 2026 (kompilácia, tlačidlo, súbor pre aplikáciu).
+- **Neoverené v skutočnom Accesse**: táto úprava editora.
+
 ## Balík 2.23.0
 Dovolenka a PN z aplikácie a údaje z HR späť do aplikácie. Schválila majiteľka 28. 12. 2026.
 - **Celodenná neprítomnosť z aplikácie** (`mod_09_AutoOprava` 1.6.0): jedno razenie prerušenia s príznakom „Len celý deň“ (dovolenka, nemoc) bez návratu sa vždy započíta ako celý denný fond, pri každom režime automatických opráv. Doteraz deň v predvolenom režime čakal na schválenie s mankom. Platí to, len keď v dni nie je iný započítaný čas; zmiešaný deň ostáva na posúdenie HR. Už zamietnutá oprava ostáva zamietnutá, čakajúci návrh sa pri najbližšom prepočte uplatní.

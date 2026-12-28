@@ -92,3 +92,12 @@ Po úprave modulu spustite v priečinku `access/` príkaz `python tools/zostav_b
 
 Access hlási chyby kompilácie až pri Ladenie > Kompilovať, a vždy len prvú. Skript `python3 -I tools/kontrola_vba.py` (z koreňa repozitára, CI ho spúšťa pri každom pull requeste) preto vopred prejde všetky moduly v `access/moduly/` a hľadá najčastejšie príčiny: lokálnu premennú s rovnakým menom ako funkcia, ktorú tá istá procedúra volá (VBA nerozlišuje veľkosť písmen, takto vznikla chyba `Expected array` v balíku 2.12.0), nedeklarované premenné pri `Option Explicit`, volanie neexistujúceho alebo súkromného člena modulu, zlý počet argumentov, nezhodu typu pri odovzdaní `ByRef` a nespárované bloky `If` / `For` / `Do` / `With` / `Select`. Nahlási aj možné chyby ako varovania (`--varovania`). Kód 1 = nájdená chyba. Nič nemení. Testy: `python3 -I tools/test_kontrola_vba.py`.
 Je to pomôcka, nie kompilátor: typy výrazov a členy objektov DAO ani Access nekontroluje, takže skutočné Ladenie > Kompilovať po inštalácii ostáva v postupe.
+
+## Záloha a obnova HR databázy
+
+HR databáza je jediné miesto, kde sú ručné úpravy, príkazy na nadčas, konto voľna a uzávierky. Inštalátor ju zálohuje len pred aktualizáciou.
+
+1. **Denne** po zatvorení Accessu skopírovať `.accdb` do priečinka na serveri organizácie, ktorý sa zálohuje. Vedľa databázy nesmie byť `.laccdb` (databáza je ešte otvorená, kópia by mohla byť poškodená).
+2. **Pred každou uzávierkou a po nej** ďalšia kópia s dátumom v názve.
+3. Kópie obsahujú mená, dochádzku a PN. Prístup má mať len HR. Ako dlho ich držať, určí HR.
+4. **Obnova:** kópiu uložiť pod iným názvom, otvoriť, na karte uzávierky overiť integritu posledného uzavretého mesiaca a až potom ňou nahradiť poškodenú databázu. Raz si to vyskúšajte na skúšobnom počítači, zatiaľ to nikto neurobil.

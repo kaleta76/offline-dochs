@@ -1,6 +1,6 @@
 {
-  "balik": "2.23.0",
-  "vytvorene": "2026-12-28 21:04:49",
+  "balik": "2.23.1",
+  "vytvorene": "2026-12-28 22:41:29",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -51,9 +51,9 @@
     },
     "mod_05_UI_AttendanceEditor": {
       "subor": "moduly/mod_05_UI_AttendanceEditor.bas",
-      "verzia": "2.9.0",
-      "sha256": "2b18f6fb18356bff88a98dea38e06d7b63afbfa4dd70614bdfed2e19d4c7d52c",
-      "obsah_sha256": "7997976b655eba406c4197c244fb2facb5bf3d0f19a868aca3aeadb1d87c8a06"
+      "verzia": "2.9.1",
+      "sha256": "c63955d1451325128655faf66842c62c2b4d83eeea62b0920e7f1c49b12ae463",
+      "obsah_sha256": "9eff2ba5de2b4d7ddb60c74107b9859fe80545bfa89571eca49ab33e6fb516f1"
     },
     "mod_06_AdminTools": {
       "subor": "moduly/mod_06_AdminTools.bas",
@@ -69,9 +69,9 @@
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
-      "verzia": "1.6.0",
-      "sha256": "4b9a0acef2ef7cf24dd5bdea2efe5129a48bbc3260f01c3d1de9041ca38061bf",
-      "obsah_sha256": "36a916cf0da11160b6acce3ac2150e58b256304379caf26b2073754f7df71403"
+      "verzia": "1.6.1",
+      "sha256": "14a0840a00fe35efcd5e1c3dcccdfa7db5c9655b4f41ae2b68c8002d230db354",
+      "obsah_sha256": "fd212a1e1f40abc0f1052ee31b0d8a2841a57315fe9ad7e992fe334116ae4ff2"
     },
     "mod_10_Konfiguracia": {
       "subor": "moduly/mod_10_Konfiguracia.bas",

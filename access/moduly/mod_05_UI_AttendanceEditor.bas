@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.9.0
+'@Verzia 2.9.1
 Option Compare Database
 Option Explicit
 
@@ -491,7 +491,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     Do While Not rs.EOF
         d = Day(rs!Datum)
         If d <> iPrev Then
-            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, aVar(iPrev))
+            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
             bWork = False
             bPrer = False
             bVrat = False
@@ -507,7 +507,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
         End If
         rs.MoveNext
     Loop
-    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, aVar(iPrev))
+    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
     rs.Close
 
     ' --- 3. Intervaly: NV po dnoch a rozpis preruseni za mesiac ---
@@ -659,10 +659,16 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork 
     End If
 End Sub
 
-Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByRef strVar As String)
-    If bPrer Then Call Ed_Varuj(strVar, "chýba koniec prerušenia")
+Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByRef strVar As String)
+    If bPrer And Not bCelodenny Then Call Ed_Varuj(strVar, "chýba koniec prerušenia")
     If bWork Then Call Ed_Varuj(strVar, "chýba odchod z práce")
 End Sub
+
+' Celodenná neprítomnosť z aplikácie (dovolenka, nemoc) má v dni jediné platné razenie bez konca. Ak sa už započítala, nič v dni nechýba.
+' Volá sa po poslednom razení dňa, mEdPrer je číslo otvoreného prerušenia.
+Private Function Ed_JeCelodenny(ByVal bPrer As Boolean, ByVal lPlatnych As Long, ByVal lOdpr As Long) As Boolean
+    If bPrer And lPlatnych = 1 And lOdpr > 0 Then Ed_JeCelodenny = mod_09_AutoOprava.JeCelodenne(mEdPrer)
+End Function
 
 Private Sub Ed_Varuj(ByRef strVar As String, ByVal strText As String)
     If InStr(1, strVar, strText, vbTextCompare) = 0 Then
@@ -753,7 +759,7 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
     Dim db As DAO.Database, rs As DAO.Recordset, dicKod As Object
     Dim strRow As String, strVar As String, strNazov As String, strZdroj As String
     Dim bWork As Boolean, bPrer As Boolean, bVrat As Boolean, bPlat As Boolean
-    Dim lCis As Long, sSmer As String, lCas As Long, lKod As Long, lPoc As Long, lSel As Long
+    Dim lCis As Long, sSmer As String, lCas As Long, lKod As Long, lPoc As Long, lSel As Long, lPlat As Long, bCely As Boolean
 
     Set db = CurrentDb
     Set dicKod = Ed_NacitajKody(db)
@@ -773,7 +779,10 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
         Else
             strNazov = "Kód " & lKod & " (neznámy)"
         End If
-        If bPlat Then Call Ed_KrokStavu(lCis, sSmer, bWork, bPrer, bVrat, strVar)
+        If bPlat Then
+            lPlat = lPlat + 1
+            Call Ed_KrokStavu(lCis, sSmer, bWork, bPrer, bVrat, strVar)
+        End If
         strZdroj = Ed_ZdrojText(rs)
 
         strRow = strRow & IIf(Len(strRow) > 0, ";", "") & Ed_Bunka(CStr(rs!ID)) & ";" & Ed_Bunka(IIf(bPlat, "+", "-")) & ";" & _
@@ -783,7 +792,8 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
         rs.MoveNext
     Loop
     rs.Close
-    Call Ed_KonciDen(bWork, bPrer, strVar)
+    bCely = Ed_JeCelodenny(bPrer, lPlat, Ed_OdpracovaneDna(db, strOC, dDen))
+    Call Ed_KonciDen(bWork, bPrer, bCely, strVar)
 
     frm!lstRazenia.RowSource = strRow
     If lSel > 0 Then
@@ -798,6 +808,9 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
     ElseIf lPoc = 0 Then
         frm!lblUpozornenia.Caption = "V tento deň nie sú žiadne razenia. Pridajte razenie alebo prerušenie (pár)."
         frm!lblUpozornenia.ForeColor = RGB(90, 90, 90)
+    ElseIf bCely Then
+        frm!lblUpozornenia.Caption = "Celodenná neprítomnosť, započítaný je celý denný fond."
+        frm!lblUpozornenia.ForeColor = RGB(0, 110, 0)
     Else
         frm!lblUpozornenia.Caption = "Razenia sú v poriadku (príchod/odchod aj prerušenia sú spárované)."
         frm!lblUpozornenia.ForeColor = RGB(0, 110, 0)
@@ -806,6 +819,15 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
 ChybaHandler:
     Call mod_00_Common.ZapisLog("Ed_DenNaplnZoznam", "ERROR", Err.Description)
 End Sub
+
+' Vypočítané minúty dňa (DochadzkaDni); neprepočítaný deň = 0.
+Private Function Ed_OdpracovaneDna(ByVal db As DAO.Database, ByVal strOC As String, ByVal dDen As Date) As Long
+    Dim rs As DAO.Recordset
+    Set rs = db.OpenRecordset("SELECT TOP 1 OdpracovaneMin FROM DochadzkaDni WHERE OsobneCislo = " & Ed_SqlText(strOC) & _
+            " AND Datum = " & Ed_SqlDatum(dDen) & ";", dbOpenSnapshot)
+    If Not rs.EOF Then Ed_OdpracovaneDna = CLng(Nz(rs!OdpracovaneMin, 0))
+    rs.Close
+End Function
 
 Private Sub Ed_DenNaplnSumar(ByVal frm As Form, ByVal strOC As String, ByVal dDen As Date)
     On Error GoTo ChybaHandler

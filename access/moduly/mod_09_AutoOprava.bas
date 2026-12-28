@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.6.0
+'@Verzia 1.6.1
 Option Compare Database
 Option Explicit
 
@@ -149,7 +149,7 @@ End Function
 '-------------------------------------------------------------------------------
 ' Zadáva sa prerušenie len na celý deň (CiselnikPreruseni.LenCelyDen)? Bez stĺpca nie.
 '-------------------------------------------------------------------------------
-Private Function JeCelodenne(ByVal lCislo As Long) As Boolean
+Public Function JeCelodenne(ByVal lCislo As Long) As Boolean
     Dim rs As DAO.Recordset, db As DAO.Database
     If mCelodenne Is Nothing Then
         Set mCelodenne = CreateObject("Scripting.Dictionary")

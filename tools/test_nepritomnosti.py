@@ -64,6 +64,16 @@ m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
 If Not bJe Then m11 = -1
 DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
 End Function
+Public Function EdDen(s As String, lOdpr As Long) As String
+Dim a, b, i As Long, w As Boolean, p As Boolean, v As Boolean, t As String
+a = Split(s, ",")
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+Ed_KrokStavu CLng(b(1)), CStr(b(2)), w, p, v, t
+Next i
+Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), t
+EdDen = t
+End Function
 """
 
 
@@ -73,6 +83,10 @@ def zdroj():
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
     dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    m5 = tn.modul("mod_05_UI_AttendanceEditor")
+    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\n", 1)
+    dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
+    dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
     dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
     return s + re.sub(r"\br\.Iv\b", "gIv", re.sub(r"\br\.An\b", "gAn", dopln))
 
@@ -130,6 +144,17 @@ class Nepritomnosti(unittest.TestCase):
 
     def test_dva_druhy_spolu_najviac_fond(self):
         self.assertEqual(self.den("480:8:Z,705:8:K,706:11:Z,1100:11:K").split("/")[2:4], ["225", "225"])
+
+    def test_editor_neupozorni_na_zapocitanu_celodennu(self):
+        self.assertEqual(self.volaj("EdDen", "480:8:Z", 450), "")
+        self.assertEqual(self.volaj("EdDen", "480:11:Z", 450), "")
+
+    def test_editor_stale_upozorni(self):
+        chyba = "chýba koniec prerušenia"
+        self.assertEqual(self.volaj("EdDen", "480:11:Z", 0), chyba)  # nezapočítaná (zamietnutá oprava)
+        self.assertEqual(self.volaj("EdDen", "480:12:Z", 450), chyba)  # nie je celodenné
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,660:11:Z", 240), chyba)  # zmiešaný deň
+        self.assertEqual(self.volaj("EdDen", "480:1:Z", 450), "chýba odchod z práce")
 
 
 if __name__ == "__main__":

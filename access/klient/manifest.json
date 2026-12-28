@@ -1,13 +1,13 @@
 {
   "balik": "1.0.6",
-  "vytvorene": "2026-12-28 08:32:55",
+  "vytvorene": "2026-12-28 10:22:52",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
     "kl_00_Spolocne": {
       "subor": "moduly/kl_00_Spolocne.bas",
-      "verzia": "1.0.5",
-      "sha256": "45be2bc3d52acbe37a71e9365f5b280e7c7483d85067da2c9f111e49f99510b8",
+      "verzia": "1.0.6",
+      "sha256": "f5258b51009af17060b806e00aedfa276effa682bd2083242bb4d9aef3c4b2f5",
       "obsah_sha256": "ab14a638949db8ef7ef903ef180dfd29e4ccfd9e8ee20d4e62154ae06e91b75e"
     },
     "kl_01_Identita": {

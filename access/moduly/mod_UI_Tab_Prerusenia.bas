@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Prerusenia"
-'@Verzia 2.12.0
+'@Verzia 2.13.0
 Option Compare Database
 Option Explicit
 
@@ -128,9 +128,9 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 5100, 4550, 1500, 420)
     btn.Name = "btnPrerSviatky": btn.Caption = "Sviatky...": btn.OnClick = "=Sv_OtvorUI()"
     btn.ControlTipText = "Ktoré sviatky sú v danom roku voľné a za ktoré patrí príplatok"
-    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 6800, 4500, 3200, 480)
-    ctl.Caption = "Fond a pravidlá sa priraďujú zamestnancom na karte 2 (aj skupine)."
-    ctl.FontSize = 8: ctl.ForeColor = RGB(100, 100, 100)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6700, 4550, 3300, 420)
+    btn.Name = "btnNadcasNastavenia": btn.Caption = "Nastavenia nadčasov...": btn.OnClick = "=Nn_OtvorUI()"
+    btn.ControlTipText = "Noc, prestávka, zaokrúhlenie, sadzby a texty mesačného výkazu"
 
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 5050, 9500, 300)
     ctl.Name = "lblPrerStav": ctl.Caption = "": ctl.ForeColor = RGB(100, 100, 100): ctl.FontSize = 8

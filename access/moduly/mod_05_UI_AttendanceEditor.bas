@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.7.0
+'@Verzia 2.8.0
 Option Compare Database
 Option Explicit
 
@@ -48,6 +48,7 @@ Private Const VERZIA_DIALOGU As String = "2.1"
 Private Const KLUC_VERZIA_DIALOGU As String = "EditorDlgVerzia"
 Private Const CISLO_NV As Long = 14
 
+Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
 Private mUpraveneDni As Object
 
 '-------------------------------------------------------------------------------
@@ -588,6 +589,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     frm!lblNVmm.Caption = "00:00"
     frm!lblNV.Caption = Ed_HM(lNVsum)
     frm!lblPrenosNV.Caption = "00:00"
+    lSaldoSum = lSaldoSum + mod_24_Nadcas.NadcasNaFond(strOC, iRok, iMes)      ' chýbajúci fond vyrovnaný z nariadeného nadčasu
     frm!lblStav.Caption = Ed_HMZ(lSaldoSum)
     frm!lblStav.ForeColor = IIf(lSaldoSum < 0, RGB(180, 0, 0), RGB(0, 110, 0))
     lStavPr = modMesaatnaDochadzka.ZiskajStavKPredchadzajucemuDnu(strOC, CInt(iRok), CInt(iMes))
@@ -627,7 +629,9 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork 
             If bWork Then Call Ed_Varuj(strVar, "dvojitý príchod")
             bWork = True
         Else
-            If bWork Then
+            If bPrer And mEdPrer = CISLO_NADCAS Then
+                bPrer = False: bWork = False: bVrat = False      ' odchod riadne končí nadčas
+            ElseIf bWork Then
                 bWork = False
             ElseIf Not bPrer Then
                 Call Ed_Varuj(strVar, "odchod bez príchodu")
@@ -642,6 +646,7 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork 
             End If
             bWork = False
             bPrer = True
+            mEdPrer = lCis
         Else
             If bPrer Then
                 bPrer = False

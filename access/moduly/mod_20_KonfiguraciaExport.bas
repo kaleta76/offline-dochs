@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_20_KonfiguraciaExport"
-'@Verzia 1.4.0
+'@Verzia 1.4.1
 Option Compare Database
 Option Explicit
 
@@ -287,6 +287,8 @@ End Function
 '   ostatné prerušenia: skutočné trvanie; od hranice celodennej prekážky sa započíta denný fond dňa,
 '   prerušenie s príznakom NezapocitavatInterval (UNPAID, kontrakt 1.4.0): interval sa nezapočíta (mod_08.JeNezapocitavane).
 ' Ak sa počítanie v Accesse zmení (napr. začne sa čítať ZapocitavatDoFondu), pribudne tu nová hodnota a zvýši sa verzia kontraktu.
+' VÝNIMKA (od 2.21.0): č. 3 Nadčas počíta Access podľa príkazu na nadčas (mod_24_Nadcas), ktorý terminál nepozná. Export ho naďalej
+' označuje ako COUNTED, takže saldo dňa s nadčasom je v termináli len orientačné.
 '-------------------------------------------------------------------------------
 Private Function TypVypoctu(ByVal c As Long, ByVal bNezapocitat As Boolean) As String
     If c = 1 Then

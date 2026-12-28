@@ -1,6 +1,6 @@
 {
-  "balik": "1.0.4",
-  "vytvorene": "2026-12-28 03:24:40",
+  "balik": "1.0.5",
+  "vytvorene": "2026-12-28 07:47:55",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
@@ -36,9 +36,9 @@
     },
     "kl_05_Razenie": {
       "subor": "moduly/kl_05_Razenie.bas",
-      "verzia": "1.0.1",
-      "sha256": "c8b2f0b599eb7c0a5df77297f7c75a9771fd8fe58f42d8657e9613e9fc5a0110",
-      "obsah_sha256": "487308a318fc544a0eee63b3db4a8e50e3bb995b91851802ffa1d72dfd5cec82"
+      "verzia": "1.0.2",
+      "sha256": "4ae432d7242769e29f6c09f38c264ce8813b73083b9c4af5c93895e8ba9f94a3",
+      "obsah_sha256": "3e9429d12e678ea6cda6740f445f17325623c8cb838ac80dec891db5eec6fe4b"
     },
     "kl_06_Okno": {
       "subor": "moduly/kl_06_Okno.bas",

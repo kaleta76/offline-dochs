@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_05_Razenie"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -295,7 +295,7 @@ Public Function ZapisRazenie(ByVal strKod As String, ByVal strSmer As String, By
         If strOtazka = OTAZKA_OPAKOVANE Then
             If MsgBox("Rovnaké razenie ste zapísali pred chvíľou. Zapísať ho znova?", vbQuestion + vbYesNo + vbDefaultButton2, "Dochádzka") <> vbYes Then GoTo Koniec
         ElseIf strOtazka = OTAZKA_BEZ_PRICHODU Then
-            If MsgBox("Dnes nemáte zapísaný príchod. Zapísať odchod?", vbQuestion + vbYesNo + vbDefaultButton2, "Dochádzka") <> vbYes Then GoTo Koniec
+            If MsgBox("V tomto klientovi dnes nemáte zapísaný príchod (razenia z kiosku tu nevidno). Zapísať odchod?", vbQuestion + vbYesNo + vbDefaultButton2, "Dochádzka") <> vbYes Then GoTo Koniec
         End If
         If Len(strOtazka) > 0 Then
             ' čas razenia je okamih potvrdenia, nie okamih kliknutia (inak by sa líšil od času vzniku súboru)

@@ -1,6 +1,6 @@
 {
-  "balik": "2.19.0",
-  "vytvorene": "2026-12-28 03:24:40",
+  "balik": "2.19.1",
+  "vytvorene": "2026-12-28 07:47:55",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -147,9 +147,9 @@
     },
     "mod_22_KlientRazenia": {
       "subor": "moduly/mod_22_KlientRazenia.bas",
-      "verzia": "1.1.0",
-      "sha256": "9c9c7569ddeb88069cec11849ee6ca20f2c52b31b91dcdfe06fd63b3af5d64b2",
-      "obsah_sha256": "f32dcb1030b03f10ad03a85fd3fe263d06c57eb26bb60f8828fa338a2cd819a4"
+      "verzia": "1.1.1",
+      "sha256": "7a8336901111486fc00454207999bddaeb8f6870f9370f3a45dab273af57d935",
+      "obsah_sha256": "4fd74e3a370b6d467e4381a6003c40a14823fcf16f8b54d2d4b00def9b135756"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",

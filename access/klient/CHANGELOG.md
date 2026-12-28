@@ -1,5 +1,10 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.5
+
+- Otázka pri odchode bez príchodu hovorí, že ide o razenia tohto klienta a že razenia z kiosku klient nevidí (`kl_05_Razenie` 1.0.2). Správanie sa nemení.
+- **Neoverené v Accesse.**
+
 ## Balík 1.0.4
 
 - **Tlačidlá s ľubovoľným kódom od HR.** Klient mal pevný zoznam ôsmich kódov a tlačidlá Obed (`LUNCH`) a vlastné kódy HR (napr. `NEPLATENE_2`) potichu vynechal, hoci kiosk ich ukázal. Teraz platí každý kód správneho tvaru (veľké písmená, číslice, podčiarkovník, najviac 20 znakov), o platnosti rozhoduje HR. `kl_02_Protokol` 1.1.0, `kl_04_Konfig` 1.1.0.

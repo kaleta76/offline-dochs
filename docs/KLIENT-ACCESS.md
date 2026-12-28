@@ -2,7 +2,7 @@
 
 Spôsob, ako zamestnanci razia príchody, odchody a prerušenia **priamo z Accessu na svojom pracovnom počítači**, bez webového terminálu a bez akéhokoľvek servera mimo organizácie. Je určený pre prostredie, kde sa smie používať len Access a Excel (pokyn č. 19/2015, pozri `docs/` v súkromných poznámkach a odpoveď SOC z 12. 11. 2026): všetko beží v infraštruktúre organizácie.
 
-> **Stav:** strana HR (balík 2.19.0) a klient `DochadzkaKlient.accdb` (balík 1.0.4, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne; zmeny 2.19.0 a 1.0.4 sú zatiaľ **neoverené v skutočnom Accesse**, rovnako firemná sieť. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
+> **Stav:** strana HR (balík 2.19.1) a klient `DochadzkaKlient.accdb` (balík 1.0.5, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne; zmeny 2.19.0, 2.19.1, 1.0.4 a 1.0.5 sú zatiaľ **neoverené v skutočnom Accesse**, rovnako firemná sieť. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
 
 ## Rozhodnutia (12. 11. 2026)
 
@@ -74,6 +74,8 @@ klient=1.0.0
 | `klient` | verzia klienta. |
 
 ### Čo kontroluje príjem v Accesse HR
+
+Príjem vždy odmietne razenie zamestnanca, ktorý je ku dňu razenia vyradený (`Zamestnanci.Vyradeny`, `VyradenyOd`; od HR 2.19.1). Deaktivácia účtu v termináli sa do HR neprenáša: pri odchode zamestnanca ho treba vyradiť aj v HR.
 
 1. **Tvar súboru** (hlavička, riadok `#END`, povinné kľúče, platný čas, kód a smer, `id` zhodné s názvom). Zlý súbor ide do `chybne\` s dôvodom.
 2. **Účet a osobné číslo**: `login` musí v tabuľke Zamestnanci (`LoginAD`) patriť zamestnancovi s osobným číslom `oc`. Nastavenie `KlientKontrolaUctu`: `PRISNE` (predvolené; nezhoda = odmietnuté), `UPOZORNIT` (importuje sa ako neoverené), `VYPNUTE`.

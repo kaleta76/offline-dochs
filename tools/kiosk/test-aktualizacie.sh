@@ -5,7 +5,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S="$HERE/aktualizacie.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export LAB_AKT_KOREN="$T/k" T
+export LAB_AKT_KOREN="$T/k" T LAB_AKT_KROK=0.1
 K="$T/k"; V="$T/volania"; APT="$K/etc/apt/apt.conf.d/99lab-kiosk-aktualizacie"; ST="$K/var/lib/lab-kiosk-aktualizacie"
 mkdir -p "$T/bin" "$K/proc" "$K/run" "$K/sys/class/net/eth0/device" "$K/sys/class/net/eth0/statistics" "$K/sys/class/net/lo/statistics"
 echo "172800.5 1" >"$K/proc/uptime"; echo 30000000 >"$K/sys/class/net/eth0/statistics/rx_bytes"; echo 10000000 >"$K/sys/class/net/eth0/statistics/tx_bytes"
@@ -34,7 +34,12 @@ cat >"$T/bin/apt-get" <<'X'
 echo "apt-get $* kiosk=$([ -e "$T/bezi" ] && echo bezi || echo stoji)" >>"$T/volania"
 [ -e "$T/apt-caka" ] && sleep 3
 [ ! -e "$T/apt-zlyha" ] || exit 100
-echo 50000000 >"$LAB_AKT_KOREN/sys/class/net/eth0/statistics/rx_bytes"
+# počítadlo rastie, potom sa karta odpojí (počítadlo od nuly) a rastie ďalej: spolu 20 + 5 MB pri "update", nič pri ďalších
+N="$LAB_AKT_KOREN/sys/class/net/eth0/statistics"
+case " $* " in *" update "*)
+  sleep 0.5; echo 50000000 >"$N/rx_bytes"; sleep 0.5
+  echo 0 >"$N/rx_bytes"; echo 0 >"$N/tx_bytes"; sleep 0.5; echo 5000000 >"$N/rx_bytes"; sleep 0.5 ;;
+esac
 X
 chmod +x "$T"/bin/*; export PATH="$T/bin:$PATH"
 zle=0
@@ -42,14 +47,15 @@ ok() { if eval "$2"; then echo "OK: $1"; else echo "ZLYHALO: $1"; sed 's/^/    /
 spusti() { : >"$V"; bash "$S" "$@" >"$T/out" 2>&1; kod=$?; }
 
 spusti; ok "bez argumentu len návod" '[ $kod = 2 ] && [ ! -s "$V" ] && grep -q -- "--riadene" "$T/out"'
-spusti --stav; ok "stav: automatické, dáta bez lo, priemer za deň" '[ $kod = 0 ] && grep -q "Režim: automatické" "$T/out" && grep -q "(48 h): 40 MB" "$T/out" && grep -q "20 MB za deň, 600 MB za 30 dní" "$T/out" && ! grep -qE "disable|enable --|--hold" "$V"'
+spusti --stav; ok "stav: automatické, dáta bez lo, priemer za deň" '[ $kod = 0 ] && grep -q "Režim: automatické" "$T/out" && grep -q "(48 h): najmenej 40 MB" "$T/out" && grep -q "20 MB za deň, 600 MB za 30 dní" "$T/out" && ! grep -qE "disable|enable --|--hold" "$V"'
 touch "$T/snap-zlyha"; spusti --riadene; ok "zlyhanie snap: nič sa nezmení" '[ $kod = 1 ] && [ ! -e "$APT" ] && [ -e "$T/zap/apt-daily.timer" ]'; rm "$T/snap-zlyha"
 spusti --riadene; ok "riadené: časovače vypnuté, snap pozastavený" '[ $kod = 0 ] && [ -e "$APT" ] && [ ! -e "$T/zap/apt-daily.timer" ] && [ ! -e "$T/zap/apt-daily-upgrade.timer" ] && [ -e "$T/zap/iny.timer" ] && grep -qx "snap refresh --hold" "$V"'
 spusti --riadene; ok "opakovane: zoznam časovačov ostane" '[ $kod = 0 ] && [ "$(wc -l <"$ST/casovace")" = 2 ]'
 spusti --stav; ok "stav: riadené a výzva na prvú aktualizáciu" 'grep -q "Režim: riadené" "$T/out" && grep -q "POZOR: spustite --aktualizuj" "$T/out"'
 touch "$K/run/reboot-required"; spusti --aktualizuj
 ok "aktualizácia: kiosk počas nej stojí a potom beží" '[ $kod = 0 ] && [ -e "$T/bezi" ] && ! grep "^apt-get" "$V" | grep -q "kiosk=bezi" && grep -qx "snap refresh" "$V" && [ "$(tail -n 2 "$V" | head -n 1)" = "snap refresh --hold" ]'
-ok "aktualizácia: spotreba, reštart a dátum" 'grep -q "prenesené dáta: 20 MB" "$T/out" && grep -q "treba reštart" "$T/out" && [[ "$(cat "$ST/posledna")" =~ ^[0-9]+$ ]]'
+ok "nové jadro sa nevynechá" 'grep "upgrade" "$V" | grep -q -- "--with-new-pkgs"'
+ok "aktualizácia: spotreba aj po vynulovaní počítadla, reštart a dátum" 'grep -q "prenesené dáta: 25 MB" "$T/out" && grep -q "treba reštart" "$T/out" && [[ "$(cat "$ST/posledna")" =~ ^[0-9]+$ ]]'
 cp "$ST/posledna" "$T/dat"; touch "$T/apt-zlyha"; spusti --aktualizuj
 ok "chyba apt: kiosk znova beží, dátum sa nezmení, kód 1" '[ $kod = 1 ] && [ -e "$T/bezi" ] && cmp -s "$ST/posledna" "$T/dat" && ! grep -qx "snap refresh" "$V"'; rm "$T/apt-zlyha"
 rm "$T/bezi"; spusti --aktualizuj; ok "zastavený kiosk sa nespustí" '[ $kod = 0 ] && [ ! -e "$T/bezi" ]'; touch "$T/bezi"

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.5.0
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -332,7 +332,7 @@ End Function
 Public Function GenerujKonfiguraciuJSON(Optional ByVal iRok As Integer = 0) As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, s As String, b As Boolean, r As Integer, dN As Date
-    Dim dicSv As Object, k As Variant
+    Dim dicSv As Object, dicRok As Object, k As Variant, vSv As Variant
 
     If iRok = 0 Then iRok = Year(Date)
     Set db = CurrentDb
@@ -388,22 +388,15 @@ Public Function GenerujKonfiguraciuJSON(Optional ByVal iRok As Integer = 0) As S
     End If
     s = s & vbCrLf & "  ]," & vbCrLf
 
-    ' sviatky na rok a rok + 1 (pevné + pohyblivé podľa stĺpca Rok)
+    ' voľné dni - sviatky na rok a rok + 1 (sviatok, ktorý v danom roku nie je voľný, sa neexportuje)
     Set dicSv = CreateObject("Scripting.Dictionary")
-    If mod_00_Common.TabulkaExistujeDB(db, "Sviatky") Then
-        Dim bRok As Boolean
-        bRok = mod_00_Common.PoleExistujeDB(db, "Sviatky", "Rok")
-        For r = iRok To iRok + 1
-            Set rs = db.OpenRecordset("SELECT Den, Mesiac, Nazov FROM Sviatky" & IIf(bRok, " WHERE Rok IS NULL OR Rok = " & r, "") & ";", dbOpenSnapshot)
-            Do While Not rs.EOF
-                On Error Resume Next
-                dicSv(Format$(DateSerial(r, CLng(rs!Mesiac), CLng(rs!Den)), "yyyy-mm-dd")) = CStr(Nz(rs!Nazov, ""))
-                On Error GoTo Chyba
-                rs.MoveNext
-            Loop
-            rs.Close
-        Next r
-    End If
+    For r = iRok To iRok + 1
+        Set dicRok = mod_23_Sviatky.NacitajSviatky(db, r)
+        For Each k In dicRok.Keys
+            vSv = dicRok(k)
+            If CBool(vSv(SV_VOLNY)) Then dicSv(Format$(DateSerial(r, CLng(k) \ 100, CLng(k) Mod 100), "yyyy-mm-dd")) = CStr(vSv(SV_NAZOV))
+        Next k
+    Next r
     s = s & "  ""holidays"": ["
     b = True
     For Each k In dicSv.Keys

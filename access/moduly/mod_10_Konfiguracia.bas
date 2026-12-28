@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_10_Konfiguracia"
-'@Verzia 1.4.2
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
@@ -13,7 +13,7 @@ Option Explicit
 ' ------------------------------------------------------------------------------
 ' - InicializujPredvolenuKonfiguraciu(bTicho)  : Dopln všetko, čo chýba; vráti počet pridaných záznamov.
 ' - InicializujPracovneNastavenia(sprava)     : Predvolený pracovný fond, šablóna bez kontroly, kalendár a priradenie zamestnancom (iba z tlačidla, nie z inštalátora).
-' - ZabezpecStlpceKonfiguracie(db)             : Doplní nové stĺpce (AutoKoniecDoKoncaSmeny, Sviatky.Rok).
+' - ZabezpecStlpceKonfiguracie(db)             : Doplní nové stĺpce (AutoKoniecDoKoncaSmeny, Sviatky.Rok, VolnyDen, PriplatokSviatok).
 ' - PridajSviatkyRokov(db, rokOd, rokDo)       : Pohyblivé sviatky (Veľká noc) na zvolené roky.
 ' - VelkaNoc(rok)                              : Dátum Veľkonočnej nedele.
 ' - NastavParameterPravidla(kod, kluc, hodn)   : Zmení jeden kľúč v texte Parametre pravidla.
@@ -76,7 +76,7 @@ Private Function PredvolenePriznakyDef() As Variant
         "11|0||0||1|1|1|0|")
 End Function
 
-' Pevné štátne sviatky SR: Den|Mesiac|Nazov
+' Pevné štátne sviatky SR: Den|Mesiac|Nazov. Či je deň v danom roku voľný a s príplatkom, určuje mod_23_Sviatky.
 Private Function PevneSviatkyDef() As Variant
     PevneSviatkyDef = Array( _
         "1|1|Deň vzniku Slovenskej republiky", "6|1|Zjavenie Pána (Traja králi)", "1|5|Sviatok práce", _
@@ -133,6 +133,9 @@ Public Sub ZabezpecStlpceKonfiguracie(ByRef db As DAO.Database)
     Call PridajStlpec(db, "CiselnikPreruseni", "PrahCelyDenMin", "LONG")
     Call PridajStlpec(db, "CiselnikPreruseni", "DoZakladuObeda", "YESNO")
     Call PridajStlpec(db, "Sviatky", "Rok", "LONG")
+    ' prázdne = podľa zákona pre daný rok, 0 = nie, 1 = áno (určila HR), pozri mod_23_Sviatky
+    Call PridajStlpec(db, "Sviatky", "VolnyDen", "LONG")
+    Call PridajStlpec(db, "Sviatky", "PriplatokSviatok", "LONG")
 End Sub
 
 Private Function NajdiPrvok(ByVal strZoznam As String, ByVal lPoz As Long) As String
@@ -238,18 +241,18 @@ Private Function DoplnNastavenia() As Long
 End Function
 
 '-------------------------------------------------------------------------------
-' Pridá pohyblivé (Veľký piatok, Veľkonočný pondelok) a chýbajúce pevné sviatky.
+' Pridá pohyblivé (Veľký piatok, Veľkonočný pondelok) a chýbajúce pevné sviatky. Riadky, ktoré upravila HR, nemení.
 '-------------------------------------------------------------------------------
 Public Function PridajSviatkyRokov(ByRef db As DAO.Database, ByVal iRokOd As Integer, ByVal iRokDo As Integer) As Long
     Dim v As Variant, a() As String, n As Long, r As Integer, dN As Date
     If Not mod_00_Common.TabulkaExistujeDB(db, "Sviatky") Then Exit Function
-    Call PridajStlpec(db, "Sviatky", "Rok", "LONG")
+    Call ZabezpecStlpceKonfiguracie(db)
 
     ' existujúce riadky Veľkej noci bez roka: priraď rok podľa dátumu, ktorý zodpovedá výpočtu
     For r = iRokOd - 5 To iRokDo
         dN = VelkaNoc(r)
-        db.Execute "UPDATE Sviatky SET Rok = " & r & " WHERE Rok IS NULL AND Den = " & Day(dN - 2) & " AND Mesiac = " & Month(dN - 2) & ";", dbFailOnError
-        db.Execute "UPDATE Sviatky SET Rok = " & r & " WHERE Rok IS NULL AND Den = " & Day(dN + 1) & " AND Mesiac = " & Month(dN + 1) & ";", dbFailOnError
+        Call PriradRokVelkejNoci(db, r, dN - 2)
+        Call PriradRokVelkejNoci(db, r, dN + 1)
     Next r
 
     For Each v In PevneSviatkyDef()
@@ -273,6 +276,17 @@ Public Function PridajSviatkyRokov(ByRef db As DAO.Database, ByVal iRokOd As Int
     Next r
     PridajSviatkyRokov = n
 End Function
+
+' Riadok Veľkej noci bez roka (z importu) dostane rok; ak už riadok toho roka existuje (napr. s úpravou HR), prebytočný sa zmaže.
+Private Sub PriradRokVelkejNoci(ByRef db As DAO.Database, ByVal iRok As Integer, ByVal d As Date)
+    Dim strDen As String
+    strDen = " AND Den = " & Day(d) & " AND Mesiac = " & Month(d)
+    If DCount("*", "Sviatky", "Rok = " & iRok & strDen) > 0 Then
+        db.Execute "DELETE FROM Sviatky WHERE Rok IS NULL AND VolnyDen IS NULL AND PriplatokSviatok IS NULL" & strDen & ";", dbFailOnError
+    Else
+        db.Execute "UPDATE Sviatky SET Rok = " & iRok & " WHERE Rok IS NULL AND VolnyDen IS NULL AND PriplatokSviatok IS NULL" & strDen & ";", dbFailOnError
+    End If
+End Sub
 
 '-------------------------------------------------------------------------------
 ' Nastaví pre doteraz neoznačené prerušenia predvolené "ukončiť do konca smeny" (jednorazovo).

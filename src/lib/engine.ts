@@ -118,6 +118,12 @@ export interface DayResult {
 
 const WORK_NO = 1;
 const LUNCH_NO = 7;
+/**
+ * Overtime (Access model, mod_08 CISLO_NADCAS). It is time at work, not an absence: a departure ends it regularly, it is not lost when the
+ * arrival has the same minute, and a long overtime never turns into the daily fund. The order for overtime is known only to Access, so
+ * the sum of such a day stays indicative here.
+ */
+export const OVERTIME_NO = 3;
 
 /** Default terminal version (docs/migracie/0022_verzie_nastaveni.sql `settings_default_config`), used when the settings carry no interruptions. */
 export const DEFAULT_INTERRUPTIONS: ReadonlyMap<string, InterruptionProps> = new Map<
@@ -354,13 +360,19 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
         wResumed = false;
       }
     } else if (e.c === WORK_NO && e.dir === "K") {
-      if (working) {
+      if (working && inter && iNo === OVERTIME_NO && iFrom === wFrom) {
+        // arrival and overtime in the same minute: the departure ends the overtime
+        ivs.push({ c: iNo, from: iFrom, to: e.at, fromResumed: false, toDeparture: false });
+        inter = false;
+        working = false;
+        wReturned = false;
+      } else if (working) {
         if (!(inter && iFrom === wFrom))
           ivs.push({ c: WORK_NO, from: wFrom, to: e.at, fromResumed: wResumed, toDeparture: true });
         working = false;
         wReturned = false;
       } else if (inter) {
-        if (e.at > iFrom) anomalies.push("DEPARTURE_DURING_INTERRUPTION");
+        if (e.at > iFrom && iNo !== OVERTIME_NO) anomalies.push("DEPARTURE_DURING_INTERRUPTION");
         ivs.push({ c: iNo, from: iFrom, to: e.at, fromResumed: false, toDeparture: false });
         inter = false;
       } else anomalies.push("DEPARTURE_WITHOUT_ARRIVAL");
@@ -536,7 +548,7 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
         priv += v.to - v.from;
       } else if (calc === "COUNTED") {
         let t = v.to - v.from;
-        if (t >= threshold(v.c)) t = fundMin;
+        if (v.c !== OVERTIME_NO && t >= threshold(v.c)) t = fundMin;
         credit += t;
         add(codeOf(v.c), t);
         if (pr?.countsToLunchBase) base += t;

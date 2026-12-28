@@ -52,9 +52,9 @@ const shownOf = (digits: string) =>
     ? " "
     : `${digits.slice(0, -2) || ""}${digits.length > 2 ? ":" : ""}${digits.slice(-2)}`;
 
-/** Prerušenia z tlačidiel kiosku (všetko okrem práce). */
+/** Prerušenia z tlačidiel kiosku: všetko okrem práce a nadčasu (ten nekončí návratom; doplní sa cez Zabudnuté razenie). */
 const interruptionsOf = (actions: readonly TerminalAction[]) =>
-  actions.filter((a) => a.code !== "WORK");
+  actions.filter((a) => a.code !== "WORK" && !a.overtime);
 
 interface Props {
   deviceKey: string;

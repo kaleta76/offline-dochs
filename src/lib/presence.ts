@@ -5,6 +5,7 @@
  *  - posledné razenie je príchod (IN)                        → „in“   (prítomný)
  *  - posledné razenie je odchod z práce (WORK, OUT)          → „out“  (odišiel; môže ísť o obed aj koniec zmeny)
  *  - posledné razenie je odchod z iného dôvodu (lekár, …)    → „away“ (mimo pracoviska, dôvod je v `code`)
+ *  - posledné razenie je začiatok nadčasu (`overtimeCode`)  → „in“   (pracuje; `code` je kód nadčasu)
  *  - dnes nemá žiadne platné razenie                         → „none“
  * Zneplatnené razenia sa nepočítajú. Vstup nemusí byť zoradený.
  */
@@ -39,7 +40,11 @@ export function notHappenedYet(time: Date, now: Date): boolean {
 }
 
 /** `now` zadajte, keď vstup môže obsahovať plánované razenia v budúcnosti; bez neho sa neskoré razenia nevylučujú. */
-export function presenceOf(punches: readonly PresencePunch[], now?: Date): Presence {
+export function presenceOf(
+  punches: readonly PresencePunch[],
+  now?: Date,
+  overtimeCode?: string | null,
+): Presence {
   let last: PresencePunch | null = null;
   for (const p of punches) {
     if (p.voided) continue;
@@ -47,7 +52,8 @@ export function presenceOf(punches: readonly PresencePunch[], now?: Date): Prese
     if (!last || p.time.getTime() >= last.time.getTime()) last = p;
   }
   if (!last) return NO_PRESENCE;
-  const state: PresenceState = last.direction === "IN" ? "in" : last.code === "WORK" ? "out" : "away";
+  const overtime = !!overtimeCode && last.code === overtimeCode;
+  const state: PresenceState = last.direction === "IN" || overtime ? "in" : last.code === "WORK" ? "out" : "away";
   return { state, code: last.code, direction: last.direction, since: last.time };
 }
 

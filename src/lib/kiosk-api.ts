@@ -826,3 +826,153 @@ export const kioskVoidRequest = (
     { _key: key, ...identityArgs(id), _punch_id: punchId, _reason: reason },
     parseVoidResult,
   );
+
+// ---------------------------------------------------------------------------------------------
+// Schvaľovanie vedúcim a zástupcom na kiosku (migrácia 0037): vždy karta + kiosk PIN
+// ---------------------------------------------------------------------------------------------
+
+export interface KioskApprovalInfo {
+  approver: boolean;
+  hasPin: boolean;
+  pending: number;
+}
+export type KioskApprovalLogin =
+  | { result: "ok"; session: string }
+  | { result: "bad_pin" | "no_pin" | "not_valid" | "bad_request" };
+export interface KioskApprovalItem {
+  kind: "correction" | "void";
+  id: string;
+  sapId: string | null;
+  code: string;
+  direction: "IN" | "OUT";
+  atTime: string;
+  reason: string;
+}
+export type KioskApprovalList =
+  { result: "ok"; total: number; items: KioskApprovalItem[] } | { result: "expired" };
+export const KIOSK_APPROVAL_RESULTS = [
+  "ok",
+  "expired",
+  "gone",
+  "not_allowed",
+  "closed_month",
+  "failed",
+  "bad_request",
+] as const;
+export type KioskApprovalResult = (typeof KIOSK_APPROVAL_RESULTS)[number];
+
+const isCount = (v: unknown): v is number =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Karta, ktorá neplatí, je „nie je schvaľovateľ“: tlačidlo sa neukáže. */
+export function parseApprovalInfo(data: unknown): KioskApprovalInfo | null {
+  if (!isRecord(data)) return null;
+  if (data["result"] === "not_valid") return { approver: false, hasPin: false, pending: 0 };
+  const { approver, has_pin: hasPin, pending } = data;
+  if (
+    data["result"] !== "ok" ||
+    typeof approver !== "boolean" ||
+    typeof hasPin !== "boolean" ||
+    !isCount(pending)
+  )
+    return null;
+  return { approver, hasPin, pending };
+}
+
+export function parseApprovalLogin(data: unknown): KioskApprovalLogin | null {
+  if (!isRecord(data)) return null;
+  const r = data["result"];
+  if (r === "ok") {
+    const session = str(data["session"]);
+    return session === null ? null : { result: "ok", session };
+  }
+  return r === "bad_pin" || r === "no_pin" || r === "not_valid" || r === "bad_request"
+    ? { result: r }
+    : null;
+}
+
+export function parseApprovalList(data: unknown): KioskApprovalList | null {
+  if (!isRecord(data)) return null;
+  if (data["result"] === "expired") return { result: "expired" };
+  if (data["result"] !== "ok" || !isCount(data["total"]) || !Array.isArray(data["items"]))
+    return null;
+  const items: KioskApprovalItem[] = [];
+  for (const raw of data["items"]) {
+    if (!isRecord(raw)) return null;
+    const { kind, direction, reason } = raw;
+    const id = str(raw["id"]);
+    const code = str(raw["code"]);
+    const atTime = str(raw["at_time"]);
+    if (
+      (kind !== "correction" && kind !== "void") ||
+      (direction !== "IN" && direction !== "OUT") ||
+      id === null ||
+      code === null ||
+      atTime === null ||
+      Number.isNaN(Date.parse(atTime))
+    )
+      return null;
+    items.push({
+      kind,
+      id,
+      sapId: str(raw["sap_id"]),
+      code,
+      direction,
+      atTime,
+      reason: typeof reason === "string" ? reason : "",
+    });
+  }
+  return { result: "ok", total: data["total"], items };
+}
+
+export function parseApprovalResult(data: unknown): KioskApprovalResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_APPROVAL_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskApprovalResult)
+    : null;
+}
+
+export const kioskApprovalInfo = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_approval_info", { _key: key, _fp: fp }, parseApprovalInfo);
+
+export const kioskApprovalLogin = (
+  key: string,
+  fp: string,
+  pin: string,
+  rpc: KioskRpc = timedKioskRpc,
+) => kioskCall(rpc, "kiosk_approval_login", { _key: key, _fp: fp, _pin: pin }, parseApprovalLogin);
+
+export const kioskApprovalList = (
+  key: string,
+  fp: string,
+  session: string,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_approval_list",
+    { _key: key, _fp: fp, _session: session },
+    parseApprovalList,
+  );
+
+export const kioskApprovalDecide = (
+  key: string,
+  fp: string,
+  session: string,
+  item: Pick<KioskApprovalItem, "kind" | "id">,
+  approve: boolean,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_approval_decide",
+    {
+      _key: key,
+      _fp: fp,
+      _session: session,
+      _kind: item.kind,
+      _id: item.id,
+      _approve: approve,
+    },
+    parseApprovalResult,
+  );

@@ -34,13 +34,16 @@ import {
   type PinLoggedIn,
   type PinSealed,
 } from "@/components/KioskPin";
+import { KioskApprovals } from "@/components/KioskApprovals";
 import { KioskForgot } from "@/components/KioskForgot";
 import { KioskMonth } from "@/components/KioskMonth";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
+  kioskApprovalInfo,
   kioskLoginPunch,
   kioskTap,
   kioskUnverifiedList,
+  type KioskApprovalInfo,
   type KioskIdentity,
   type KioskTap,
   type KioskUnverifiedItem,
@@ -94,6 +97,8 @@ interface KnownScreen {
   login: { loginId: string } | null;
   /** Nepotvrdené razenia zamestnanca (PIN bez siete, ktorý server neprijal); null = žiadne alebo ešte nevieme. */
   unverified: KioskUnverifiedItem[] | null;
+  /** Schvaľovanie na kiosku (migrácia 0037): len držiteľ karty, ktorý má tím; null = nemá alebo ešte nevieme. */
+  approval?: KioskApprovalInfo | null;
   /** PIN zadaný bez siete: zapečatená dávka čaká na razenie, ktoré sa uloží do fronty (migrácia 0028). */
   offline: { sealed: string; clientUuid: string } | null;
 }
@@ -105,6 +110,7 @@ type Screen =
   | { kind: "unverified"; from: KnownScreen; items: KioskUnverifiedItem[] }
   | { kind: "forgot"; from: KnownScreen }
   | { kind: "month"; from: KnownScreen }
+  | { kind: "approvals"; from: KnownScreen }
   | { kind: "pin"; flow: PinFlowKind }
   | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
@@ -397,6 +403,17 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     });
   }, []);
 
+  // Má držiteľ karty tím a čakajúce žiadosti? Len informácia navyše; server bez migrácie 0037 alebo výpadok tlačidlo neukáže.
+  const fetchApproval = useCallback((fp: string, n: number) => {
+    const key = deviceRef.current.key;
+    if (!key) return;
+    void kioskApprovalInfo(key, fp).then((res) => {
+      if (n !== seq.current || !res.ok || !res.value.approver) return;
+      const approval = res.value;
+      setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, approval } : s));
+    });
+  }, []);
+
   const handleCard = useCallback(
     async (event: CardEvent) => {
       const d = deviceRef.current;
@@ -424,6 +441,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           offline: null,
         });
         fetchUnverified({ fp }, n);
+        fetchApproval(fp, n);
         // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
         void kioskTap(d.key, fp).then((tap) => {
           if (n !== seq.current || !tap.ok || !tap.value.known) return;
@@ -450,6 +468,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           offline: null,
         });
         fetchUnverified({ fp }, n);
+        fetchApproval(fp, n);
       } else {
         setScreen({
           kind: "unknown",
@@ -459,7 +478,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         });
       }
     },
-    [fetchUnverified],
+    [fetchUnverified, fetchApproval],
   );
 
   const { reader, connect } = useKioskReader(handleCard, createSocket);
@@ -784,6 +803,20 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           />
         )}
 
+        {device.phase === "active" &&
+          screen.kind === "approvals" &&
+          device.key &&
+          screen.from.fp !== null && (
+            <KioskApprovals
+              deviceKey={device.key}
+              fp={screen.from.fp}
+              sapId={screen.from.sapId}
+              labelFor={labelFor}
+              onBack={() => setScreen(screen.from)}
+              onExit={exitToIdle}
+            />
+          )}
+
         {device.phase === "active" && screen.kind === "pin-set" && device.key && (
           <KioskPinFlow
             kind="set"
@@ -898,7 +931,22 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                   Zabudnuté razenie
                 </Button>
               )}
-              {pinAvailable && screen.fp !== null && screen.hasPin === false && (
+              {device.serverReachable !== false &&
+                screen.fp !== null &&
+                screen.approval?.hasPin && (
+                  <Button
+                    disabled={busy}
+                    data-testid="open-approvals"
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "approvals", from: screen });
+                    }}
+                  >
+                    Schvaľovanie ({screen.approval.pending})
+                  </Button>
+                )}
+              {((pinAvailable && screen.fp !== null && screen.hasPin === false) ||
+                (device.serverReachable !== false && screen.approval?.hasPin === false)) && (
                 <Button
                   variant="ghost"
                   disabled={busy}

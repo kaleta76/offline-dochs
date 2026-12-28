@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { KioskQrScanner } from "@/components/KioskQrScanner";
 import { useAuth } from "@/lib/auth";
 import { useQueue } from "@/lib/offline-queue";
 import {
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/kiosk-telefon")({
 });
 
 const ERRORS: Record<Exclude<PhoneClaim["result"], "preview" | "ok">, string> = {
-  invalid: "Kód neplatí alebo vypršal. Na kiosku si vypýtajte nový a zadajte ho znova.",
+  invalid: "Kód neplatí alebo vypršal. Na kiosku si vypýtajte nový.",
   too_many: "Priveľa chybných pokusov. Počkajte minútu.",
   disabled: "Prihlásenie mobilom nie je zapnuté.",
   not_allowed: "Prihlásenie mobilom nie je pre váš účet dostupné.",
@@ -88,7 +89,7 @@ function KioskTelefon() {
           </p>
           <p className="text-sm text-muted-foreground">Mobil nič nezaznamenal.</p>
           <Button variant="outline" onClick={() => setStep({ kind: "code" })}>
-            Zadať ďalší kód
+            Prihlásiť sa znova
           </Button>
         </div>
       ) : step.kind === "confirm" ? (
@@ -112,30 +113,34 @@ function KioskTelefon() {
           </div>
         </div>
       ) : (
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (PHONE_CODE_RE.test(code)) void claim(code, false);
-          }}
-        >
-          <label className="block space-y-1">
-            <span className="text-sm font-semibold">Kód z kiosku (6 číslic)</span>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="off"
-              className="num w-full rounded-sm border-2 border-foreground bg-background px-3 py-3 text-center text-3xl font-black tracking-widest"
-            />
-          </label>
-          <Button type="submit" size="lg" disabled={busy || !PHONE_CODE_RE.test(code)}>
-            Pokračovať
-          </Button>
+        <div className="space-y-5">
           <p className="text-sm text-muted-foreground">
-            Na kiosku ťuknite na „Prihlásiť mobilom“ a opíšte kód, ktorý ukáže.
+            Na kiosku ťuknite na „Prihlásiť mobilom“ a načítajte QR kód, ktorý ukáže.
           </p>
-        </form>
+          {/* Fotoaparát sa zapína až keď databáza potvrdí nárok, aby si zbytočne nepýtal povolenie. */}
+          {offered.data === true && <KioskQrScanner onCode={(value) => void claim(value, false)} />}
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (PHONE_CODE_RE.test(code)) void claim(code, false);
+            }}
+          >
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">Alebo opíšte kód z kiosku (6 číslic)</span>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="off"
+                className="num w-full rounded-sm border-2 border-foreground bg-background px-3 py-3 text-center text-3xl font-black tracking-widest"
+              />
+            </label>
+            <Button type="submit" size="lg" disabled={busy || !PHONE_CODE_RE.test(code)}>
+              Pokračovať
+            </Button>
+          </form>
+        </div>
       )}
 
       {error && (

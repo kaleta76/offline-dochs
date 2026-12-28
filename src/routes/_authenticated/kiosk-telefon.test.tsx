@@ -28,8 +28,13 @@ function mount() {
     </QueryClientProvider>,
   );
 }
+vi.mock("@/components/KioskQrScanner", () => ({
+  KioskQrScanner: ({ onCode }: { onCode: (code: string) => void }) => (
+    <button onClick={() => onCode("654321")}>skenuj</button>
+  ),
+}));
 const enter = (code: string) => {
-  fireEvent.change(screen.getByLabelText(/Kód z kiosku/), { target: { value: code } });
+  fireEvent.change(screen.getByLabelText(/kód z kiosku/i), { target: { value: code } });
   fireEvent.click(screen.getByRole("button", { name: "Pokračovať" }));
 };
 
@@ -63,10 +68,18 @@ describe("stránka Prihlásenie na kiosku", () => {
     expect(mocks.rpc.mock.calls.some(([fn]) => /punch/.test(String(fn)))).toBe(false);
   });
 
+  it("kód načítaný fotoaparátom ide cez rovnaký náhľad, sám nič nepotvrdí", async () => {
+    mocks.claim = [{ result: "preview", kiosk: "Vchod A" }];
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "skenuj" }));
+    expect(await screen.findByText("Prihlásiť sa na kiosku „Vchod A“?")).toBeInTheDocument();
+    expect(claimCalls()).toEqual([["phone_login_claim", { _code: "654321", _confirm: false }]]);
+  });
+
   it("neplatný kód a priveľa pokusov majú vlastnú správu, neúplný kód sa neposiela", async () => {
     mocks.claim = [{ result: "invalid" }, { result: "too_many" }];
     mount();
-    fireEvent.change(screen.getByLabelText(/Kód z kiosku/), { target: { value: "123" } });
+    fireEvent.change(screen.getByLabelText(/kód z kiosku/i), { target: { value: "123" } });
     expect(screen.getByRole("button", { name: "Pokračovať" })).toBeDisabled();
 
     enter("111111");
@@ -79,13 +92,14 @@ describe("stránka Prihlásenie na kiosku", () => {
     mocks.offered = false;
     mount();
     expect(await screen.findByText(/nie je pre váš účet dostupné/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Kód z kiosku/)).toBeNull();
+    expect(screen.queryByLabelText(/kód z kiosku/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "skenuj" })).toBeNull();
   });
 
   it("bez spojenia sa nedá potvrdiť", () => {
     mocks.online = false;
     mount();
     expect(screen.getByRole("status")).toHaveTextContent(/Bez spojenia/);
-    expect(screen.queryByLabelText(/Kód z kiosku/)).toBeNull();
+    expect(screen.queryByLabelText(/kód z kiosku/i)).toBeNull();
   });
 });

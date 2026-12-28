@@ -1240,6 +1240,7 @@ describe("KioskScreen: prihlásenie mobilom (migrácia 0038)", () => {
     api.loginPunch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
     await openPhone();
     expect(await screen.findByTestId("phone-code")).toHaveTextContent("012 345");
+    expect(screen.getByRole("img", { name: "QR kód na prihlásenie" })).toBeInTheDocument();
 
     expect(await screen.findByTestId("known-sap", {}, { timeout: 4000 })).toHaveTextContent(SAP);
     expect(api.phonePoll.mock.calls[0]!.slice(1, 2)).toEqual([PHONE_ID]);

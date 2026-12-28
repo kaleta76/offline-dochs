@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   kioskPhonePoll,
@@ -8,6 +8,7 @@ import {
   type KioskRpc,
 } from "@/lib/kiosk-api";
 import type { PinLoggedIn } from "@/components/KioskPin";
+import { kioskQrText, qrSvgPath } from "@/lib/kiosk-qr";
 
 /**
  * Prihlásenie na kiosku mobilom (migrácia 0038): doplnok ku karte, pred PIN-om. Kiosk ukáže kód, zamestnanec ho potvrdí vo svojej
@@ -33,6 +34,24 @@ type State =
   | { kind: "starting" }
   | { kind: "code"; id: string; code: string; until: number }
   | { kind: "message"; text: string; retry: boolean };
+
+/** Vždy tmavé moduly na bielom podklade, aj v tmavom režime: inak ho čítačky nemusia prečítať. */
+function QrCode({ text }: { text: string }) {
+  const { size, path } = useMemo(() => qrSvgPath(text), [text]);
+  return (
+    <svg
+      role="img"
+      aria-label="QR kód na prihlásenie"
+      data-testid="phone-qr"
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      className="mx-auto h-[min(34vh,24rem)] w-auto"
+    >
+      <rect width={size} height={size} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  );
+}
 
 interface Props {
   deviceKey: string;
@@ -141,7 +160,7 @@ export function KioskPhone({ deviceKey, onLoggedIn, onExit, rpc }: Props) {
   }, [state]);
 
   return (
-    <div className="w-full max-w-2xl space-y-5" data-testid="phone-login">
+    <div className="w-full max-w-3xl space-y-3" data-testid="phone-login">
       <p className="text-4xl font-black uppercase">Prihlásenie mobilom</p>
       {state.kind === "starting" && (
         <p role="status" className="text-2xl font-bold">
@@ -151,11 +170,13 @@ export function KioskPhone({ deviceKey, onLoggedIn, onExit, rpc }: Props) {
       {state.kind === "code" && (
         <>
           <p className="text-lg">
-            Otvorte v mobile aplikáciu Dochádzka, zvoľte „Kiosk“ a zadajte tento kód:
+            V mobile otvorte aplikáciu Dochádzka, zvoľte „Kiosk“ a namierte fotoaparát sem:
           </p>
+          <QrCode text={kioskQrText(state.code)} />
+          <p className="text-lg">alebo opíšte kód</p>
           <div
             aria-label="Kód na prihlásenie"
-            className="num text-8xl font-black tracking-widest"
+            className="num text-5xl font-black tracking-widest"
             data-testid="phone-code"
           >
             {state.code.slice(0, 3)} {state.code.slice(3)}

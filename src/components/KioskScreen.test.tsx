@@ -421,6 +421,54 @@ describe("KioskScreen: karta a razenie", () => {
     await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it("karta zo zoznamu, ktorú server už nepozná, neukáže tlačidlá a zoznam sa stiahne hneď", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: false,
+        claimCode: "K7F4Q2",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    const before = api.sync.mock.calls.length;
+    await tapCard(bridge);
+
+    expect(await screen.findByTestId("claim-code")).toHaveTextContent("K7F4Q2");
+    expect(screen.queryByTestId("known-sap")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Príchod" })).toBeNull();
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+    expect(await listKioskQueue()).toHaveLength(0);
+  });
+
+  it("odpoveď o neplatnej karte po stlačení tlačidla obrazovku neprepíše, ale zoznam obnoví", async () => {
+    let answer!: (v: KioskCall<KioskTap>) => void;
+    api.tap.mockReturnValue(new Promise<KioskCall<KioskTap>>((resolve) => (answer = resolve)));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    await screen.findByText(/Zaevidované/);
+    const before = api.sync.mock.calls.length;
+
+    await act(async () => {
+      answer(
+        ok<KioskTap>({
+          known: false,
+          claimCode: "K7F4Q2",
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        }),
+      );
+    });
+
+    expect(screen.getByText(/Zaevidované/)).toBeInTheDocument();
+    expect(screen.queryByTestId("claim-code")).toBeNull();
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it("pri nedostupnom serveri sa razenie uloží vo fronte a obrazovka to povie", async () => {
     const bridge = await renderKiosk();
     await screen.findByText("Priložte kartu");

@@ -9,7 +9,7 @@
 # Čo mení --riadene: vypne časovače CASOVACE (len tie, ktoré bežia; zoznam si zapíše pre návrat), zapíše APT_SUBOR a pozastaví automatické
 # aktualizácie snapov („snap refresh --hold“; ručná aktualizácia tým blokovaná nie je). Nemení: balíky, sieť, SSH, firewall, čítačku, účty ani heslá.
 # Pozor: bez automatických aktualizácií nechodia ani bezpečnostné opravy. --aktualizuj treba spustiť aspoň raz za mesiac, --stav na to upozorní.
-# --aktualizuj beží nezávisle od spojenia SSH (záznam ZAZNAM), takže výpadok Wi-Fi ju nepreruší. Kiosk počas nej neprijíma razenia (rádovo minúty);
+# --aktualizuj beží nezávisle od spojenia SSH (záznam ZAZNAM), takže výpadok Wi-Fi ju nepreruší. Balíky Ubuntu stiahne, kým kiosk beží; pri inštalácii a pri Chromiu kiosk neprijíma razenia (rádovo minúty);
 # neodoslané razenia v profile prehliadača ostávajú. Reštart počítača skript nerobí, len ho odporučí.
 set -euo pipefail
 
@@ -23,6 +23,7 @@ RESTART="$KOREN/run/reboot-required"
 SLUZBA="lab-kiosk.service"
 CASOVACE="apt-daily.timer apt-daily-upgrade.timer fwupd-refresh.timer motd-news.timer update-notifier-download.timer"
 MAX_DNI=35
+POKUSOV=10
 
 chyba() { echo "CHYBA: $*" >&2; exit 1; }
 root() { [ -n "$KOREN" ] || [ "$(id -u)" = 0 ] || chyba "spustite cez sudo"; }
@@ -96,6 +97,18 @@ zapni_automaticke() {
   echo "OK: automatické aktualizácie sú zapnuté."
 }
 
+# Príkaz zopakuje, kým neprejde: najviac POKUSOV-krát s prestávkou (USB Wi-Fi pri dlhom sťahovaní vypadáva; apt pokračuje od miesta, kde skončil).
+opakuj() {
+  local i
+  for ((i = 1; i <= POKUSOV; i++)); do
+    if "$@"; then return 0; fi
+    [ "$i" -lt "$POKUSOV" ] || break
+    echo "Nepodarilo sa ($i. pokus z $POKUSOV), o chvíľu skúsim znova."
+    sleep "${LAB_AKT_CAKAJ:-30}"
+  done
+  return 1
+}
+
 # Vlastná aktualizácia; volá ju --aktualizuj ako samostatný proces so záznamom do súboru.
 aktualizuj_vnutri() {
   local meranie
@@ -110,15 +123,17 @@ aktualizuj_vnutri() {
   # kiosk sa spustí znova pri každom konci, aj po chybe
   spusti_kiosk() { rm -f "$MERANIE.bezi"; if [ "$BEZAL" = 1 ]; then systemctl start "$SLUZBA" && echo "OK: kiosk znova beží" || echo "CHYBA: kiosk sa nespustil: sudo systemctl start $SLUZBA"; fi; }
   trap spusti_kiosk EXIT
-  if [ "$BEZAL" = 1 ]; then echo "== Zastavujem kiosk"; systemctl stop "$SLUZBA"; fi
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-  echo "== Ubuntu"
-  apt-get -q update
+  echo "== Sťahujem Ubuntu (kiosk zatiaľ beží)"
+  opakuj apt-get -q -o APT::Update::Error-Mode=any update || chyba "zoznam balíkov sa nepodarilo stiahnuť; nič sa nezmenilo"
+  opakuj apt-get -q -y --with-new-pkgs --download-only upgrade || chyba "balíky sa nepodarilo stiahnuť; nič sa nenainštalovalo, skúste neskôr"
+  if [ "$BEZAL" = 1 ]; then echo "== Zastavujem kiosk"; systemctl stop "$SLUZBA"; fi
+  echo "== Inštalujem Ubuntu"
   # bez --with-new-pkgs by sa nové jadro (potrebuje nový balík) vynechalo
   apt-get -q -y --with-new-pkgs -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
   apt-get -q clean
   echo "== Snapy (Chromium)"
-  snap refresh
+  opakuj snap refresh || chyba "snapy sa nepodarilo aktualizovať; Ubuntu je hotové, spustite --aktualizuj neskôr znova"
   if riadene; then snap refresh --hold >/dev/null; fi
   date +%s >"$STAV_ADR/posledna"
   rm -f "$MERANIE.bezi"

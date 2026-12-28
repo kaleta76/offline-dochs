@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.7.0
+'@Verzia 1.7.1
 Option Compare Database
 Option Explicit
 
@@ -298,6 +298,9 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
             strOs = strOs & "  dni s razeniami z kiosku/terminálu aj z klienta: " & n & vbCrLf
         End If
         strT = mod_24_Nadcas.Upozornenia(db, strOC, lRok, lMes, n)
+        nPoloziek = nPoloziek + n
+        strOs = strOs & strT
+        strT = mod_26_KontoVolna.UpozornenieKonta(db, strOC, lRok, lMes, n)
         nPoloziek = nPoloziek + n
         strOs = strOs & strT
         If Len(strOs) > 0 Then KontrolaPredUzavierkou = KontrolaPredUzavierkou & strOC & vbCrLf & strOs

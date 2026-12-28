@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_14_ImportModelu"
-'@Verzia 1.3.0
+'@Verzia 1.3.1
 Option Compare Database
 Option Explicit
 
@@ -118,7 +118,7 @@ Private Function KopirujTabulku(ByRef db As DAO.Database, ByVal strTab As String
     ' uzavreté (podpísané) mesiace: nastavenia (fondy, pravidlá, priradenia, kalendáre) sa neprebierajú a razenia uzavretých mesiacov tiež nie
     If mod_18_Uzavierka.ExistujeUzavrety() Then
         Select Case strTab
-            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky", "NadcasPrikazy", "NadcasMesiac"
+            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky", "NadcasPrikazy", "NadcasMesiac", "NVVklady", "NVPreplatenia"
                 KopirujTabulku = "preskočené (existujú uzavreté mesiace - nastavenia sa nemenia)"
                 Exit Function
         End Select
@@ -174,6 +174,11 @@ Private Function KopirujTabulku(ByRef db As DAO.Database, ByVal strTab As String
         If pocetKlucov = 0 Then KopirujTabulku = "preskočené (kľúčové stĺpce nie sú v oboch tabuľkách)": Exit Function
         strWhere = " WHERE NOT EXISTS (SELECT 1 FROM [" & strTab & "] AS t WHERE " & strWhere & ")"
         If StrComp(strTab, "DochadzkaImport", vbTextCompare) = 0 Then strWhere = strWhere & mod_18_Uzavierka.SqlVynechUzavreteZdroj("s")
+    End If
+
+    ' začiatok konta voľna sa do databázy s uzavretými mesiacmi neprenáša (konto by začalo v uzavretom mesiaci)
+    If StrComp(strTab, "NadcasNastavenia", vbTextCompare) = 0 And mod_18_Uzavierka.ExistujeUzavrety() Then
+        strWhere = strWhere & IIf(Len(strWhere) > 0, " AND ", " WHERE ") & "s.Kluc <> 'KontoOd'"
     End If
 
     strSQL = "INSERT INTO [" & strTab & "] (" & strCols & ") SELECT " & strSel & " FROM [" & PREDPONA_LINKU & strTab & "] AS s" & strWhere & ";"
@@ -262,6 +267,7 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
                  "SablonyDochadzky|Cislo,Rok,Mesiac", "SablonyNadcasov|Cislo,Rok,Mesiac", "SablonyPraceVNoci|Cislo,Rok,Mesiac", _
                  "Zamestnanci|OsobneCislo", "ZamestnanciFondy|OsobneCislo,Rok,Mesiac", _
                  "NadcasPrikazy|OsobneCislo,DatumOd,DatumDo", "NadcasMesiac|OsobneCislo,Rok,Mesiac", "NadcasNastavenia|Kluc", _
+                 "NVVklady|OsobneCislo,ZapisYM,VznikYM,Druh,VytvoreneDna", "NVPreplatenia|OsobneCislo,ZapisYM,Druh,VytvoreneDna", _
                  "DochadzkaImport|OsobneCislo,Datum,Cas,KodPrerusenia,CisPam")
 
     ' Prepojenie potrebných tabuliek (pred transakciou - zmena štruktúry)

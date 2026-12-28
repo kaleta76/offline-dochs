@@ -1,5 +1,24 @@
 # Dochádzka – zmeny
 
+## Balík 2.22.0
+Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuje aj opravu výkazu z 2.21.2.
+- **Zapína sa nastavením** „Konto voľna od mesiaca“ (karta 5, Nastavenia nadčasov), predvolene prázdne. Kým je prázdne, konto sa nevedie, nič neblokuje a výkaz sa nemení. Začať môže až po poslednom uzavretom mesiaci; po uzavretí prvého mesiaca sa začiatok nedá zmeniť.
+- **Okno Konto voľna** (karta 6, `mod_UI_KontoVolna` 1.0.1): zostatky zamestnancov, záznamy vybraného zamestnanca, počiatočný stav (mesiac vzniku, druh, hodiny), oprava s dôvodom a skoršie preplatenie.
+- **Pravidlá** (`mod_26_KontoVolna` 1.0.0): vznik sú hodiny voľna z okna Nadčasy mesiaca, čerpanie je započítaný čas prerušenia č. 14. V mesiaci sa najprv pripíše vznik, potom odpíše čerpanie, nakoniec preplatí to, čomu uplynula lehota. Čerpá sa z najstaršieho mesiaca, v ňom sviatok, nadčas v pracovný deň, nadčas v sobotu a nedeľu.
+- **Lehota**: hodiny z mesiaca M sa dajú čerpať do konca M + 2. Zvyšok sa presne na minúty preplatí vo výkaze za M + 2 (riadok „Nevyč. v.“ a rozpis s mesiacom vzniku, pôvodnou sadzbou a číslom spisu), aj zamestnancovi, ktorý v tom mesiaci nadčas nemal. Noc, sobota a nedeľa sa druhýkrát neplatia. Vyradenému zamestnancovi sa preplatí všetko v jeho poslednom mesiaci.
+- **Uzávierka**: pri čerpaní nad zostatok sa mesiac neuzavrie. Zamestnancom s kontom sa mesiace uzatvárajú v poradí a otvárajú od najnovšieho. Konto vstupuje do kontrolného kódu len im, staršie uzávierky ostávajú platné.
+- **Záznam o dochádzke a editor**: „NV z m.m.“ a „Prenos NV“ sú zostatky konta (predtým vždy 00:00), „Nadčas pl.“ zahŕňa aj preplatené voľno za nadčas.
+- **Tabuľky** (len nové): `NVVklady`, `NVPreplatenia`, `NVMesiac`, `NVPohyby`. Import zo staršej databázy prenesie ručné záznamy; zostatky vzniknú po prepočte mesiacov od začiatku konta.
+- **Čo to nerobí**: `contract/` ani klient sa nemenia, terminál o konte nevie. Výkaz náhradného voľna podľa vzoru organizácie nie je (chýba vzor).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_konto_volna.py` spúšťa skutočné výpočtové funkcie v LibreOffice Basic (10 skúšok vrátane oboch príkladov z plánu).
+- **Overené v skutočnom Accesse 28. 12. 2026** (testovacia databáza, vymyslené údaje): aktualizácia z 2.21.1, výkaz (6 strán v oboch nastaveniach), konto, uzávierka a import; všetkých 25 bodov prešlo. Po skúške sa upravili len dva popisy v oknách Nadčasy mesiaca a Konto voľna (zasahovali do polí).
+- **Neoverené**: vzhľad okien na obrazovke, výkaz s kontom a výpisom všetkých dní. Lehotu do konca mesiaca treba potvrdiť v mzdovej učtárni.
+
+## Balík 2.21.2
+- **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.3): pri výpise všetkých dní bola za prvou stranou prázdna (skúška 2.21.1, 9 strán namiesto 6). Strana 2 má teraz vlastnú sekciu so zlomom pred ňou, takže prázdna strana nevznikne. Ak sa súčty a podpisy pre dlhé texty nezmestia, prejdú na ďalší list celé.
+- Inštalátor 2.21.1 prešiel skúškou vo Windows: `DoCmd.Save` nový modul pri aktualizácii neuloží („You can't carry out this action at the present time.“), náhradný spôsob ho uloží.
+- **Neoverené v skutočnom Accesse**: nové rozloženie výkazu. Skúška: „Výkaz vypíše každý deň“ = 1, máj, tlačiť všetky troch zamestnancov = 6 strán; s hodnotou 0 tiež 6.
+
 ## Balík 2.21.1
 Opravy zo skúšky 2.21.0 vo Windows (28. 12. 2026). Výpočty, tabuľky ani uzávierka sa nemenia.
 - **Inštalátor, neuložené moduly.** Pri aktualizácii staršej databázy Access neuložil nové moduly (5 pri prechode z 2.19.2), pri ukončení čakal na okno „Save As“ a bez odpovede ich zahodil. Inštalátor pritom hlásil „Databáza uložená“. Teraz uloženie každého modulu overí, chybu Accessu zapíše do protokolu a skúsi náhradný spôsob (`LoadFromText`). Ak sa modul neuloží ani tak, skončí s kódom 6 a databázu vráti zo zálohy. Prečo `DoCmd.Save` zlyhal, nie je známe; text chyby ukáže protokol.

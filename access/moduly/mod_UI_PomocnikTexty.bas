@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.5.1
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -286,6 +286,8 @@ Private Sub SeedVypocet()
     Riadok "KROK", "Uzávierka mesiaca", "Po vytlačení a podpise zostavy kliknite na Uzávierka mesiaca... Okno ukáže zamestnancov zvoleného mesiaca: stav (uzavretý / otvorený), kedy sa vytvorila zostava a kto mesiac uzavrel. Označte zamestnancov s podpísanou zostavou, uveďte, kto zostavu potvrdil, a stlačte Uzavrieť. Systém uloží kontrolný kód výpočtu. Uzavrieť sa dá od posledného dňa mesiaca a len po zobrazení zostavy z aktuálnych údajov."
     Riadok "KROK", "Nariadený nadčas", "Pred uzávierkou: v okne Príkazy na nadčas zadajte zamestnanca, obdobie, číslo spisu a dôvod. Zamestnanec v ten deň označí čas tlačidlom Nadčas (zapína sa na karte 5 pri prerušení 3). Po prepočte okno Nadčasy mesiaca ukáže nadčas, chýbajúci fond a príplatky; určíte odpočet, hodiny náhradného voľna (zvlášť za nadčas a zvlášť za sviatok) a vytlačíte výkaz. Bez čísla spisu sa mesiac s nadčasom neuzavrie."
     Riadok "TIP", "Čo sa ráta ako nadčas", "Najprv sa plní denný fond, nadčas je len čas nad ním. Chýbajúci fond mesiaca sa vyrovná z nadčasu a na celé hodiny sa zaokrúhli až mesačný súčet každého stĺpca. Označený čas bez príkazu je bežná práca bez príplatkov."
+    Riadok "KROK", "Konto voľna", "Náhradné voľno sa vedie na konte od mesiaca, ktorý zadáte v Nastaveniach nadčasov (karta 5, Konto voľna od mesiaca). Voľno nazbierané skôr zadajte v okne Konto voľna ako počiatočný stav s mesiacom vzniku a druhom. Čerpanie je prerušenie 14 Náhradné voľno, odpisuje sa z najstarších hodín."
+    Riadok "TIP", "Lehota voľna", "Hodiny sa dajú čerpať do konca druhého mesiaca po mesiaci vzniku. Čo ostane, preplatí sa samo vo výkaze nadčasov toho mesiaca. Ak sa čerpalo viac, než je na konte, mesiac sa neuzavrie. Zamestnancom s kontom sa mesiace uzatvárajú v poradí a otvárajú od najnovšieho."
     Riadok "MOZNOST", "Otvoriť uzavretý mesiac", "Tlačidlo Otvoriť... vyžaduje dôvod (aspoň 5 znakov), ktorý sa zapíše do protokolu uzávierok spolu s dátumom a používateľom. Po oprave mesiac znova prepočítajte, vytlačte novú zostavu a uzavrite ho."
     Riadok "MOZNOST", "Overiť údaje", "Tlačidlo Overiť porovná uložené hodnoty uzavretých mesiacov s kontrolným kódom. Nezhoda znamená, že niekto zmenil údaje mimo aplikácie (napríklad priamo v tabuľke); zostava takého mesiaca sa vytlačí s upozornením."
     Riadok "TIP", "Úväzok a vyradení zamestnanci", "Prepočet berie fond každého zamestnanca podľa jeho pracovného fondu a úväzku (karta 2). Vyradení zamestnanci sa v zozname ani v zostavách nezobrazujú od mesiaca, ktorý začína v deň vyradenia alebo po ňom."

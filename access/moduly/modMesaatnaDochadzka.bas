@@ -1,5 +1,5 @@
 Attribute VB_Name = "modMesaatnaDochadzka"
-'@Verzia 2.10.0
+'@Verzia 2.11.0
 Option Compare Database
 Option Explicit
 
@@ -24,6 +24,7 @@ Public Sub PrepocitajMesiac(ByRef db As DAO.Database, ByVal strOC As String, ByV
     Call GenerujDniAIntervaly(db, strOC, iRok, iMesiac)
     Call GenerujMesacnySumar(db, strOC, iRok, iMesiac)
     Call mod_24_Nadcas.PrepocitajMesiacNadcasu(db, strOC, iRok, iMesiac)   ' vyrovnanie chýbajúceho fondu, preplatenie, náhradné voľno
+    Call mod_26_KontoVolna.PrepocitajKonto(db, strOC, iRok, iMesiac)       ' konto voľna: vznik, čerpanie, preplatenie po lehote
     Exit Sub
 Err_Handler:
     Call ZapisChybuDoTabulky("PrepocitajMesiac", Err.Number, Err.Description, "OsobneCislo=" & strOC & ", " & iMesiac & "/" & iRok)
@@ -699,11 +700,11 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 300, 800, 1300, 250): ctl.Caption = "NV z m.m.:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 1600, 800, 1800, 250)
-    ctl.ControlSource = "=""00:00"""
+    ctl.ControlSource = "=NvZaciatok([OsobneCislo]," & iRok & "," & iMesiac & ")"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 3600, 800, 1200, 250): ctl.Caption = "Prenos NV:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 4800, 800, 1800, 250)
-    ctl.ControlSource = "=""00:00"""
+    ctl.ControlSource = "=NvKoniec([OsobneCislo]," & iRok & "," & iMesiac & ")"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 6800, 800, 1200, 250): ctl.Caption = "Stav:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 8000, 800, 1800, 250)

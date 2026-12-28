@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.0.1
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -17,7 +17,7 @@ Option Explicit
 Private Const FRM_NP As String = "frmNadcasPrikazy"
 Private Const FRM_NM As String = "frmNadcasMesiac"
 Private Const FRM_NN As String = "frmNadcasNastavenia"
-Private Const VERZIA_NC As String = "1.0"
+Private Const VERZIA_NC As String = "1.2"
 Private Const KLUC_VER_NC As String = "NadcasFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Nariadený nadčas"
@@ -96,6 +96,7 @@ End Sub
 
 Private Function OtvorOkno(ByVal strFrm As String) As Form
     Call mod_24_Nadcas.ZabezpecTabulky(CurrentDb)
+    Call mod_26_KontoVolna.ZabezpecTabulky(CurrentDb)
     If mod_00_Common.GetNastavenie(KLUC_VER_NC, "") <> VERZIA_NC Or Not mod_00_Common.FormularExistujeDB(strFrm) Then
         Call VytvorPrikazy
         Call VytvorMesiac
@@ -296,12 +297,12 @@ Private Sub VytvorMesiac()
         "Chýbajúci fond sa berie najprv z nadčasu v pracovný deň; ak má byť zo soboty a nedele, zadajte koľko.", 9, False, RGB(60, 60, 60))
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 1340, 900, 300, "Mesiac:", 10, True)
     Call mod_UI_Spolocne.DlgVyber(t, "cboNmMesiac", 1250, 1300, 2400, mod_UI_Spolocne.ZoznamMesiacovRowSource(), "=Nm_ObnovUI()")
-    vS = Array(950, 2100, 1000, 1000, 1000, 1000, 1000, 1200, 1100, 1300, 3050)
-    Call Hlavicka(t, 1760, Array("Os. číslo", "Zamestnanec", "PD", "SO, NE", "Chýba fond", "Fond z PD", "z SO, NE", "Voľno N+sv.", "Preplatiť", "Noc/SN/sv.", "Upozornenie"), vS)
+    vS = Array(950, 1900, 800, 800, 1000, 900, 900, 1150, 1000, 1200, 1000, 1100, 2000)
+    Call Hlavicka(t, 1760, Array("Os. číslo", "Zamestnanec", "PD", "SO, NE", "Chýba fond", "Fond z PD", "z SO, NE", "Voľno N+sv.", "Preplatiť", "Noc/SN/sv.", "Konto zost.", "Konto prepl.", "Upozornenie"), vS)
     Call Zoznam(t, "lstNmZoznam", 2020, 14700, 3700, vS, 0, "=Nm_VyberUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(t, "lblNmKto", 300, 5850, 14700, 300, "", 10, True, FARBA_NADPIS)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 5600, 300, "Na chýbajúci fond zo SO, NE (H:MM, prázdne = auto):")
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 4500, 300, "Na fond zo SO, NE (H:MM, prázdne = auto):")
     Call mod_UI_Spolocne.DlgPole(t, "txtNmFond2", 4850, 6240, 900)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 5950, 6280, 3900, 300, "Voľno v hodinách (0 = preplatiť): za nadčas")
     Call mod_UI_Spolocne.DlgPole(t, "txtNmNV", 9900, 6240, 700)
@@ -313,6 +314,7 @@ Private Sub VytvorMesiac()
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmPrikazy", 300, 6850, 2000, "P&ríkazy...", "=Np_OtvorUI()", False, 450)
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmPrepocet", 2450, 6850, 2500, "&Prepočítať mesiac", "=Nm_PrepocitajUI()", False, 450)
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmTlac", 5100, 6850, 2500, "&Tlačiť výkaz", "=Nm_TlacUI()", False, 450)
+    Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmKonto", 10400, 6850, 2500, "&Konto voľna...", "=Kv_OtvorUI()", False, 450)
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmTlacVsetko", 7750, 6850, 2500, "Tlačiť v&šetky", "=Nm_TlacVsetkoUI()", False, 450)
     Set ctl = mod_UI_Spolocne.DlgTlacidlo(t, "btnNmZavri", 13100, 6850, 1900, "Za&vrieť", "=Nm_ZavriUI()", False, 450)
     ctl.Cancel = True
@@ -320,7 +322,7 @@ Private Sub VytvorMesiac()
     Call mod_UI_Spolocne.DlgUlozFormular(frm, t, FRM_NM)
 End Sub
 
-' Osobné čísla, ktorých sa nadčas v mesiaci týka (príkaz, výsledok alebo označený čas).
+' Osobné čísla, ktorých sa nadčas v mesiaci týka (príkaz, výsledok, označený čas alebo konto voľna).
 Private Function ZamestnanciMesiaca(ByVal lRok As Long, ByVal lMes As Long) As Object
     Dim dic As Object, rs As DAO.Recordset, dOd As String, dDo As String
     Set dic = CreateObject("Scripting.Dictionary")
@@ -328,6 +330,8 @@ Private Function ZamestnanciMesiaca(ByVal lRok As Long, ByVal lMes As Long) As O
     dDo = mod_00_Common.SqlDatum(DateSerial(lRok, lMes + 1, 1))
     Set rs = CurrentDb.OpenRecordset("SELECT OsobneCislo FROM NadcasPrikazy WHERE Zruseny = False AND DatumOd < " & dDo & " AND DatumDo >= " & dOd & _
                                      " UNION SELECT OsobneCislo FROM NadcasMesiac WHERE Rok = " & lRok & " AND Mesiac = " & lMes & _
+                                     " UNION SELECT OsobneCislo FROM NVMesiac WHERE (Rok = " & lRok & " AND Mesiac = " & lMes & ") OR (KoniecMin > 0 AND Rok*12+Mesiac BETWEEN " & _
+                                     (lRok * 12 + lMes - 3) & " AND " & (lRok * 12 + lMes - 1) & ")" & _
                                      " UNION SELECT OsobneCislo FROM DochadzkaDni WHERE NadcasMin > 0 AND Datum >= " & dOd & " AND Datum < " & dDo & _
                                      " ORDER BY OsobneCislo;", dbOpenSnapshot)
     Do While Not rs.EOF
@@ -358,7 +362,7 @@ Public Function Nm_ObnovUI() As Boolean
     Set db = CurrentDb
     For Each v In ZamestnanciMesiaca(lRok, lMes).Keys
         strU = mod_24_Nadcas.ChybaPredUzavretim(db, CStr(v), lRok, lMes)
-        If Len(strU) = 0 Then strU = Trim$(mod_24_Nadcas.Upozornenia(db, CStr(v), lRok, lMes, n))
+        If Len(strU) = 0 Then strU = Trim$(mod_26_KontoVolna.UpozornenieKonta(db, CStr(v), lRok, lMes, n) & mod_24_Nadcas.Upozornenia(db, CStr(v), lRok, lMes, n))
         If mod_18_Uzavierka.JeUzavrety(CStr(v), lRok, lMes) Then strU = "uzavretý mesiac"
         s = s & Bunka(CStr(v)) & Bunka(CStr(v)) & Bunka(MenoZam(CStr(v)))
         Set rs = db.OpenRecordset("SELECT * FROM NadcasMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(CStr(v)) & " AND Rok = " & lRok & " AND Mesiac = " & lMes & ";", dbOpenSnapshot)
@@ -368,6 +372,13 @@ Public Function Nm_ObnovUI() As Boolean
             s = s & Bunka(NcHM(rs!Nadcas1Min)) & Bunka(NcHM(rs!Nadcas2Min)) & Bunka(NcHM(rs!ChybaFondMin)) & Bunka(NcHM(rs!Fond1Min)) & Bunka(NcHM(rs!Fond2Min)) & _
                 Bunka(CLng(Nz(rs!NV1Hod, 0)) + CLng(Nz(rs!NV2Hod, 0)) & " + " & CLng(Nz(rs!NVSviatokHod, 0)) & " h") & Bunka(rs!Preplatit1Hod & " + " & rs!Preplatit2Hod & " h") & _
                 Bunka(rs!NocHod & " / " & rs!SobNedHod & " / " & rs!SviatokHod)
+        End If
+        rs.Close
+        Set rs = db.OpenRecordset("SELECT KoniecMin, Prep1Min, Prep2Min, Prep3Min FROM NVMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(CStr(v)) & " AND Rok = " & lRok & " AND Mesiac = " & lMes & ";", dbOpenSnapshot)
+        If rs.EOF Then
+            s = s & Bunka("") & Bunka("")
+        Else
+            s = s & Bunka(NcHM(rs!KoniecMin)) & Bunka(NcHM(CLng(Nz(rs!Prep1Min, 0)) + CLng(Nz(rs!Prep2Min, 0)) + CLng(Nz(rs!Prep3Min, 0))))
         End If
         rs.Close
         s = s & Bunka(Left$(strU, 90))        ' zoznam hodnôt má obmedzenú dĺžku, celý text je pod zoznamom
@@ -402,7 +413,7 @@ Public Function Nm_VyberUI() As Boolean
         frm!txtNmNVSv = CLng(Nz(rs!NVSviatokHodiny, 0))
     End If
     rs.Close
-    frm!lblNmStav.Caption = Left$(mod_24_Nadcas.Upozornenia(CurrentDb, strOC, lRok, lMes, n), 400)
+    frm!lblNmStav.Caption = Left$(mod_26_KontoVolna.UpozornenieKonta(CurrentDb, strOC, lRok, lMes, n) & mod_24_Nadcas.Upozornenia(CurrentDb, strOC, lRok, lMes, n), 400)
     Nm_VyberUI = True
     Exit Function
 Chyba:

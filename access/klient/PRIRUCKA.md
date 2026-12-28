@@ -13,7 +13,7 @@ Razíte v programe **Dochádzka** (odkaz na ploche). Otvorí sa okno; stačí kl
 ## Čo vidím v okne
 
 - Hore vaše osobné číslo a stav dňa („V práci od 07:31“, „Mimo práce od 15:36“, „Prerušenie: Lekár od 13:15“).
-- „**Dnes**“: vaše razenia z dnešného dňa a pri každom, či je **odoslané**, alebo **čaká na odoslanie**.
+- „**Dnes**“: vaše razenia z dnešného dňa (najnovšie hore) a pri každom, či je **odoslané**, alebo **čaká na odoslanie**.
 - Dolu „Čaká na odoslanie: N“.
 
 ## Čo znamená „čaká na odoslanie“

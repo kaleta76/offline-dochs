@@ -1,9 +1,14 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.8
+
+- Zoznam „Dnes“ má najnovšie razenie hore (`kl_06_Okno` 1.0.4). Predtým bolo pri viac než šiestich razeniach posledné vidno až po posunutí. Razenie, súbor razenia ani konfigurácia sa nemenia.
+- **Neoverené v Accesse.** Skúška: tri razenia za sebou, posledné musí byť v prvom riadku.
+
 ## Balík 1.0.7
 
 - **Nadčas**: po tlačidle Nadčas okno píše „Nadčas od …“ (predtým „Prerušenie: Nadčas od …“) a tlačidlo Príchod sa nepremenuje na „Návrat do práce“ (`kl_04_Konfig` 1.2.0, `kl_05_Razenie` 1.1.0). Kód nadčasu je v konfigurácii ako `nadcas=KOD`, píše ho HR od 2.22.1. So staršou konfiguráciou sa klient správa ako 1.0.6. Súbor razenia sa nemení.
-- **Neoverené v Accesse.** Skúška: v HR 2.22.1 uložiť konfiguráciu klienta, spustiť samotest, raziť Príchod a Nadčas.
+- **Overené v Accesse 28. 12. 2026** (samotest 152 OK, aj so starou konfiguráciou). Postup: v HR 2.22.1 uložiť konfiguráciu klienta, spustiť samotest, raziť Príchod a Nadčas.
 
 ## Balík 1.0.6
 

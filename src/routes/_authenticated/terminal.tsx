@@ -155,10 +155,13 @@ function Terminal() {
     now ?? new Date(),
   );
   // Stav „Na pracovisku“ určuje posledné platné razenie; zneplatnené sa nepočíta.
-  const last = lastActiveEntry(list);
+  // Koniec neprítomnosti na pol dňa (0039) nie je príchod do práce.
+  const last = lastActiveEntry(list.filter((e) => !(fullDay.has(e.code) && e.dir === "IN")));
   const atWork = last ? last.dir === "IN" : false;
   // Celodenná absencia je iba upozornenie; terminál stav schválenia nepozná a razenie prijme.
-  const fullDayToday = (today.data ?? []).find((p) => !p.voided_at && fullDay.has(p.code));
+  const fullDayToday = (today.data ?? []).find(
+    (p) => !p.voided_at && fullDay.has(p.code) && dayKey(new Date(p.client_time)) === todayKey,
+  );
 
   if (confirm) {
     return (
@@ -217,7 +220,7 @@ function Terminal() {
             role="alert"
             className="mb-4 rounded-sm border-2 border-warning bg-muted px-3 py-2 text-sm font-semibold"
           >
-            Dnes je vedená celodenná absencia (
+            Dnes máte zapísanú neprítomnosť (
             {actionLabel(fullDayToday.code, fullDayToday.direction)}). Razenie sa prijme, o dni
             rozhodne dochádzkový systém.
           </p>

@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.0.3
+'@Verzia 1.0.4
 Option Compare Database
 Option Explicit
 
@@ -212,6 +212,11 @@ Private Sub TestKonfigu()
     Call OverKonfig("prázdny súbor", "", -1, "", "", "", "")
     Call OverKonfig("kód malými písmenami sa preskočí", "DOCHSKLIENT;1~tlacidlo=1;doctor;Lekár;x~TLACIDLO=2;TRIP;Cesta;x~#END~", 0, "", "OBED", "", "2")
     Call Zaznam(kl_00_Spolocne.Utf8NaText(ChrW$(&HEF) & ChrW$(&HBB) & ChrW$(&HBF) & "Lek" & ChrW$(&HC3) & ChrW$(&HA1) & "r " & ChrW$(&HC5) & ChrW$(&HBE)) = "Lek" & ChrW$(225) & "r " & ChrW$(382), "prevod UTF-8 s BOM na text (á, ž)")
+    Call Zaznam(kl_04_Konfig.NadcasZKonfigu("DOCHSKLIENT;1" & vbLf & "nadcas=PRER3" & vbLf & "tlacidlo=1;PRER3;Nadčas;x" & vbLf & "#END") = "PRER3", "kód nadčasu z konfigurácie")
+    Call Zaznam(kl_04_Konfig.NadcasZKonfigu("DOCHSKLIENT;1" & vbLf & "#END") = "" And kl_04_Konfig.NadcasZKonfigu("nadcas=WORK" & vbLf & "nadcas=zly kod") = "", "kód nadčasu: chýba alebo je neplatný")
+    Call Zaznam(kl_05_Razenie.PopisStavu("PRERUSENIE;PRER3;16:00", "Nadčas", True) = "Nadčas od 16:00" And kl_05_Razenie.PopisStavu("PRERUSENIE;DOCTOR;16:00", "Lekár") = "Prerušenie: Lekár od 16:00", "stav: nadčas nie je prerušenie")
+    Call Zaznam(Not kl_05_Razenie.JePrerusenie("PRERUSENIE;PRER3;16:00", "PRER3") And kl_05_Razenie.JePrerusenie("PRERUSENIE;PRER3;16:00", "") And _
+                kl_05_Razenie.JePrerusenie("PRERUSENIE;DOCTOR;09:00", "PRER3") And Not kl_05_Razenie.JePrerusenie("PRACA;07:00", "PRER3") And Not kl_05_Razenie.JePrerusenie("", "PRER3"), "návrat do práce sa ponúka len v prerušení")
 End Sub
 
 Private Sub OverStav(ByVal strMeno As String, ByVal strRazenia As String, ByVal strOcakStav As String, ByVal strNazovPrerusenia As String, ByVal strOcakPopis As String)

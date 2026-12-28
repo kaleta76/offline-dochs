@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { KioskAbsence } from "@/components/KioskAbsence";
+import { HrDay } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
 import { fmtMin } from "@/lib/engine";
@@ -41,6 +43,7 @@ type Load =
 type Mode =
   | { kind: "view" }
   | { kind: "interval" }
+  | { kind: "absence" }
   | { kind: "void"; punch: { id: number; label: string; time: Date } };
 
 interface Props {
@@ -56,7 +59,11 @@ interface Props {
   actions?: readonly TerminalAction[];
   /** Názov razenia (z konfigurácie z Accessu); bez neho pevné názvy. */
   labelFor?: (code: string, direction: string) => string;
+  /** Celodenné kódy (dovolenka, PN, …); ich razenia sa rušia v obrazovke Dovolenka a PN, nie zneplatnením. */
+  absenceCodes?: ReadonlySet<string>;
 }
+
+const DEFAULT_ABSENCE_CODES: ReadonlySet<string> = new Set(["LEAVE", "SICK"]);
 
 const dayLabel = (d: DayRow) => `${WEEKDAYS[d.date.getDay()]} ${d.date.getDate()}.`;
 
@@ -73,6 +80,7 @@ export function KioskMonth({
   now,
   actions,
   labelFor = punchLabel,
+  absenceCodes = DEFAULT_ABSENCE_CODES,
 }: Props) {
   const clock = useMemo(() => now ?? (() => new Date()), [now]);
   const [which, setWhich] = useState<Which>("current");
@@ -141,6 +149,20 @@ export function KioskMonth({
     touch();
   }, [touch]);
 
+  if (mode.kind === "absence") {
+    return (
+      <KioskAbsence
+        deviceKey={deviceKey}
+        identity={identity}
+        sapId={sapId}
+        onBack={backToView}
+        onExit={onExit}
+        rpc={rpc}
+        now={now}
+        labelFor={labelFor}
+      />
+    );
+  }
   if (mode.kind === "interval") {
     return (
       <KioskInterval
@@ -272,12 +294,18 @@ export function KioskMonth({
           </div>
 
           <div className="space-y-1 text-sm text-muted-foreground" data-testid="month-notes">
-            {view.closed ? (
+            {view.hrClosed ? (
+              <p className="font-semibold">
+                Uzavreté v HR. Čísla sú konečné z HR, zmeny hláste HR.
+                {view.hrClosed.outsideCount > 0 &&
+                  ` Razenia, ktoré HR nezarátalo: ${view.hrClosed.outsideCount}.`}
+              </p>
+            ) : view.closed ? (
               <p>Mesiac je uzavretý. Čísla sú z uzávierky.</p>
             ) : (
               <p>
-                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka, PN a iné neprítomnosti
-                zadané len v HR sa tu nezobrazia.
+                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa
+                tu ukáže, až keď HR pošle údaje.
               </p>
             )}
             {view.unconfirmedDays > 0 && (
@@ -335,6 +363,7 @@ export function KioskMonth({
                       key={d.key}
                       d={d}
                       closed={view.closed}
+                      absenceCodes={absenceCodes}
                       now={t}
                       labelFor={labelFor}
                       onVoid={(p) => {
@@ -363,6 +392,17 @@ export function KioskMonth({
             }}
           >
             Doplniť prerušenie (od – do)
+          </Button>
+        )}
+        {load.state === "ready" && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setMode({ kind: "absence" });
+              touch();
+            }}
+          >
+            Dovolenka a PN
           </Button>
         )}
         <Button variant="outline" onClick={onBack}>
@@ -403,17 +443,22 @@ function Tile({
 function DayLine({
   d,
   closed,
+  absenceCodes,
   now,
   labelFor,
   onVoid,
 }: {
   d: DayRow;
   closed: boolean;
+  absenceCodes: ReadonlySet<string>;
   now: Date;
   labelFor: (code: string, direction: string) => string;
   onVoid: (p: DayRow["punches"][number]) => void;
 }) {
   const off = d.weekend || d.holiday;
+  // Kiosk nedostáva, z akej žiadosti razenie vzniklo; celodenný kód doplnený opravou je vždy neprítomnosť.
+  const isAbsence = (p: DayRow["punches"][number]) =>
+    p.source === "correction" && absenceCodes.has(p.code);
   return (
     <tr className={`border-t border-border align-top ${off ? "bg-muted/60" : ""}`} data-day={d.key}>
       <td className="num whitespace-nowrap px-2 py-2 font-bold">{dayLabel(d)}</td>
@@ -423,15 +468,24 @@ function DayLine({
           {d.punches.map((p) => (
             <Fragment key={p.id}>
               <span
-                className={`whitespace-nowrap ${p.voided ? "text-muted-foreground line-through" : ""}`}
+                className={`whitespace-nowrap ${p.voided || p.replaced ? "text-muted-foreground line-through" : ""}`}
                 data-testid={`punch-${p.id}`}
               >
-                {labelFor(p.code, p.direction)} <span className="num font-bold">{hm(p.time)}</span>
+                {labelFor(p.code, p.direction)}{" "}
+                {isAbsence(p) &&
+                !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
+                  "celý deň"
+                ) : (
+                  <span className="num font-bold">{hm(p.time)}</span>
+                )}
+                {p.outside && !p.replaced && (
+                  <span className="ml-1 text-sm font-semibold">(mimo uzávierky)</span>
+                )}
                 {p.voidPending && (
                   <span className="ml-1 text-sm font-semibold">(čaká na zneplatnenie)</span>
                 )}
               </span>
-              {canVoidOnKiosk(p, closed, now) && (
+              {!isAbsence(p) && canVoidOnKiosk(p, closed, now) && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -443,6 +497,7 @@ function DayLine({
               )}
             </Fragment>
           ))}
+          {d.hr && <HrDay items={d.hr} />}
           {d.open && !d.future && (
             <span className="text-sm font-bold text-destructive">
               {d.anomalies?.includes("UNFINISHED_INTERRUPTION") ? "chýba návrat" : "chýba odchod"}

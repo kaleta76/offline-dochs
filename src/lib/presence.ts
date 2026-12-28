@@ -39,16 +39,31 @@ export function notHappenedYet(time: Date, now: Date): boolean {
   return time.getTime() > now.getTime() + FUTURE_TOLERANCE_MS;
 }
 
+/** Má začiatok neprítomnosti svoj koniec, ktorý už nastal? */
+const endedBefore = (all: readonly PresencePunch[], start: PresencePunch, now?: Date) =>
+  all.some(
+    (q) =>
+      !q.voided &&
+      q.code === start.code &&
+      q.direction === "IN" &&
+      q.time > start.time &&
+      (!now || q.time <= now),
+  );
+
 /** `now` zadajte, keď vstup môže obsahovať plánované razenia v budúcnosti; bez neho sa neskoré razenia nevylučujú. */
 export function presenceOf(
   punches: readonly PresencePunch[],
   now?: Date,
   overtimeCode?: string | null,
+  /** Celodenné kódy (dovolenka, PN): pol dňa je dvojica OUT a IN; jej koniec nie je príchod do práce. */
+  absenceCodes?: ReadonlySet<string>,
 ): Presence {
   let last: PresencePunch | null = null;
   for (const p of punches) {
     if (p.voided) continue;
     if (now && notHappenedYet(p.time, now)) continue;
+    if (absenceCodes?.has(p.code) && (p.direction === "IN" || endedBefore(punches, p, now)))
+      continue;
     if (!last || p.time.getTime() >= last.time.getTime()) last = p;
   }
   if (!last) return NO_PRESENCE;

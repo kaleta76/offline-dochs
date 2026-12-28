@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.5.0
+'@Verzia 1.6.1
 Option Compare Database
 Option Explicit
 
@@ -19,6 +19,9 @@ Option Explicit
 '
 ' TRIEDY OPRÁV:
 '   A - isté opravy (napr. chýbajúci návrat z obeda = štandardný obed 30 min).
+'       Patrí sem aj celodenná neprítomnosť (prerušenie s príznakom Len celý deň, napr. dovolenka alebo nemoc z aplikácie), ktorá je
+'       v dni jediná: jedno razenie bez návratu znamená celý deň a započíta sa celý denný fond pri každom režime, aj pri 0.
+'       Ak je v dni aj iný započítaný čas, ostáva to odhad na schválenie (B).
 '   B - odhad podľa fondu (chýbajúci odchod; prerušenie bez návratu do konca fondu).
 '   Ostatné anomálie (odchod bez príchodu, koniec bez začiatku...) ostanú na posúdenie.
 ' REŽIM (NastaveniaSystemu "AutoOpravaRezim"):
@@ -55,6 +58,7 @@ End Type
 
 Private mSumar As String
 Private mAutoKoniec As Object
+Private mCelodenne As Object
 
 '-------------------------------------------------------------------------------
 ' Režim automatických opráv (0/1/2).
@@ -143,10 +147,33 @@ Private Function JeAutoKoniec(ByVal lCislo As Long) As Boolean
 End Function
 
 '-------------------------------------------------------------------------------
+' Zadáva sa prerušenie len na celý deň (CiselnikPreruseni.LenCelyDen)? Bez stĺpca nie.
+'-------------------------------------------------------------------------------
+Public Function JeCelodenne(ByVal lCislo As Long) As Boolean
+    Dim rs As DAO.Recordset, db As DAO.Database
+    If mCelodenne Is Nothing Then
+        Set mCelodenne = CreateObject("Scripting.Dictionary")
+        On Error Resume Next
+        Set db = CurrentDb
+        If mod_00_Common.PoleExistujeDB(db, "CiselnikPreruseni", "LenCelyDen") Then
+            Set rs = db.OpenRecordset("SELECT Cislo FROM CiselnikPreruseni WHERE LenCelyDen = True;", dbOpenSnapshot)
+            Do While Not rs.EOF
+                mCelodenne(CLng(rs!Cislo)) = True
+                rs.MoveNext
+            Loop
+            rs.Close
+        End If
+        On Error GoTo 0
+    End If
+    JeCelodenne = mCelodenne.Exists(lCislo)
+End Function
+
+'-------------------------------------------------------------------------------
 ' Zahodí cache (po zmene číselníka prerušení).
 '-------------------------------------------------------------------------------
 Public Sub ObnovCache()
     Set mAutoKoniec = Nothing
+    Set mCelodenne = Nothing
 End Sub
 
 '-------------------------------------------------------------------------------
@@ -189,6 +216,14 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
             nav.Trieda = "A": nav.Kod = "DOPLN_KONIEC_OBEDA"
             nav.Cas = r.PrerZac + lObedMin: nav.Smer = "K": nav.Cislo = 7: nav.Zdroj = 1
             nav.Popis = "Chýbal návrat z obeda - doplnený štandardný obed (" & lObedMin & " min)"
+            JedenNavrh = True
+            Exit Function
+        End If
+        If JeCelodenne(r.PrerCislo) And lOdpr + lPrek = 0 And Not r.Praca Then
+            ' kód opravy je rovnaký ako pri odhade, aby ostalo v platnosti staršie zamietnutie tej istej opravy
+            nav.Trieda = "A": nav.Kod = "DOPLN_KONIEC_PRERUSENIA"
+            nav.Cas = KoniecCelodennej(r.PrerZac, lFond): nav.Smer = "K": nav.Cislo = r.PrerCislo: nav.Zdroj = 2
+            nav.Popis = "Celodenná neprítomnosť - započítaný celý denný fond"
             JedenNavrh = True
             Exit Function
         End If
@@ -247,6 +282,14 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         End If
         JedenNavrh = True
     End If
+End Function
+
+'-------------------------------------------------------------------------------
+' Koniec celodennej neprítomnosti: začiatok + denný fond, najneskôr 23:59 (vo voľný deň hneď, nič sa nezapočíta).
+'-------------------------------------------------------------------------------
+Private Function KoniecCelodennej(ByVal lZac As Long, ByVal lFond As Long) As Long
+    KoniecCelodennej = lZac + lFond
+    If KoniecCelodennej > 1439 Then KoniecCelodennej = 1439
 End Function
 
 '-------------------------------------------------------------------------------
@@ -362,10 +405,10 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
                         strStav = Split(CStr(dicEx(strKey)), "|")(1)
                         dicNew(strKey) = True
                         If strStav = "ZAMIETNUTE" Then Exit For          ' používateľ opravu zamietol - nepokračuj
-                        If strStav = "ZASTARANE" Then
+                        If strStav = "ZASTARANE" Or (strStav = "NAVRH" And nav.Trieda = "A") Then
                             Call ObnovitStav(db, CLng(Split(CStr(dicEx(strKey)), "|")(0)), IIf(nav.Trieda = "A" Or lRezim >= 2, "UPLATNENE", "NAVRH"))
                         End If
-                    ElseIf lRezim > 0 Then
+                    ElseIf lRezim > 0 Or (nav.Kod = "DOPLN_KONIEC_PRERUSENIA" And nav.Trieda = "A") Then
                         rsOpr.AddNew
                         rsOpr!OsobneCislo = strOC
                         rsOpr!Datum = dDen

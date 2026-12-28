@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Sablony"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -27,8 +27,8 @@ Option Explicit
 
 Private Const FRM_FOND As String = "frmFondKarta"
 Private Const FRM_PRAV As String = "frmPravidlaKarta"
-Private Const VERZIA_FOND As String = "1.1"
-Private Const VERZIA_PRAV As String = "1.1"
+Private Const VERZIA_FOND As String = "1.2"
+Private Const VERZIA_PRAV As String = "1.2"
 Private Const KLUC_VER_FOND As String = "FondKartaFormVerzia"
 Private Const KLUC_VER_PRAV As String = "PravidlaKartaFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)

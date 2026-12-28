@@ -42,7 +42,7 @@ function Report() {
           </div>
           {/* Výkaz na podpis: bez zneplatnených razení a bez tlačidla na zneplatnenie (to je v Môj mesiac). */}
           <MonthTable data={d} compact hideVoided />
-          <p className="mt-2 text-xs text-muted-foreground">K = záznam doplnený schválenou korekciou. {d.closedAt ? `Uzavreté ${new Date(d.closedAt).toLocaleDateString("sk-SK")}.` : "Mesiac nie je uzavretý."}</p>
+          <p className="mt-2 text-xs text-muted-foreground">K = záznam doplnený schválenou korekciou. {d.hrClosed ? `Uzavreté v HR ${new Date(d.hrClosed.changedAt).toLocaleDateString("sk-SK")}${d.hrClosed.reportCode ? `, kód zostavy ${d.hrClosed.reportCode}` : ""}.` : d.closedAt ? `Uzavreté ${new Date(d.closedAt).toLocaleDateString("sk-SK")}.` : "Mesiac nie je uzavretý."}</p>
           <div className="mt-16 grid grid-cols-2 gap-12 text-center text-sm">
             <div className="border-t border-foreground pt-1">Podpis zamestnanca</div>
             <div className="border-t border-foreground pt-1">Podpis vedúceho</div>

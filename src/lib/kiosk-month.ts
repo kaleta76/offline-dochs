@@ -19,7 +19,7 @@ export const KIOSK_REQUEST_MAX_DAYS = 14;
  * (ERRAND), inak surový kód. Bez konfigurácie (`null`) sa správa ako doteraz.
  */
 export function kioskPunchLabeler(
-  config: Pick<TerminalConfig, "names"> | null | undefined,
+  config: Parameters<typeof punchLabeler>[0],
 ): (code: string, direction: string) => string {
   const byConfig = punchLabeler(config);
   return (code, direction) => {
@@ -80,9 +80,9 @@ export function kioskMonthView(raw: KioskMonthData, now: Date) {
     fundMin,
     workedMin: month.totals.total,
     balanceMin: month.totals.balance,
-    leftMin: Math.max(0, fundMin - month.totals.total),
+    leftMin: Math.max(0, fundMin - month.totals.total - month.plannedMin),
   };
-  return { ...month, summary, closed: month.closedAt !== null };
+  return { ...month, summary, closed: month.closedAt !== null || month.hrClosed !== null };
 }
 
 /** Razenie, ktoré sa dá z kiosku zneplatniť: nie je zneplatnené, nečaká na zneplatnenie, mesiac nie je uzavretý a nie je staré. */
@@ -100,7 +100,7 @@ export function canVoidOnKiosk(
 /** Dni mesiaca, ktoré majú čo ukázať: s razením, nepotvrdené alebo nedokončené, a dnešok. Ostatné (voľné dni) sa v zozname vynechajú. */
 export function daysToShow(days: readonly DayRow[], now: Date): DayRow[] {
   const today = dayKey(now);
-  return days.filter((d) => !d.future && (d.punches.length > 0 || d.key === today));
+  return days.filter((d) => !d.future && (d.punches.length > 0 || !!d.hr || d.key === today));
 }
 
 export const MSG_MONTH_MISSING =

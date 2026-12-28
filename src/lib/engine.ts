@@ -500,8 +500,22 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     .map((x) => x.p);
   let unconfirmed: Unconfirmed | null = input.planMissing ? "no_plan" : null;
 
-  // Whole-day codes (leave, sickness): the day counts as the daily fund, the balance is zero.
-  const wholeDay = ps.find((p) => R.byCode.get(p.code)?.fullDayOnly);
+  // Whole-day codes (leave, sickness): the day counts as the daily fund, the balance is zero. A pair OUT + IN of the same code is half a day
+  // (migration 0039): its real length is credited; the rest of the day is computed without the pair and work inside it does not count twice.
+  const half: { code: string; from: number; to: number }[] = [];
+  const inHalf = new Set<PunchLike>();
+  let wholeDay: PunchLike | undefined;
+  ps.forEach((p, i) => {
+    if (inHalf.has(p) || !R.byCode.get(p.code)?.fullDayOnly) return;
+    const end =
+      p.direction === "OUT"
+        ? ps.find((q, k) => k > i && q.code === p.code && q.direction === "IN" && !inHalf.has(q))
+        : undefined;
+    if (end) {
+      inHalf.add(p).add(end);
+      half.push({ code: p.code, from: minuteOf(p.time), to: minuteOf(end.time) });
+    } else if (p.direction === "OUT") wholeDay ??= p;
+  });
   if (wholeDay) {
     return {
       ...ZERO_DAY(expectedMin),
@@ -514,7 +528,8 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
   }
 
   const anomalies: string[] = [];
-  const state = runDay(pair(ps, R, anomalies), R, anomalies);
+  const rest = ps.filter((p) => !inHalf.has(p));
+  const state = runDay(pair(rest, R, anomalies), R, anomalies);
   applyRounding(state.ivs, R);
 
   const props = (c: number): InterruptionProps | undefined => R.byNumber.get(c)?.props;
@@ -537,7 +552,11 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     if (v.c === WORK_NO) {
       const a = Math.max(v.from, R.windowStart),
         b = Math.min(v.to, R.windowEnd);
-      if (b > a) work += b - a;
+      if (b > a) {
+        work += b - a;
+        if (fundMin > 0)
+          for (const h of half) work -= Math.max(0, Math.min(b, h.to) - Math.max(a, h.from));
+      }
     } else if (v.c === LUNCH_NO) {
       hasLunch = true;
       lunchReal += v.to - v.from;
@@ -560,6 +579,12 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     }
   }
   add("WORK", work);
+  if (fundMin > 0)
+    for (const h of half) {
+      const t = Math.min(Math.max(0, h.to - h.from), fundMin);
+      credit += t;
+      add(h.code, t);
+    }
 
   // Automatic lunch: from the threshold inclusive, only on a day with a fund, and only when no lunch was punched.
   let breakMin = 0;

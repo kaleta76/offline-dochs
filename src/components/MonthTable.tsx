@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
 import { fmtMin } from "@/lib/engine";
+import type { HrDayItem } from "@/lib/hr-data";
 import { hm, labelOf, UNCONFIRMED_TEXT, WEEKDAYS, type MonthData } from "@/lib/month";
 import { unverifiedSummary } from "@/lib/device-trace";
 
@@ -34,6 +35,8 @@ export function MonthTable({
 }) {
   // Na úzkej obrazovke (mobil) ostanú Deň, Záznamy, Spolu a Saldo, aby sa saldo zmestilo bez posúvania; výkaz a tlač sú úplné.
   const wideOnly = compact ? "" : "max-sm:hidden print:table-cell";
+  // Rozdelenie na prácu a dopočet HR neposiela.
+  const split = !data.hrClosed;
   return (
     <div className="overflow-x-auto print:overflow-visible">
       {data.unverifiedCount > 0 && (
@@ -49,8 +52,8 @@ export function MonthTable({
           <tr className="border-b-2 border-foreground text-left text-xs uppercase tracking-wider">
             <th className="py-2 pr-2">Deň</th>
             <th className="py-2 pr-2">Záznamy</th>
-            <th className={`py-2 pr-2 text-right ${wideOnly}`}>Práca</th>
-            <th className={`py-2 pr-2 text-right ${wideOnly}`}>Dopočet</th>
+            {split && <th className={`py-2 pr-2 text-right ${wideOnly}`}>Práca</th>}
+            {split && <th className={`py-2 pr-2 text-right ${wideOnly}`}>Dopočet</th>}
             <th className="py-2 pr-2 text-right">Spolu</th>
             <th className="py-2 text-right">Saldo</th>
           </tr>
@@ -76,10 +79,22 @@ export function MonthTable({
                   {(hideVoided ? d.punches.filter((p) => !p.voided) : d.punches).map((p, i) => (
                     <Fragment key={i}>
                       <span
-                        className={`mr-2 whitespace-nowrap max-sm:inline-block max-sm:whitespace-normal text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
-                        title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
+                        className={`mr-2 whitespace-nowrap max-sm:inline-block max-sm:whitespace-normal text-xs ${p.voided || p.replaced ? "text-muted-foreground line-through" : ""}`}
+                        title={
+                          p.voided
+                            ? "Razenie je zneplatnené a nepočíta sa"
+                            : p.replaced
+                              ? "V tento deň platí údaj z HR"
+                              : undefined
+                        }
                       >
-                        {labelFor(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
+                        {labelFor(p.code, p.direction)}{" "}
+                        {p.absence &&
+                        !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
+                          <span className="text-muted-foreground">celý deň</span>
+                        ) : (
+                          <span className="num">{hm(p.time)}</span>
+                        )}
                         {!compact &&
                           p.source === "terminal" &&
                           Math.abs(p.drift) > data.maxDrift && (
@@ -90,7 +105,7 @@ export function MonthTable({
                               <AlertTriangle className="inline h-3 w-3 text-warning" />
                             </span>
                           )}
-                        {p.source === "correction" && (
+                        {p.source === "correction" && !p.absence && (
                           <sup className="ml-0.5 font-bold text-primary">K</sup>
                         )}
                         {p.verification === "unverified" && !p.voided && (
@@ -101,12 +116,20 @@ export function MonthTable({
                             neoverené
                           </span>
                         )}
+                        {p.outside && !p.replaced && (
+                          <span
+                            className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
+                            title="HR mesiac uzavrelo bez tohto razenia. Overte ho v HR."
+                          >
+                            mimo uzávierky
+                          </span>
+                        )}
                         {p.voidPending && (
                           <span className="ml-1 font-semibold text-warning-foreground">
                             (čaká na zneplatnenie)
                           </span>
                         )}
-                        {!p.voided && approvalCodes?.has(p.code) && (
+                        {!p.voided && !p.absence && approvalCodes?.has(p.code) && (
                           <span
                             className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
                             title="Toto prerušenie schvaľuje vedúci; terminál stav schválenia nepozná."
@@ -114,25 +137,36 @@ export function MonthTable({
                             vyžaduje schválenie
                           </span>
                         )}
-                        {onVoid && !p.voided && !p.voidPending && !data.closedAt && (
-                          <button
-                            type="button"
-                            className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"
-                            aria-label={`Požiadať o zneplatnenie: ${labelFor(p.code, p.direction)} ${hm(p.time)}`}
-                            onClick={() =>
-                              onVoid({
-                                id: p.id,
-                                label: labelFor(p.code, p.direction),
-                                time: hm(p.time),
-                              })
-                            }
-                          >
-                            zneplatniť
-                          </button>
-                        )}
+                        {onVoid &&
+                          !p.voided &&
+                          !p.voidPending &&
+                          !p.absence &&
+                          !p.replaced &&
+                          !data.closedAt &&
+                          !data.hrClosed && (
+                            <button
+                              type="button"
+                              className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"
+                              aria-label={`Požiadať o zneplatnenie: ${labelFor(p.code, p.direction)} ${hm(p.time)}`}
+                              onClick={() =>
+                                onVoid({
+                                  id: p.id,
+                                  label: labelFor(p.code, p.direction),
+                                  time: hm(p.time),
+                                })
+                              }
+                            >
+                              zneplatniť
+                            </button>
+                          )}
                       </span>{" "}
                     </Fragment>
                   ))}
+                  {d.hr && (
+                    <span className="text-xs">
+                      <HrDay items={d.hr} />
+                    </span>
+                  )}
                   {d.open && !d.future && (
                     <span className="text-xs font-bold text-destructive">
                       {d.anomalies?.includes("UNFINISHED_INTERRUPTION")
@@ -149,12 +183,16 @@ export function MonthTable({
                     </span>
                   )}
                 </td>
-                <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
-                  {d.workMin ? fmtMin(d.workMin) : ""}
-                </td>
-                <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
-                  {d.creditMin ? fmtMin(d.creditMin) : ""}
-                </td>
+                {split && (
+                  <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
+                    {d.workMin ? fmtMin(d.workMin) : ""}
+                  </td>
+                )}
+                {split && (
+                  <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
+                    {d.creditMin ? fmtMin(d.creditMin) : ""}
+                  </td>
+                )}
                 <td className="num py-1.5 pr-2 text-right font-semibold">
                   {d.totalMin ? fmtMin(d.totalMin) : ""}
                 </td>
@@ -173,8 +211,14 @@ export function MonthTable({
               Spolu (fond {data.days.some((d) => d.future) ? "do dnes " : ""}
               {fmtMin(data.totals.expected)})
             </td>
-            <td className={`num py-2 pr-2 text-right ${wideOnly}`}>{fmtMin(data.totals.work)}</td>
-            <td className={`num py-2 pr-2 text-right ${wideOnly}`}>{fmtMin(data.totals.credit)}</td>
+            {split && (
+              <td className={`num py-2 pr-2 text-right ${wideOnly}`}>{fmtMin(data.totals.work)}</td>
+            )}
+            {split && (
+              <td className={`num py-2 pr-2 text-right ${wideOnly}`}>
+                {fmtMin(data.totals.credit)}
+              </td>
+            )}
             <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.total)}</td>
             <td
               className={`num py-2 text-right ${data.totals.balance < 0 ? "text-destructive" : "text-success"}`}
@@ -185,6 +229,24 @@ export function MonthTable({
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** Neprítomnosť z HR v riadku dňa (aplikácia aj kiosk). */
+export function HrDay({ items }: { items: readonly HrDayItem[] }) {
+  return (
+    <span className="mr-2 inline-flex flex-wrap items-center gap-x-1" data-testid="hr-day">
+      {items.length === 0
+        ? "neprítomnosť HR neuznalo"
+        : items.map((i) => (
+            <span key={i.code}>
+              {i.label} <span className="num">{fmtMin(i.minutes)}</span>
+            </span>
+          ))}
+      <span className="rounded-sm border border-foreground px-1 text-[0.8em] font-semibold uppercase">
+        z HR
+      </span>
+    </span>
   );
 }
 

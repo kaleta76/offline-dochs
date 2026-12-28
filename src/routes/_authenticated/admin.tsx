@@ -8,6 +8,7 @@ import { loadAdminOverview, type AdminOverview } from "@/lib/admin-overview";
 import { loadMonth, MONTHS } from "@/lib/month";
 import { MonthPicker } from "@/components/MonthTable";
 import { AccessConfigImport } from "@/components/AccessConfigImport";
+import { HrDataImport } from "@/components/HrDataImport";
 import { SettingsVersions, SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { loadSettingsForMonth } from "@/lib/settings-model";
 import { AccessExport } from "@/components/AccessExport";
@@ -117,7 +118,7 @@ function Admin() {
         const m = await loadMonth(p.id, ym.y, ym.m);
         for (const [code, min] of Object.entries(m.byCode)) {
           const c = codeMap.get(code);
-          ws.addRow({ sap: p.sap_id ?? "", dep: p.department ?? "", wt: c?.sap_code ?? code, label: c?.name ?? code, h: Math.round((min / 60) * 100) / 100, closed: m.closedAt ? "áno" : "NIE" });
+          ws.addRow({ sap: p.sap_id ?? "", dep: p.department ?? "", wt: c?.sap_code ?? code, label: c?.name ?? code, h: Math.round((min / 60) * 100) / 100, closed: m.hrClosed ? "v HR" : m.closedAt ? "áno" : "NIE" });
         }
       }
       const buf = await wb.xlsx.writeBuffer();
@@ -142,6 +143,8 @@ function Admin() {
             <ReportList people={people.data ?? []} loading={people.isPending} failed={!!people.error} />
 
             <AccessConfigImport />
+
+            <HrDataImport />
 
             <EmployeeAccess />
 

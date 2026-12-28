@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Database
 Option Explicit
 
@@ -17,7 +17,7 @@ Option Explicit
 Private Const FRM_NP As String = "frmNadcasPrikazy"
 Private Const FRM_NM As String = "frmNadcasMesiac"
 Private Const FRM_NN As String = "frmNadcasNastavenia"
-Private Const VERZIA_NC As String = "1.2"
+Private Const VERZIA_NC As String = "1.3"
 Private Const KLUC_VER_NC As String = "NadcasFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Nariadený nadčas"
@@ -290,18 +290,18 @@ End Function
 Private Sub VytvorMesiac()
     Dim frm As Form, t As String, ctl As Control, vS As Variant
     Call mod_UI_Spolocne.DlgZmazFormular(FRM_NM)
-    Set frm = mod_UI_Spolocne.DlgNovyFormular("Nadčasy mesiaca", 15300, 8300, t)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 100, 14700, 400, "Nadčasy mesiaca, náhradné voľno a výkaz", 13, True, FARBA_NADPIS)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 540, 14700, 700, _
+    Set frm = mod_UI_Spolocne.DlgNovyFormular("Nadčasy mesiaca", 16800, 8300, t)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 100, 16200, 400, "Nadčasy mesiaca, náhradné voľno a výkaz", 13, True, FARBA_NADPIS)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 540, 16200, 700, _
         "Postup: 1. zadajte príkazy, 2. prepočítajte mesiac, 3. pri zamestnancovi určte odpočet na chýbajúci fond a hodiny voľna (zvlášť za nadčas a za sviatok), 4. vytlačte Záznam o dochádzke a výkaz, 5. mesiac uzavrite. " & _
         "Chýbajúci fond sa berie najprv z nadčasu v pracovný deň; ak má byť zo soboty a nedele, zadajte koľko.", 9, False, RGB(60, 60, 60))
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 1340, 900, 300, "Mesiac:", 10, True)
     Call mod_UI_Spolocne.DlgVyber(t, "cboNmMesiac", 1250, 1300, 2400, mod_UI_Spolocne.ZoznamMesiacovRowSource(), "=Nm_ObnovUI()")
-    vS = Array(950, 1900, 800, 800, 1000, 900, 900, 1150, 1000, 1200, 1000, 1100, 2000)
+    vS = Array(950, 1900, 800, 800, 1000, 900, 900, 1150, 1000, 1200, 1000, 1100, 3500)
     Call Hlavicka(t, 1760, Array("Os. číslo", "Zamestnanec", "PD", "SO, NE", "Chýba fond", "Fond z PD", "z SO, NE", "Voľno N+sv.", "Preplatiť", "Noc/SN/sv.", "Konto zost.", "Konto prepl.", "Upozornenie"), vS)
-    Call Zoznam(t, "lstNmZoznam", 2020, 14700, 3700, vS, 0, "=Nm_VyberUI()")
+    Call Zoznam(t, "lstNmZoznam", 2020, 16200, 3700, vS, 0, "=Nm_VyberUI()")
 
-    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmKto", 300, 5850, 14700, 300, "", 10, True, FARBA_NADPIS)
+    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmKto", 300, 5850, 16200, 300, "", 10, True, FARBA_NADPIS)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 4500, 300, "Na fond zo SO, NE (H:MM, prázdne = auto):")
     Call mod_UI_Spolocne.DlgPole(t, "txtNmFond2", 4850, 6240, 900)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 5950, 6280, 3900, 300, "Voľno v hodinách (0 = preplatiť): za nadčas")
@@ -316,9 +316,9 @@ Private Sub VytvorMesiac()
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmTlac", 5100, 6850, 2500, "&Tlačiť výkaz", "=Nm_TlacUI()", False, 450)
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmKonto", 10400, 6850, 2500, "&Konto voľna...", "=Kv_OtvorUI()", False, 450)
     Call mod_UI_Spolocne.DlgTlacidlo(t, "btnNmTlacVsetko", 7750, 6850, 2500, "Tlačiť v&šetky", "=Nm_TlacVsetkoUI()", False, 450)
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(t, "btnNmZavri", 13100, 6850, 1900, "Za&vrieť", "=Nm_ZavriUI()", False, 450)
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(t, "btnNmZavri", 14600, 6850, 1900, "Za&vrieť", "=Nm_ZavriUI()", False, 450)
     ctl.Cancel = True
-    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmStav", 300, 7450, 14700, 600, "", 9, False, RGB(0, 100, 0))
+    Call mod_UI_Spolocne.DlgPopisok(t, "lblNmStav", 300, 7450, 16200, 600, "", 9, False, RGB(0, 100, 0))
     Call mod_UI_Spolocne.DlgUlozFormular(frm, t, FRM_NM)
 End Sub
 

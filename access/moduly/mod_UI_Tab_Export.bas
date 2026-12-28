@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.12.0
+'@Verzia 2.13.0
 Option Compare Database
 Option Explicit
 
@@ -14,6 +14,7 @@ Option Explicit
 ' - InitDefaults(frm)                 : Inicializuje predvolené parametre exportu.
 ' - VyberExportFolder_Click()         : Otvára dialóg pre výber cieľového adresára.
 ' - SpustiExportLovableUI()           : Spúšťa export konfigurácie a testovacích dát.
+' - SpustiExportUdajovUI()            : Vytvorí dochs_closures.json (uzávierky a neprítomnosti z HR pre aplikáciu).
 ' - SpustiNastavenieKlientaUI()        : Nastaví priečinok klienta na razenie v Accesse a zapíše konfiguráciu tlačidiel.
 ' - SpustiPrijemKlientovUI()           : Prevezme razenia zo súborov klientov (nanečisto alebo naozaj).
 '===============================================================================
@@ -104,9 +105,16 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.Caption = "Importovať súbor z terminála (punches_*.csv alebo voids_*.csv)..."
     btn.OnClick = "=SpustiImportSuboruTerminaluUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 6550, 9500, 500)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 6550, 6300, 500)
+    btn.Name = "btnExportUdajov"
+    btn.Caption = "Údaje pre aplikáciu: uzávierky a neprítomnosti z HR"
+    btn.ControlTipText = "Vytvorí dochs_closures.json so všetkým od zvoleného mesiaca. Súbor nahráte v aplikácii (Správa)."
+    btn.OnClick = "=SpustiExportUdajovUI()"
+
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 6550, 3100, 500)
     btn.Name = "btnSamoTestTerminal"
-    btn.Caption = "Samočinný test terminála (zapíše terminal_test_report.txt)"
+    btn.Caption = "Samočinný test terminála"
+    btn.ControlTipText = "Zapíše terminal_test_report.txt."
     btn.OnClick = "=SpustiSamoTestTerminaluUI()"
 
     ' --- KLIENT NA RAZENIE V ACCESSE (zamestnanci razia z Accessu na svojom počítači, docs/KLIENT-ACCESS.md) ---
@@ -213,6 +221,35 @@ Public Function SpustiExportKonfigTerminalUI() As Boolean
     Exit Function
 ChybaHandler:
     MsgBox "Chyba pri exporte konfigurácie: " & Err.Description, vbCritical
+End Function
+
+'-------------------------------------------------------------------------------
+' Vytvorí súbor údajov z HR pre aplikáciu (kontrakt 1.7.0): uzávierky a neprítomnosti od zvoleného mesiaca.
+'-------------------------------------------------------------------------------
+Public Function SpustiExportUdajovUI() As Boolean
+    On Error GoTo ChybaHandler
+    Dim frm As Form, lRok As Long, lMes As Long, strCesta As String, strFolder As String
+    Set frm = Forms!frmHlavnaKonzola
+    If Not mod_UI_Spolocne.ObdobieZVyberu(frm!cboExportObdobie, lRok, lMes) Then
+        MsgBox "Vyberte mesiac zo zoznamu. Súbor bude obsahovať všetko od tohto mesiaca.", vbExclamation, "Údaje pre aplikáciu"
+        Exit Function
+    End If
+    strFolder = Trim$(Nz(frm!txtCestaExportFolder, CurrentProject.Path))
+    DoCmd.Hourglass True
+    strCesta = mod_27_UdajePreAplikaciu.ExportujUdaje(strFolder, lRok, lMes)
+    DoCmd.Hourglass False
+    If Len(strCesta) = 0 Then
+        MsgBox mod_27_UdajePreAplikaciu.SpravaUdajov(), vbExclamation, "Údaje pre aplikáciu"
+        Exit Function
+    End If
+    MsgBox "Súbor bol uložený:" & vbCrLf & strCesta & vbCrLf & vbCrLf & Left$(mod_27_UdajePreAplikaciu.SpravaUdajov(), 1200) & vbCrLf & vbCrLf & _
+           "Súbor obsahuje dni PN, čo je údaj o zdraví. Po nahratí do aplikácie ho zmažte a neposielajte ho e-mailom.", vbInformation, "Údaje pre aplikáciu"
+    Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
+    SpustiExportUdajovUI = True
+    Exit Function
+ChybaHandler:
+    DoCmd.Hourglass False
+    MsgBox "Chyba pri vytváraní údajov pre aplikáciu: " & Err.Description, vbCritical
 End Function
 
 '-------------------------------------------------------------------------------

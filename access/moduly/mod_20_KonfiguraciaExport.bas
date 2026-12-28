@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_20_KonfiguraciaExport"
-'@Verzia 1.4.1
+'@Verzia 1.4.2
 Option Compare Database
 Option Explicit
 
@@ -36,6 +36,7 @@ Option Explicit
 ' - GenerujKonfiguraciuV2JSON(odYM, doYM)  : Zostaví JSON konfigurácie s plánom; "" pri chybe. YM = rok * 100 + mesiac.
 ' - SpravaExportu()                        : Text o poslednom exporte (počty, preskočené položky) na zobrazenie používateľovi.
 ' - PocetZamestnancovVPlane()              : Počet zamestnancov v poslednom exporte.
+' - MapaOsobDoTerminalu(db), PlatneOC(text) : Osobné číslo pre aplikáciu a kontrola jeho tvaru (aj pre mod_27_UdajePreAplikaciu).
 ' - VolitelnePravidla()                     : Voliteľné kľúče pravidiel (kontrakt 1.4.0), ktoré export vloží; prázdny text = žiadny.
 '===============================================================================
 
@@ -144,7 +145,7 @@ Private Function JeAlnum(ByVal lKod As Long) As Boolean
 End Function
 
 ' Osobné číslo smie mať len písmená a číslice (1 až 20 znakov), inak ho kontrakt neprijme.
-Private Function PlatneOC(ByVal s As String) As Boolean
+Public Function PlatneOC(ByVal s As String) As Boolean
     Dim i As Long
     If Len(s) = 0 Or Len(s) > 20 Then Exit Function
     For i = 1 To Len(s)
@@ -503,7 +504,7 @@ Private Function SekciaMapaKodov(ByRef db As DAO.Database, ByVal dicPrer As Obje
 End Function
 
 ' Číslo SAP pre osobné číslo Accessu (TerminalMapaOsob), ak je zadané; inak osobné číslo.
-Private Function MapaOsobDoTerminalu(ByRef db As DAO.Database) As Object
+Public Function MapaOsobDoTerminalu(ByRef db As DAO.Database) As Object
     Dim dic As Object, rs As DAO.Recordset, oc As String, sap As String
     Set dic = CreateObject("Scripting.Dictionary")
     If mod_00_Common.TabulkaExistujeDB(db, "TerminalMapaOsob") Then
@@ -743,6 +744,11 @@ Public Function GenerujKonfiguraciuV2JSON(Optional ByVal lOdYM As Long = 0, Opti
     s = s & "  ""employees"": [" & vbCrLf & sZam & vbCrLf & "  ]," & vbCrLf
     s = s & "  ""counts"": { ""employees"": " & mPocetZam & ", ""employee_months"": " & nMesPlanov & " }" & vbCrLf & "}"
 
+    If mod_00_Common.PoleExistujeDB(db, "CiselnikPreruseni", "LenCelyDen") And mod_00_Common.PoleExistujeDB(db, "CiselnikPreruseni", "VyzadujeSchvalenie") Then
+        If DCount("*", "CiselnikPreruseni", "Cislo = 11 AND LenCelyDen = True AND VyzadujeSchvalenie = True") > 0 Then
+            mSprava = mSprava & "Nemoc má zapnuté schválenie: PN z aplikácie bude platiť až po schválení vedúcim. Ak ju má vedúci len brať na vedomie, vypnite na karte 5 pri prerušení 11 voľbu schválenia a vytvorte konfiguráciu znova." & vbCrLf
+        End If
+    End If
     mSprava = "Okno plánu " & MesText(lOdYM) & " až " & MesText(lDoYM) & ": " & mPocetZam & " zamestnancov, " & nMesPlanov & " mesačných plánov." & vbCrLf & mSprava
     GenerujKonfiguraciuV2JSON = s
     Exit Function

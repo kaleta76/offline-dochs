@@ -1,5 +1,33 @@
 # Dochádzka – zmeny
 
+## Balík 2.23.1
+- **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.1): deň s celodennou neprítomnosťou z aplikácie, ktorá je už započítaná, nemá „!“ a v okne dňa je „Celodenná neprítomnosť, započítaný je celý denný fond.“ (skúška 28. 12. 2026). Nezapočítaná neprítomnosť, zmiešaný deň a iné prerušenie bez návratu sa označia ako doteraz.
+- `mod_09_AutoOprava` 1.6.1 iba sprístupňuje funkciu `JeCelodenne` editoru. Výpočty, tabuľky, okná ani uzávierka sa nemenia.
+- Balík 2.23.0 prešiel skúškou v skutočnom Accesse 28. 12. 2026 (kompilácia, tlačidlo, súbor pre aplikáciu).
+- **Neoverené v skutočnom Accesse**: táto úprava editora.
+
+## Balík 2.23.0
+Dovolenka a PN z aplikácie a údaje z HR späť do aplikácie. Schválila majiteľka 28. 12. 2026.
+- **Celodenná neprítomnosť z aplikácie** (`mod_09_AutoOprava` 1.6.0): jedno razenie prerušenia s príznakom „Len celý deň“ (dovolenka, nemoc) bez návratu sa vždy započíta ako celý denný fond, pri každom režime automatických opráv. Doteraz deň v predvolenom režime čakal na schválenie s mankom. Platí to, len keď v dni nie je iný započítaný čas; zmiešaný deň ostáva na posúdenie HR. Už zamietnutá oprava ostáva zamietnutá, čakajúci návrh sa pri najbližšom prepočte uplatní.
+- **Pozor pri otvorených mesiacoch**: po inštalácii sa pri prepočte zmení saldo dní, ktoré na takéto schválenie čakali. Uzavreté mesiace sa nemenia.
+- **Údaje pre aplikáciu** (karta 7, `mod_27_UdajePreAplikaciu` 1.0.0): súbor `dochs_closures.json` (kontrakt 1.7.0) so všetkým od zvoleného mesiaca. Obsahuje uzavreté mesiace so súčtami, dňami a zarátanými razeniami, znova otvorené mesiace a dni celodenných druhov, ktoré v HR vznikli alebo sa zmenili. Len zamestnanci, ktorých aplikácia pozná, a len osobné čísla. Čo sa vynechalo (napríklad mesiac zmenený po uzavretí), vypíše správa.
+- **Súbor obsahuje údaj o zdraví** (dni PN). Po nahratí do aplikácie sa má zmazať, neposielať e-mailom.
+- **Nemoc bez schvaľovania**: predvolene ju vedúci berie len na vedomie. Platí pre nové databázy; v existujúcej sa nastavenie nemení, export konfigurácie na zapnuté schválenie upozorní (karta 5, prerušenie 11).
+- **Karta 7**: nové tlačidlo je v riadku so Samočinným testom, hlavná konzola sa po inštalácii vytvorí znova.
+- **Pol dňa** príde ako dvojica razení a počíta sa skutočným časom (polovica fondu). Pri dennom fonde 12 hodín a viac by polovica dosiahla hranicu celodennej prekážky (360 min) a započítal by sa celý fond; vtedy treba prerušeniu na karte 5 nastaviť vyššiu vlastnú hranicu.
+- **Čo to nerobí**: aplikácia súbor zatiaľ neprijíma (ďalší krok). Tabuľky sa nemenia.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_nepritomnosti.py` spúšťa skutočné výpočtové funkcie v LibreOffice Basic (8 skúšok).
+- **Neoverené v skutočnom Accesse**: kompilácia, tlačidlo a okno, obsah súboru z databázy (skontrolovať `contract/tools/verify_closures.py`).
+
+## Balík 2.22.1
+Opravy okien a textov zo skúšky nadčasov 28. 12. 2026. Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Okná širšie než obrazovka** (Nadčasy mesiaca, Príkazy, Sviatky; tlačidlo Zavrieť a krížik boli mimo). Meranie dlhých popisov okno roztiahlo na šírku textu; `mod_UI_Spolocne` 1.2.1 po meraní šírku vráti. Znova sa vytvoria aj okná Pracovné fondy, Pravidlá prerušení, Uzávierka, Karta zamestnanca a Hromadné priradenie.
+- **Sviatky**: popis je kratší, posledný riadok už nezakrýva „Rok:“.
+- **Nadčasy mesiaca**: širšie okno, stĺpec Upozornenie má namiesto 2000 šírku 3500 twipov.
+- **Texty**: pri označenom nadčase bez príkazu sa píše, že platia bežné pravidlá a čas mimo okna práce sa nepočíta. Výkaz pri zapnutom konte voľna uvádza, že nevyčerpané voľno sa prepláca na minúty.
+- **Konfigurácia klienta** má nový riadok `nadcas=KOD` (kód prerušenia č. 3) pre klienta 1.0.7; starší klient ho ignoruje. Po inštalácii treba konfiguráciu klienta uložiť znova.
+- **Neoverené v skutočnom Accesse**: šírka a vzhľad všetkých uvedených okien.
+
 ## Balík 2.22.0
 Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuje aj opravu výkazu z 2.21.2.
 - **Zapína sa nastavením** „Konto voľna od mesiaca“ (karta 5, Nastavenia nadčasov), predvolene prázdne. Kým je prázdne, konto sa nevedie, nič neblokuje a výkaz sa nemení. Začať môže až po poslednom uzavretom mesiaci; po uzavretí prvého mesiaca sa začiatok nedá zmeniť.

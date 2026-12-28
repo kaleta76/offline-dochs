@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.1.1
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -45,6 +45,7 @@ Option Explicit
 ' - UkazVlastnika(cesta)                     : Pomôcka: ako Windows ukazuje vlastníka súboru (na zistenie, či sedí s prihlasovacím menom).
 '===============================================================================
 
+Private Const CISLO_NADCASU As Long = 3          ' prerušenie Nadčas v číselníku
 Private Const MAX_BAJTOV As Long = 2048
 Private Const NEDOKONCENY_SEK As Long = 300
 Private Const HLAVICKA_RZN As String = "DOCHSRZN;1"
@@ -927,6 +928,7 @@ End Function
 ' Konfigurácia pre klienta: tlačidlá podľa číselníka prerušení (rovnaké ako v termináli) a kódy z TerminalMapaKodov.
 ' Súbor konfiguracia\klient_konfig.txt je text UTF-8 bez osobných údajov:
 '   DOCHSKLIENT;1 / vytvorene=RRRR-MM-DDTHH:MM:SS / odchod_bez_dovodu=OBED|ODCHOD / tlacidlo=poradie;KOD;text;ikona / #END
+' a riadok nadcas=KOD (kód prerušenia č. 3): po ňom klient píše "Nadčas od", nie "Prerušenie". Klient do 1.0.6 ho ignoruje.
 ' Príchod a odchod má klient vždy; tlačidlo prerušenia zapíše razenie KOD/OUT, jeho koniec je Príchod.
 '===============================================================================
 Public Function GenerujKonfiguraciuKlienta() As String
@@ -963,6 +965,10 @@ Public Function GenerujKonfiguraciuKlienta() As String
     s = "DOCHSKLIENT;1" & vbCrLf
     s = s & "vytvorene=" & Format$(Now, "yyyy\-mm\-dd\Thh:nn:ss") & vbCrLf
     s = s & "odchod_bez_dovodu=" & IIf(UCase$(mod_00_Common.GetNastavenie("TerminalOdchodBezDovodu", "OBED")) = "ODCHOD", "ODCHOD", "OBED") & vbCrLf
+    If dicKod.Exists(CISLO_NADCASU) Then
+        strKod = CStr(dicKod(CISLO_NADCASU))
+        If mod_19_TerminalImport.JeTvarKodu(strKod) And strKod <> "WORK" Then s = s & "nadcas=" & strKod & vbCrLf
+    End If
     Set rs = db.OpenRecordset("SELECT Cislo, Nazov, TerminalText, TerminalPoradie, TerminalIkona FROM CiselnikPreruseni WHERE TerminalTlacidlo = True AND Cislo <> 1 " & _
                               "ORDER BY TerminalPoradie, Cislo;", dbOpenSnapshot)
     Do While Not rs.EOF

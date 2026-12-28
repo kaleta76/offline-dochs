@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testy overovača uzávierok (kontrakt 1.6.0, stdlib unittest).
+"""Testy overovača uzávierok (kontrakt 1.7.0, stdlib unittest).
 Spustenie: python3 -I contract/tools/test_verify_closures.py"""
 import copy
 import importlib.util
@@ -109,6 +109,7 @@ class Struktura(unittest.TestCase):
     def test_prazdne_pole_je_platne(self):
         d = golden()
         d["closures"] = []
+        del d["absences"]
         d["counts"] = {"closures": 0, "counted_punches": 0}
         self.assertEqual(errors(d, strict=True), [])
 
@@ -218,6 +219,7 @@ class Uzavrety(unittest.TestCase):
     def test_saldo_ine_nez_rozdiel_je_upozornenie_nie_chyba(self):
         d = golden()
         d["closures"][0]["totals"]["balance_min"] = 40
+        d["closures"][0]["days"][0]["balance_min"] = 40
         self.assertEqual(errors(d), [])
         self.assertTrue(any("balance_min" in w for w in warnings(d)))
         self.assertTrue(any("(--strict)" in e for e in errors(d, strict=True)))
@@ -293,6 +295,52 @@ class Casy(unittest.TestCase):
         self.assertEqual(errors(d, strict=True), [])
 
 
+class DniANepritomnosti(unittest.TestCase):
+    """Kontrakt 1.7.0: čísla po dňoch a neprítomnosti z Accessu."""
+
+    def zly(self, f, text):
+        d = golden()
+        f(d)
+        e = errors(d)
+        self.assertTrue(any(text in x for x in e), e)
+
+    def test_subor_1_6_0_je_stale_platny(self):
+        d = golden()
+        del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"]
+        self.assertEqual(errors(d, strict=True), [])
+
+    def test_dni_musia_dat_sucet(self):
+        for k in ("worked_min", "expected_min", "balance_min"):
+            self.zly(lambda d: d["closures"][0]["days"][0].update({k: 1}), "sa nerovná totals")
+
+    def test_dni_poradie_rozsah_a_kluce(self):
+        nula = {"worked_min": 0, "expected_min": 0, "balance_min": 0}
+        dni = lambda d: d["closures"][0]["days"]
+        self.zly(lambda d: dni(d).append({"day": 2, **nula}), "bez opakovania")
+        self.zly(lambda d: dni(d).append({"day": 31, **nula}), "v mesiaci 2026-11 nie je")
+        self.zly(lambda d: dni(d).clear(), "neprázdne pole")
+        self.zly(lambda d: dni(d)[0].update(poznamka="x"), "presne kľúče")
+        self.zly(lambda d: d["closures"][2].update(days=[{"day": 1, **nula}]), "REOPENED nesmie mať days")
+
+    def test_nepritomnosti(self):
+        dni = lambda d: d["absences"]["days"]
+        self.zly(lambda d: dni(d).append(copy.deepcopy(dni(d)[0])), "duplicitný záznam")
+        self.zly(lambda d: dni(d).pop(), "absence_days")
+        self.zly(lambda d: dni(d)[0].update(date="2027-01-04"), "mimo rozsahu")
+        self.zly(lambda d: dni(d)[0].update(date="2026-11-31"), "platný dátum")
+        self.zly(lambda d: dni(d)[0].update(dovod="x"), "presne kľúče")
+        self.zly(lambda d: dni(d)[0]["items"][0].update(minutes=1441), "0 až 1440")
+        self.zly(lambda d: dni(d)[0]["items"][0].update(interruption=1), "2 až 9999")
+        self.zly(lambda d: dni(d)[0]["items"].append({"interruption": 11, "minutes": 1}), "v dni raz")
+        self.zly(lambda d: dni(d)[0]["items"].append({"interruption": 8, "minutes": 1440}), "viac než 1440")
+        self.zly(lambda d: d["absences"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d["absences"].update(from_month="2026-13"), "RRRR-MM")
+
+    def test_absence_days_prave_s_absences(self):
+        self.zly(lambda d: d.pop("absences"), "counts musí mať presne")
+        self.zly(lambda d: d["counts"].pop("absence_days"), "counts musí mať presne")
+
+
 class Schema(unittest.TestCase):
     """Súhlas JSON schémy s overovačom. Beží len ak je nainštalovaný balík jsonschema (CI ho nemá, vtedy sa test preskočí)."""
 
@@ -328,6 +376,13 @@ class Schema(unittest.TestCase):
             bad(lambda d: d["closures"][0]["counted_punches"].append(d["closures"][0]["counted_punches"][0])),
             bad(lambda d: d["closures"][0]["totals"].update(worked_min=-1)),
             bad(lambda d: d["closures"][0].update(month=13)),
+            bad(lambda d: d.pop("absences")),
+            bad(lambda d: d["counts"].pop("absence_days")),
+            bad(lambda d: d["closures"][0].update(days=[])),
+            bad(lambda d: d["closures"][2].update(days=d["closures"][0]["days"])),
+            bad(lambda d: d["absences"]["days"][0].update(dovod="x")),
+            bad(lambda d: d["absences"]["days"][0]["items"][0].update(interruption=1)),
+            bad(lambda d: d["absences"].update(to_month="2026-13")),
         ]
         for d in cases:
             self.assertFalse(self.valid(d), d)

@@ -21,6 +21,14 @@ import { withKioskTimeout } from "./kiosk-timeout";
 import { parseSettingsForMonth, type MonthSettings } from "./settings-model";
 import { parseMonthPlan, type MonthPlan } from "./month-plan";
 import type { RawPunch } from "./month";
+import {
+  parseAbsenceItems,
+  parseAbsencePreview,
+  parseAbsenceResult,
+  parseAbsenceTypes,
+  type AbsenceItem,
+  type AbsenceType,
+} from "./absence";
 
 export const KIOSK_PUNCH_FINAL_RESULTS = [
   "bad_request",
@@ -889,14 +897,25 @@ export interface KioskApprovalInfo {
 export type KioskApprovalLogin =
   | { result: "ok"; session: string }
   | { result: "bad_pin" | "no_pin" | "not_valid" | "bad_request" };
+/** Druhy žiadostí; `absence…` pozná server od migrácie 0039 (žiadosť, zrušenie schválenej, vzatie na vedomie). */
+export const APPROVAL_KINDS = [
+  "correction",
+  "void",
+  "absence",
+  "absence_cancel",
+  "absence_ack",
+] as const;
+export type KioskApprovalDays = Pick<AbsenceItem, "from" | "to" | "halfStartMin" | "halfMin">;
 export interface KioskApprovalItem {
-  kind: "correction" | "void";
+  kind: (typeof APPROVAL_KINDS)[number];
   id: string;
   sapId: string | null;
   code: string;
   direction: "IN" | "OUT";
   atTime: string;
   reason: string;
+  /** Dni neprítomnosti (len druhy `absence…`). */
+  days?: KioskApprovalDays;
 }
 export type KioskApprovalList =
   { result: "ok"; total: number; items: KioskApprovalItem[] } | { result: "expired" };
@@ -941,6 +960,23 @@ export function parseApprovalLogin(data: unknown): KioskApprovalLogin | null {
     : null;
 }
 
+const isApprovalKind = (v: string): v is KioskApprovalItem["kind"] =>
+  (APPROVAL_KINDS as readonly string[]).includes(v);
+
+/** Dni neprítomnosti (len druhy `absence…`); `null` = položka ich nemá. */
+function parseApprovalDays(raw: Record<string, unknown>): KioskApprovalDays | null {
+  const from = str(raw["date_from"]);
+  const to = str(raw["date_to"]);
+  if (from === null || to === null) return null;
+  const { half_start_min: start, half_min: len } = raw;
+  return {
+    from,
+    to,
+    halfStartMin: isCount(start) ? start : null,
+    halfMin: isCount(len) ? len : null,
+  };
+}
+
 export function parseApprovalList(data: unknown): KioskApprovalList | null {
   if (!isRecord(data)) return null;
   if (data["result"] === "expired") return { result: "expired" };
@@ -953,8 +989,10 @@ export function parseApprovalList(data: unknown): KioskApprovalList | null {
     const id = str(raw["id"]);
     const code = str(raw["code"]);
     const atTime = str(raw["at_time"]);
+    const days = parseApprovalDays(raw);
     if (
-      (kind !== "correction" && kind !== "void") ||
+      typeof kind !== "string" ||
+      !isApprovalKind(kind) ||
       (direction !== "IN" && direction !== "OUT") ||
       id === null ||
       code === null ||
@@ -970,6 +1008,7 @@ export function parseApprovalList(data: unknown): KioskApprovalList | null {
       direction,
       atTime,
       reason: typeof reason === "string" ? reason : "",
+      ...(days ? { days } : {}),
     });
   }
   return { result: "ok", total: data["total"], items };
@@ -981,6 +1020,57 @@ export function parseApprovalResult(data: unknown): KioskApprovalResult | null {
     ? (data["result"] as KioskApprovalResult)
     : null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Neprítomnosť na celé dni alebo pol dňa (migrácia 0039)
+// ---------------------------------------------------------------------------------------------
+
+export type KioskAbsenceInfo =
+  { result: "ok"; types: AbsenceType[]; items: AbsenceItem[] } | { result: "not_valid" };
+
+export function parseKioskAbsenceInfo(data: unknown): KioskAbsenceInfo | null {
+  if (!isRecord(data)) return null;
+  if (data["result"] === "not_valid") return { result: "not_valid" };
+  const types = parseAbsenceTypes(data["types"]);
+  const items = parseAbsenceItems(data["items"]);
+  return data["result"] === "ok" && types && items ? { result: "ok", types, items } : null;
+}
+
+export type KioskAbsenceAction =
+  | { op: "request"; code: string; from: string; to: string; half_start: number | null }
+  | { op: "cancel"; id: string; from: string | null }
+  | { op: "extend"; id: string; to: string };
+
+const absenceArgs = (key: string, id: KioskIdentity, op: string, p: Record<string, unknown>) => ({
+  _key: key,
+  ...identityArgs(id),
+  _op: op,
+  _p: p,
+});
+
+export const kioskAbsenceInfo = (key: string, id: KioskIdentity, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_absence", absenceArgs(key, id, "info", {}), parseKioskAbsenceInfo);
+
+export const kioskAbsencePreview = (
+  key: string,
+  id: KioskIdentity,
+  from: string,
+  to: string,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_absence",
+    absenceArgs(key, id, "preview", { from, to }),
+    parseAbsencePreview,
+  );
+
+export const kioskAbsenceAct = (
+  key: string,
+  id: KioskIdentity,
+  { op, ...p }: KioskAbsenceAction,
+  rpc: KioskRpc = timedKioskRpc,
+) => kioskCall(rpc, "kiosk_absence", absenceArgs(key, id, op, p), parseAbsenceResult);
 
 export const kioskApprovalInfo = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_approval_info", { _key: key, _fp: fp }, parseApprovalInfo);

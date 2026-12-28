@@ -1,5 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
-import { computeDay, type DayResult, type PunchLike, type Unconfirmed } from "./engine";
+import {
+  computeDay,
+  DEFAULT_INTERRUPTIONS,
+  type DayResult,
+  type PunchLike,
+  type Unconfirmed,
+} from "./engine";
+import { applyHrAbsence, applyHrClosure, hrItemNames, type HrDayItem } from "./hr-data";
 import {
   applyStoredResult,
   engineInputs,
@@ -22,7 +29,15 @@ export interface DayRow extends DayResult {
     voided: boolean;
     voidPending: boolean;
     verification: DeviceVerification;
+    /** razenie zo žiadosti o neprítomnosť (0039) */
+    absence?: boolean;
+    /** celodenné razenie, ktoré v tento deň nahradil údaj z HR */
+    replaced?: boolean;
+    /** HR razenie v uzavretom mesiaci nezarátalo */
+    outside?: boolean;
   })[];
+  /** Neprítomnosť z HR (0040); prázdny zoznam = HR neprítomnosť neuznalo; null = HR k dňu nič neposlalo. */
+  hr?: HrDayItem[] | null;
   future: boolean;
 }
 
@@ -40,6 +55,8 @@ export interface RawPunch {
   source: string;
   voided: boolean;
   deviceVerification: string | null;
+  /** Razenie vzniklo zo žiadosti o neprítomnosť (0039): ruší sa v nej, nie zneplatnením jedného razenia. */
+  absence?: boolean;
 }
 
 /** Všetko, čo mesačný výpočet potrebuje z databázy: výpočet sám (`buildMonth`) už nesiaha na sieť, takže ho zdieľa aplikácia aj kiosk. */
@@ -69,7 +86,7 @@ export async function loadMonth(userId: string, year: number, month: number) {
     supabase
       .from("punches")
       .select(
-        "id, code, direction, client_time, drift_minutes, source, voided_at, device_verification",
+        "id, code, direction, client_time, drift_minutes, source, voided_at, device_verification, device",
       )
       .eq("user_id", userId)
       .gte("client_time", from.toISOString())
@@ -114,6 +131,7 @@ export async function loadMonth(userId: string, year: number, month: number) {
       source: p.source,
       voided: !!p.voided_at,
       deviceVerification: p.device_verification,
+      absence: p.device?.startsWith("neprítomnosť ") === true,
     })),
     settings,
     plan,
@@ -138,8 +156,19 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   const fund = Number(closure?.dailyFund ?? i.profileFund ?? s.fundHours);
   const hol = s.holidays;
   const days: DayRow[] = [];
+  const nameOf = hrItemNames(settings.config);
+  const hrDays = new Map(
+    (settings.hr?.absences ?? []).map((a) => [
+      a.day,
+      a.items.map((x): HrDayItem => ({ ...nameOf(x.interruption), minutes: x.minutes })),
+    ]),
+  );
+  const hrClosure = settings.hr?.closure ?? null;
+  const outside = new Set(hrClosure?.outside ?? []);
   /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
   let remainingMin = 0;
+  /** Čas budúcich dní, ktorý je už pokrytý schválenou neprítomnosťou (dovolenka, PN): netreba ho odpracovať, ale ani ešte nie je odpracovaný. */
+  let plannedMin = 0;
   for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
     const date = new Date(d);
     const key = dayKey(date);
@@ -155,15 +184,23 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         voided: p.voided,
         voidPending: pendingVoid.has(p.id),
         verification: asVerification(p.deviceVerification),
+        absence: p.absence === true,
+        replaced: false,
+        outside: outside.has(p.id),
       }));
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     const holiday = hol.get(key) ?? null;
     const future = date > now;
     // Mesiac z Accessu: fond, okno a režim dňa z plánu. Bez plánu (alebo s režimom, ktorý model nepozná) je deň nepotvrdený, nie tichý odhad.
     const fromPlan = plan ? dayPlanInput(plan, date.getDate(), s.regimes) : null;
-    const r = computeDay(
+    const fromHr = hrDays.get(key);
+    if (fromHr)
+      for (const p of ps)
+        p.replaced =
+          !p.voided && (s.interruptions ?? DEFAULT_INTERRUPTIONS).get(p.code)?.fullDayOnly === true;
+    const computed = computeDay(
       {
-        punches: ps.filter((p) => !p.voided),
+        punches: ps.filter((p) => !p.voided && !p.replaced),
         fundHours: fund,
         isWorkday: !weekend && !holiday,
         ...(fromPlan
@@ -172,16 +209,30 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       },
       s,
     );
-    if (future) remainingMin += r.expectedMin;
+    const r = fromHr ? applyHrAbsence(computed, fromHr) : computed;
+    if (future) {
+      remainingMin += r.expectedMin;
+      plannedMin += Math.min(r.totalMin, r.expectedMin);
+    }
     days.push({
       ...r,
-      ...(future ? { balanceMin: 0, expectedMin: 0 } : {}),
+      ...(future
+        ? {
+            balanceMin: 0,
+            expectedMin: 0,
+            workMin: 0,
+            creditMin: 0,
+            totalMin: 0,
+            byCode: {},
+          }
+        : {}),
       date,
       key,
       holiday,
       weekend,
       punches: ps,
       future,
+      hr: fromHr ?? null,
     });
   }
   const sum = (k: keyof DayResult) => days.reduce((a, d) => a + (d[k] as number), 0);
@@ -190,7 +241,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     Object.entries(d.byCode).forEach(([c, m]) => (byCode[c] = (byCode[c] ?? 0) + m)),
   );
   // Uzavretý mesiac sa neprepočítava: čísla dní a súčty sú z uloženého výsledku (snímky). Prepočet slúži len na kontrolu zhody.
-  const month_ = applyStoredResult(
+  const stored = applyStoredResult(
     {
       days,
       totals: {
@@ -204,16 +255,27 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     },
     closure?.result ?? null,
   );
+  // Mesiac uzavretý v HR má čísla z HR, aj keby bol uzavretý aj v aplikácii.
+  const month_ = hrClosure ? applyHrClosure(stored, hrClosure) : stored;
   const maxDrift = settings.maxDriftMin;
   return {
     profile: i.profile,
     closedAt: closure?.closedAt ?? null,
+    /** Mesiac uzavrelo HR: čísla sú z HR, nové žiadosti sa neprijímajú, razenia áno (`outsideCount` = HR ich nezarátalo). */
+    hrClosed: hrClosure
+      ? {
+          changedAt: hrClosure.changed_at,
+          reportCode: hrClosure.report_code,
+          outsideCount: hrClosure.outside.length,
+        }
+      : null,
     maxDrift,
     days: month_.days,
     totals: month_.totals,
     byCode: month_.byCode,
     /** Fond dní, ktoré ešte nenastali (0, keď je mesiac celý za nami); do súčtov a riadkov dní sa nezapočítava. */
     remainingMin,
+    plannedMin,
     /** Verzia nastavení, podľa ktorej sa mesiac počíta, a komu mesiac patrí (Access alebo terminál). */
     settings: { version: settings.version, ownedByAccess: settings.ownedByAccess },
     /** Uzavretý mesiac: čísla sú z uloženého výsledku (fromSnapshot) a či s ním sedí kontrolný prepočet (matches; null = nedá sa porovnať). */

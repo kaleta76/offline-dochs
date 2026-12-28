@@ -1,7 +1,7 @@
 // Klient funkcií kiosku (migrácie 0024, 0027 a 0028): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set, prihlásenie
 // PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll) a nepotvrdené razenia a zabudnuté razenie (kiosk_unverified_list,
 // kiosk_unverified_act, kiosk_forgot_request) a Môj mesiac so žiadosťami z kiosku (migrácia 0031: kiosk_month,
-// kiosk_correction_request, kiosk_void_request).
+// kiosk_correction_request, kiosk_void_request) a prihlásenie mobilom (migrácia 0038: kiosk_phone_start, kiosk_phone_poll).
 //
 // Kiosk nemá účet ani reláciu: v každom volaní posiela kľúč zariadenia (64 hexadecimálnych znakov, uložený len na kiosku;
 // server pozná len jeho odtlačok). Funkcie volá neprihlásený klient (rola anon).
@@ -55,6 +55,8 @@ export interface KioskSync {
   cards: KioskCard[];
   /** Organizácia zapla prihlásenie PIN-om (migrácia 0027). Starší server pole nevracia: vtedy false. */
   pinLogin: boolean;
+  /** Organizácia zapla prihlásenie mobilom (migrácia 0038). Starší server pole nevracia: vtedy false. */
+  phoneLogin: boolean;
 }
 
 export interface KioskLastPunch {
@@ -98,6 +100,15 @@ export type KioskPinLogin =
       expiresAt: string | null;
     }
   | { result: "bad_login" | "disabled" | "bad_request" };
+
+/** Nový kód na prihlásenie mobilom (migrácia 0038): kiosk ho ukáže, zamestnanec ho potvrdí vo svojej aplikácii. */
+export type KioskPhoneStart =
+  { result: "ok"; id: string; code: string; ttl: number } | { result: "disabled" | "too_many" };
+
+/** Stav kódu; `ok` nesie rovnakú jednorazovú vstupenku ako prihlásenie PIN-om. */
+export type KioskPhonePoll =
+  | Extract<KioskPinLogin, { result: "ok" }>
+  | { result: "waiting" | "expired" | "not_valid" | "disabled" | "bad_request" };
 
 export const KIOSK_LOGIN_PUNCH_RESULTS = [
   "ok",
@@ -207,6 +218,9 @@ export function parseSync(data: unknown): KioskSync | null {
   const rawPinLogin = data["pin_login"];
   if (rawPinLogin !== undefined && rawPinLogin !== null && typeof rawPinLogin !== "boolean")
     return null;
+  const rawPhoneLogin = data["phone_login"];
+  if (rawPhoneLogin !== undefined && rawPhoneLogin !== null && typeof rawPhoneLogin !== "boolean")
+    return null;
   const cards: KioskCard[] = [];
   for (const c of data["cards"]) {
     if (!isRecord(c)) return null;
@@ -221,6 +235,7 @@ export function parseSync(data: unknown): KioskSync | null {
     cardKey: (rawKey as string | null | undefined) ?? null,
     cards,
     pinLogin: rawPinLogin === true,
+    phoneLogin: rawPhoneLogin === true,
   };
 }
 
@@ -321,6 +336,34 @@ export function parsePinLogin(data: unknown): KioskPinLogin | null {
   return { result: "ok", loginId, sapId, lastPunch, expiresAt: str(data["expires_at"]) };
 }
 
+export function parsePhoneStart(data: unknown): KioskPhoneStart | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (r === "disabled" || r === "too_many") return { result: r };
+  if (r !== "ok") return null;
+  const id = str(data["id"]);
+  const code = str(data["code"]);
+  const ttl = data["ttl"];
+  if (id === null || code === null || !/^[0-9]{6}$/.test(code)) return null;
+  if (typeof ttl !== "number" || !Number.isInteger(ttl) || ttl <= 0) return null;
+  return { result: "ok", id, code, ttl };
+}
+
+export function parsePhonePoll(data: unknown): KioskPhonePoll | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (
+    r === "waiting" ||
+    r === "expired" ||
+    r === "not_valid" ||
+    r === "disabled" ||
+    r === "bad_request"
+  )
+    return { result: r };
+  const login = parsePinLogin(data);
+  return login !== null && login.result === "ok" ? login : null;
+}
+
 export function parseLoginPunch(data: unknown): KioskLoginPunchOutcome | null {
   if (!isRecord(data) || typeof data["result"] !== "string") return null;
   const r = data["result"];
@@ -419,6 +462,13 @@ export const kioskPinLogin = (
   pin: string,
   rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_pin_login", { _key: key, _sap: sapId, _pin: pin }, parsePinLogin);
+
+/** Kód na prihlásenie mobilom. Nový kód nahradí predchádzajúci kód toho istého kiosku. */
+export const kioskPhoneStart = (key: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_phone_start", { _key: key }, parsePhoneStart);
+
+export const kioskPhonePoll = (key: string, id: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_phone_poll", { _key: key, _id: id }, parsePhonePoll);
 
 /** Razenie po prihlásení PIN-om (vstupenka platí 90 s a jedno razenie). Čas razenia určí server; opakovanie s tým istým `clientUuid` je bezpečné. */
 export const kioskLoginPunch = (

@@ -80,6 +80,7 @@ const syncOf = (over: Partial<KioskSync> = {}): KioskSync => ({
   cardKey: CARD_KEY,
   cards: [{ fp: FP, sapId: SAP }],
   pinLogin: true,
+  phoneLogin: false,
   ...over,
 });
 

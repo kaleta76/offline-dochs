@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { PUNCH_COOLDOWN_MS, Route } from "./terminal";
 import { terminalCacheKey } from "@/lib/terminal-actions";
 import { appPunchCacheKey, resetAppPunchStateForTests } from "@/lib/app-punch";
@@ -14,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   /** Odpoveď RPC my_app_punch: áno/nie, chyba spojenia alebo databáza bez migrácie 0027. */
   appPunch: true as boolean | "error" | "missing",
   queueItems: [] as { client_uuid: string; code: string; direction: string; client_time: string }[],
+  /** Odpoveď RPC my_kiosk_phone_login (migrácia 0038). */
+  phoneLogin: false,
   userId: "owner",
   organizationId: "company",
   today: [] as {
@@ -24,6 +27,10 @@ const mocks = vi.hoisted(() => ({
     drift_minutes: number;
     voided_at: null;
   }[],
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
@@ -64,6 +71,7 @@ describe("terminal configured punching", () => {
     mocks.today = [];
     mocks.appPunch = true;
     mocks.queueItems = [];
+    mocks.phoneLogin = false;
     resetAppPunchStateForTests();
     const config = JSON.parse(readFileSync("contract/examples/config_example.json", "utf8"));
     mocks.from.mockImplementation((table: string) => {
@@ -93,26 +101,28 @@ describe("terminal configured punching", () => {
                   },
                 }
               : { data: mocks.appPunch, error: null }
-          : fn === "settings_for_month"
-            ? {
-                data: {
-                  month: "2026-11",
-                  version: {
-                    id: "22222222-2222-4222-8222-222222222222",
-                    ord: 2,
-                    origin: "access",
-                    valid_from: "2026-11",
-                    reason: "import",
-                    config_version: "2026.11.04.1200",
-                    created_at: "2026-11-13T09:00:00Z",
+          : fn === "my_kiosk_phone_login"
+            ? { data: mocks.phoneLogin, error: null }
+            : fn === "settings_for_month"
+              ? {
+                  data: {
+                    month: "2026-11",
+                    version: {
+                      id: "22222222-2222-4222-8222-222222222222",
+                      ord: 2,
+                      origin: "access",
+                      valid_from: "2026-11",
+                      reason: "import",
+                      config_version: "2026.11.04.1200",
+                      created_at: "2026-11-13T09:00:00Z",
+                    },
+                    config: model,
+                    max_drift_min: 10,
+                    closure: null,
                   },
-                  config: model,
-                  max_drift_min: 10,
-                  closure: null,
-                },
-                error: null,
-              }
-            : { data: null, error: { message: "mock" } },
+                  error: null,
+                }
+              : { data: null, error: { message: "mock" } },
       ),
     );
     mocks.enqueue.mockResolvedValue({ client_time: "2026-11-05T10:00:00Z" });
@@ -261,6 +271,15 @@ describe("terminal configured punching", () => {
       expect(screen.getByText("Dnešné záznamy")).toBeTruthy();
       await waitFor(() => expect(localStorage.getItem(appPunchCacheKey("owner"))).toBe("0"));
       expect(mocks.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("vypnutá a prihlásenie mobilom zapnuté: odkaz na stránku s kódom z kiosku", async () => {
+      mocks.appPunch = false;
+      mocks.phoneLogin = true;
+      mount();
+      expect(
+        await screen.findByRole("link", { name: "Prihlásiť sa na kiosku mobilom" }),
+      ).toHaveAttribute("href", "/kiosk-telefon");
     });
 
     it("vypnutá: razenie, ktoré už čaká vo fronte zariadenia, ostáva v dnešných záznamoch (odošle sa ako doteraz)", async () => {

@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   month: vi.fn(),
   terminalConfig: vi.fn(),
   approvalInfo: vi.fn(),
+  phoneStart: vi.fn(),
+  phonePoll: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
@@ -37,6 +39,8 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskMonth: api.month,
   kioskTerminalConfig: api.terminalConfig,
   kioskApprovalInfo: api.approvalInfo,
+  kioskPhoneStart: api.phoneStart,
+  kioskPhonePoll: api.phonePoll,
 }));
 // Verejný kľúč a dodatočné overenie PIN-u sa v tomto súbore nepoužívajú; server sa tu ani nevolá (pozri KioskScreenOfflinePin.test.tsx).
 vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
@@ -141,6 +145,7 @@ const syncOf = (over: Partial<KioskSync> = {}): KioskSync => ({
   cardKey: CARD_KEY,
   cards: [{ fp: FP, sapId: SAP }],
   pinLogin: false,
+  phoneLogin: false,
   ...over,
 });
 
@@ -1191,5 +1196,96 @@ describe("KioskScreen: schvaľovanie na kiosku (migrácia 0037)", () => {
     expect(await screen.findByTestId("known-sap")).toHaveTextContent("9000002");
     expect(screen.queryByTestId("approvals")).toBeNull();
     expect(screen.queryByTestId("open-approvals")).toBeNull();
+  });
+});
+
+describe("KioskScreen: prihlásenie mobilom (migrácia 0038)", () => {
+  const LOGIN = "11111111-1111-4111-8111-111111111111";
+  const PHONE_ID = "22222222-2222-4222-8222-222222222222";
+  const withPhone = () =>
+    api.sync.mockImplementation(async () => ok(syncOf({ phoneLogin: true, pinLogin: true })));
+  const openPhone = async () => {
+    const bridge = await renderKiosk();
+    await connectReader(bridge);
+    fireEvent.click(await screen.findByRole("button", { name: "Prihlásiť mobilom" }));
+    return bridge;
+  };
+  beforeEach(() => {
+    api.phoneStart.mockReset();
+    api.phonePoll.mockReset();
+    api.phoneStart.mockResolvedValue(ok({ result: "ok", id: PHONE_ID, code: "012345", ttl: 60 }));
+    api.phonePoll.mockResolvedValue(ok({ result: "waiting" }));
+  });
+
+  it("tlačidlo je len keď ho organizácia zapla a stojí pred PIN-om", async () => {
+    await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    expect(screen.queryByRole("button", { name: "Prihlásiť mobilom" })).toBeNull();
+    cleanup();
+
+    withPhone();
+    await renderKiosk();
+    const phone = await screen.findByRole("button", { name: "Prihlásiť mobilom" });
+    const pin = screen.getByRole("button", { name: "Zabudnutá karta" });
+    expect(phone.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("kód, potvrdenie v mobile, razenie vstupenkou; bez ťuknutia sa nerazí", async () => {
+    withPhone();
+    api.phonePoll
+      .mockResolvedValueOnce(ok({ result: "waiting" }))
+      .mockResolvedValue(
+        ok({ result: "ok", loginId: LOGIN, sapId: SAP, lastPunch: null, expiresAt: null }),
+      );
+    api.loginPunch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    await openPhone();
+    expect(await screen.findByTestId("phone-code")).toHaveTextContent("012 345");
+
+    expect(await screen.findByTestId("known-sap", {}, { timeout: 4000 })).toHaveTextContent(SAP);
+    expect(api.phonePoll.mock.calls[0]!.slice(1, 2)).toEqual([PHONE_ID]);
+    expect(api.loginPunch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    expect(await screen.findByText("Zaevidované.")).toBeInTheDocument();
+    expect(api.loginPunch.mock.calls[0]![1]).toMatchObject({ loginId: LOGIN });
+    expect(api.punch).not.toHaveBeenCalled();
+    expect(api.phoneStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("priložená karta má prednosť a neskorá odpoveď mobilu sa zahodí", async () => {
+    withPhone();
+    let answer: (v: unknown) => void = () => undefined;
+    api.phonePoll.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const bridge = await openPhone();
+    await screen.findByTestId("phone-code");
+    await waitFor(() => expect(api.phonePoll).toHaveBeenCalled(), { timeout: 4000 });
+
+    await tapCard(bridge);
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent(SAP);
+    await act(async () =>
+      answer(
+        ok({ result: "ok", loginId: LOGIN, sapId: "9000002", lastPunch: null, expiresAt: null }),
+      ),
+    );
+    expect(screen.getByTestId("known-sap")).toHaveTextContent(SAP);
+  });
+
+  it("vypršaný kód: hlásenie a nový kód na požiadanie", async () => {
+    withPhone();
+    api.phonePoll.mockResolvedValueOnce(ok({ result: "expired" }));
+    await openPhone();
+    expect(await screen.findByText("Kód vypršal.", {}, { timeout: 4000 })).toBeInTheDocument();
+    api.phoneStart.mockResolvedValue(ok({ result: "ok", id: PHONE_ID, code: "654321", ttl: 60 }));
+    fireEvent.click(screen.getByRole("button", { name: "Nový kód" }));
+    expect(await screen.findByTestId("phone-code")).toHaveTextContent("654 321");
+  });
+
+  it("server neodpovie na žiadosť o kód: ostáva karta, Zrušiť vráti úvod", async () => {
+    withPhone();
+    api.phoneStart.mockResolvedValue(down());
+    await openPhone();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Server je nedostupný/);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť" }));
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
   });
 });

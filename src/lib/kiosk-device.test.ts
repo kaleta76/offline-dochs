@@ -30,6 +30,7 @@ const sync = (over: Partial<KioskSync> = {}): KioskSync => ({
   cardKey: CARD_KEY,
   cards: [{ fp: FP_A, sapId: "9000001" }],
   pinLogin: false,
+  phoneLogin: false,
   ...over,
 });
 
@@ -88,6 +89,7 @@ describe("snapshot", () => {
       cardKey: CARD_KEY,
       cards: [{ fp: FP_A, sapId: "9000001" }],
       pinLogin: false,
+      phoneLogin: false,
       fetchedAt: "2026-12-15T08:00:00.000Z",
       clockOffsetMs: 5 * 60_000,
     });
@@ -96,6 +98,15 @@ describe("snapshot", () => {
     expect(await loadKioskSnapshot()).toEqual(snap);
     await clearKioskSnapshot();
     expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("keeps the phone_login switch and treats a snapshot stored before 0038 as switched off", async () => {
+    const on = snapshotFromSync(sync({ phoneLogin: true }), new Date("2026-12-15T08:00:00.000Z"))!;
+    await saveKioskSnapshot(on);
+    expect((await loadKioskSnapshot())?.phoneLogin).toBe(true);
+    const { phoneLogin: _omit, ...old } = on;
+    await saveKioskSnapshot(old as typeof on);
+    expect((await loadKioskSnapshot())?.phoneLogin).toBe(false);
   });
 
   it("keeps the pin_login switch and treats a snapshot stored before 0027 as switched off", async () => {

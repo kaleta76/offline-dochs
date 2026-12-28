@@ -93,6 +93,10 @@ export const setAppPunchMany = (
 export const enableAppPunchAll = (rpc: KioskRpc = defaultKioskRpc): Promise<KioskCall<number>> =>
   kioskCall(rpc, "app_punch_enable_all", {}, countOf);
 
+/** Prihlásenie mobilom na kioskoch (migrácia 0038). */
+export const setKioskPhoneLogin = (on: boolean, rpc: KioskRpc = defaultKioskRpc) =>
+  kioskCall(rpc, "kiosk_phone_login_set", { _on: on }, done);
+
 /** Voľby organizácie; vynechaná hodnota sa nemení. */
 export const setKioskOrgOptions = (
   options: { appPunchDefault?: boolean; pinLogin?: boolean },
@@ -175,6 +179,8 @@ export interface KioskOrgOptions {
   appPunchDefault: boolean;
   /** Prihlásenie osobným číslom a PIN-om na kioskoch. */
   pinLogin: boolean;
+  /** Prihlásenie mobilom (migrácia 0038); `null` = databáza ho ešte nemá (voľba sa neukáže). */
+  phoneLogin: boolean | null;
 }
 
 /** Vlastná voľba „razenie z aplikácie“ zamestnanca (chýbajúci riadok = predvolená hodnota organizácie). */
@@ -243,7 +249,11 @@ const revokedCardRows = z.array(
 );
 const pinRows = z.array(z.object({ user_id: z.string() }));
 // Polia z migrácie 0027; databáza len s 0026 ich nevracia.
-const optionsRow = z.object({ app_punch_default: z.boolean(), pin_login: z.boolean() });
+const optionsRow = z.object({
+  app_punch_default: z.boolean(),
+  pin_login: z.boolean(),
+  phone_login: z.boolean().optional(),
+});
 const punchOptionRows = z.array(z.object({ user_id: z.string(), app_punch: z.boolean() }));
 const pinLockedRows = z.array(z.object({ user_id: z.string(), until_reset: z.boolean() }));
 const pinInviteRows = z.array(z.object({ user_id: z.string(), expires_at: z.string() }));
@@ -307,7 +317,11 @@ function shape(
     })),
     pinUsers: pins,
     options: extra.options
-      ? { appPunchDefault: extra.options.app_punch_default, pinLogin: extra.options.pin_login }
+      ? {
+          appPunchDefault: extra.options.app_punch_default,
+          pinLogin: extra.options.pin_login,
+          phoneLogin: extra.options.phone_login ?? null,
+        }
       : null,
     punchOptions: (extra.punch_options ?? []).map((o) => ({
       userId: o.user_id,

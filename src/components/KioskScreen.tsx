@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   Nfc,
+  Smartphone,
   Stethoscope,
   Users,
   Utensils,
@@ -37,6 +38,7 @@ import {
 import { KioskApprovals } from "@/components/KioskApprovals";
 import { KioskForgot } from "@/components/KioskForgot";
 import { KioskMonth } from "@/components/KioskMonth";
+import { KioskPhone } from "@/components/KioskPhone";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
   kioskApprovalInfo,
@@ -87,13 +89,13 @@ type LastPunch = Extract<KioskTap, { known: true }>["lastPunch"];
 
 interface KnownScreen {
   kind: "known";
-  /** Odtlačok priloženej karty; po prihlásení PIN-om (`login`) a po PIN-e bez siete (`offline`) ho niet. */
+  /** Odtlačok priloženej karty; po prihlásení mobilom alebo PIN-om (`login`) a po PIN-e bez siete (`offline`) ho niet. */
   fp: string | null;
   sapId: string;
   last: LastPunch;
   /** Má držiteľ karty kiosk PIN (z odpovede servera); null = nevieme. */
   hasPin: boolean | null;
-  /** Vstupenka po prihlásení PIN-om: razenie ide priamo na server (nie cez frontu). */
+  /** Vstupenka po prihlásení mobilom alebo PIN-om: razenie ide priamo na server (nie cez frontu). */
   login: { loginId: string } | null;
   /** Nepotvrdené razenia zamestnanca (PIN bez siete, ktorý server neprijal); null = žiadne alebo ešte nevieme. */
   unverified: KioskUnverifiedItem[] | null;
@@ -112,6 +114,7 @@ type Screen =
   | { kind: "month"; from: KnownScreen }
   | { kind: "approvals"; from: KnownScreen }
   | { kind: "pin"; flow: PinFlowKind }
+  | { kind: "phone" }
   | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
   | { kind: "unknown-offline"; short: string }
@@ -653,6 +656,8 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   }, []);
 
   const serverDown = device.serverReachable === false || queue.failures > 0;
+  // Mobil (migrácia 0038) potrebuje server; bez spojenia ostáva karta a PIN.
+  const phoneAvailable = device.snapshot?.phoneLogin === true && device.serverReachable !== false;
   // PIN sa overuje na serveri, preto sa ponúka len keď organizácia prihlásenie PIN-om zapla a server odpovedá.
   const pinAvailable = device.snapshot?.pinLogin === true && device.serverReachable !== false;
   // Bez servera sa PIN ponúka, keď kiosk má verejný kľúč servera: PIN sa zapečatí a server ho overí dodatočne (migrácia 0028).
@@ -749,20 +754,39 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               {now?.toLocaleDateString("sk-SK", { weekday: "long", day: "numeric", month: "long" })}
             </div>
             <ReaderLine reader={reader} onConnect={connect} />
-            {(pinAvailable || offlinePinAvailable) && (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => {
-                  seq.current += 1;
-                  setScreen({ kind: "pin", flow: "login" });
-                }}
-              >
-                <KeyRound className="mr-2 h-5 w-5" aria-hidden />
-                Zabudnutá karta
-              </Button>
-            )}
+            <div className="flex flex-wrap justify-center gap-3">
+              {phoneAvailable && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "phone" });
+                  }}
+                >
+                  <Smartphone className="mr-2 h-5 w-5" aria-hidden />
+                  Prihlásiť mobilom
+                </Button>
+              )}
+              {(pinAvailable || offlinePinAvailable) && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "pin", flow: "login" });
+                  }}
+                >
+                  <KeyRound className="mr-2 h-5 w-5" aria-hidden />
+                  Zabudnutá karta
+                </Button>
+              )}
+            </div>
           </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "phone" && device.key && (
+          <KioskPhone deviceKey={device.key} onLoggedIn={onLoggedIn} onExit={exitToIdle} />
         )}
 
         {device.phase === "active" && screen.kind === "pin" && device.key && (

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   // Odpoveď databázy na dopyt „vidím niekoho okrem seba?“ (zástupca vedúceho vidí tím, obyčajný zamestnanec nie).
   team: { data: [] as unknown[], error: null as { message: string } | null },
   teamCalls: 0,
+  // Odpoveď databázy na my_kiosk_phone_login (migrácia 0038).
+  phoneLogin: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -24,6 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: { signOut: vi.fn() },
+    rpc: async () => ({ data: mocks.phoneLogin, error: null }),
     from: () => {
       mocks.teamCalls += 1;
       const query: Record<string, unknown> = {};
@@ -164,5 +167,28 @@ describe("AppShell: ponuka Môj tím", () => {
     mount();
     await new Promise((r) => setTimeout(r, 20));
     expect(mocks.teamCalls).toBe(0);
+  });
+});
+
+describe("AppShell: ponuka Kiosk (prihlásenie mobilom)", () => {
+  beforeEach(() => {
+    mocks.queue = { items: [], online: true, syncFailed: false, parked: null };
+    mocks.roles = [];
+    mocks.phoneLogin = false;
+  });
+
+  it("ukáže sa len komu ju databáza ponúkne", async () => {
+    mount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("link", { name: "Kiosk" })).toBeNull();
+    cleanupMount();
+
+    mocks.phoneLogin = true;
+    mount();
+    expect(await screen.findByRole("link", { name: "Kiosk" })).toHaveAttribute(
+      "href",
+      "/kiosk-telefon",
+    );
+    cleanupMount();
   });
 });

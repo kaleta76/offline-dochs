@@ -6,6 +6,8 @@ Kľúč zariadenia a zoznam kariet sú v profile prehliadača na kiosku. Kto sa 
 - `cage` bez `-s`: konzola sa nedá prepnúť klávesnicou, údržba ide cez SSH,
 - politiky Chromia v `/etc/chromium-browser/policies/managed/lab-kiosk.json`: len stránka `/kiosk` na nastavenej adrese, bez vývojárskych nástrojov, sťahovania, tlače, rozšírení a výberu súborov, prístup k čítačke bez otázky.
 
+Aktualizácie systému a prehliadača: `docs/KIOSK-AKTUALIZACIE.md`.
+
 Čo skript nerieši, treba spraviť ručne: počítač a USB porty v uzamknutej skrini, heslo BIOS, štart len z disku. Disk nie je šifrovaný (kiosk má po výpadku prúdu nabehnúť sám), preto ukradnutý kiosk treba hneď zrušiť v Správe.
 
 ## Prechod kiosku, ktorý beží pod účtom správcu

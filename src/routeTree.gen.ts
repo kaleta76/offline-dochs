@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as KioskRouteImport } from './routes/kiosk'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedDiagnostikaRouteImport } from './routes/_authenticated/diagnostika'
+import { Route as AuthenticatedKioskTelefonRouteImport } from './routes/_authenticated/kiosk-telefon'
 import { Route as AuthenticatedMesiacRouteImport } from './routes/_authenticated/mesiac'
 import { Route as AuthenticatedTerminalRouteImport } from './routes/_authenticated/terminal'
 import { Route as AuthenticatedTimRouteImport } from './routes/_authenticated/tim'
@@ -50,6 +51,12 @@ const AuthenticatedDiagnostikaRoute =
     path: '/diagnostika',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedKioskTelefonRoute =
+  AuthenticatedKioskTelefonRouteImport.update({
+    id: '/kiosk-telefon',
+    path: '/kiosk-telefon',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedMesiacRoute = AuthenticatedMesiacRouteImport.update({
   id: '/mesiac',
   path: '/mesiac',
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/kiosk': typeof KioskRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/diagnostika': typeof AuthenticatedDiagnostikaRoute
+  '/kiosk-telefon': typeof AuthenticatedKioskTelefonRoute
   '/mesiac': typeof AuthenticatedMesiacRoute
   '/terminal': typeof AuthenticatedTerminalRoute
   '/tim': typeof AuthenticatedTimRoute
@@ -89,6 +97,7 @@ export interface FileRoutesByTo {
   '/kiosk': typeof KioskRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/diagnostika': typeof AuthenticatedDiagnostikaRoute
+  '/kiosk-telefon': typeof AuthenticatedKioskTelefonRoute
   '/mesiac': typeof AuthenticatedMesiacRoute
   '/terminal': typeof AuthenticatedTerminalRoute
   '/tim': typeof AuthenticatedTimRoute
@@ -102,6 +111,7 @@ export interface FileRoutesById {
   '/kiosk': typeof KioskRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/diagnostika': typeof AuthenticatedDiagnostikaRoute
+  '/_authenticated/kiosk-telefon': typeof AuthenticatedKioskTelefonRoute
   '/_authenticated/mesiac': typeof AuthenticatedMesiacRoute
   '/_authenticated/terminal': typeof AuthenticatedTerminalRoute
   '/_authenticated/tim': typeof AuthenticatedTimRoute
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
     | '/kiosk'
     | '/admin'
     | '/diagnostika'
+    | '/kiosk-telefon'
     | '/mesiac'
     | '/terminal'
     | '/tim'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '/kiosk'
     | '/admin'
     | '/diagnostika'
+    | '/kiosk-telefon'
     | '/mesiac'
     | '/terminal'
     | '/tim'
@@ -138,6 +150,7 @@ export interface FileRouteTypes {
     | '/kiosk'
     | '/_authenticated/admin'
     | '/_authenticated/diagnostika'
+    | '/_authenticated/kiosk-telefon'
     | '/_authenticated/mesiac'
     | '/_authenticated/terminal'
     | '/_authenticated/tim'
@@ -195,6 +208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDiagnostikaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/kiosk-telefon': {
+      id: '/_authenticated/kiosk-telefon'
+      path: '/kiosk-telefon'
+      fullPath: '/kiosk-telefon'
+      preLoaderRoute: typeof AuthenticatedKioskTelefonRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/mesiac': {
       id: '/_authenticated/mesiac'
       path: '/mesiac'
@@ -229,6 +249,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedDiagnostikaRoute: typeof AuthenticatedDiagnostikaRoute
+  AuthenticatedKioskTelefonRoute: typeof AuthenticatedKioskTelefonRoute
   AuthenticatedMesiacRoute: typeof AuthenticatedMesiacRoute
   AuthenticatedTerminalRoute: typeof AuthenticatedTerminalRoute
   AuthenticatedTimRoute: typeof AuthenticatedTimRoute
@@ -238,6 +259,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedDiagnostikaRoute: AuthenticatedDiagnostikaRoute,
+  AuthenticatedKioskTelefonRoute: AuthenticatedKioskTelefonRoute,
   AuthenticatedMesiacRoute: AuthenticatedMesiacRoute,
   AuthenticatedTerminalRoute: AuthenticatedTerminalRoute,
   AuthenticatedTimRoute: AuthenticatedTimRoute,

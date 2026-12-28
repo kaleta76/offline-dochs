@@ -160,3 +160,13 @@ test("chyba v aplikacii da 500 a server dalej bezi", async () => {
   }
   assert.equal((await fetch(`${base}/_zdravie`)).status, 200);
 });
+
+test("bezpecnostne hlavicky: staticke subory aj aplikacia", async () => {
+  for (const path of ["/_shell.html", "/kiosk", "/cookies"]) {
+    const res = await fetch(`${base}${path}`);
+    assert.equal(res.headers.get("content-security-policy"), "frame-ancestors 'self'", path);
+    assert.equal(res.headers.get("x-frame-options"), "SAMEORIGIN", path);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff", path);
+  }
+  assert.equal((await fetch(`${base}/cookies`)).headers.getSetCookie().length, 2);
+});

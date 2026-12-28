@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Prerusenia"
-'@Verzia 2.11.1
+'@Verzia 2.13.0
 Option Compare Database
 Option Explicit
 
@@ -121,13 +121,16 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.OnClick = "=InicializujKonfiguraciuUI()"
 
     ' --- Pracovné fondy a pravidlá prerušení (úprava číselníkov; priraďuje sa na karte Zamestnanci) ---
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 4550, 2500, 420)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 4550, 2100, 420)
     btn.Name = "btnPrerFondy": btn.Caption = "Pracovné fondy...": btn.OnClick = "=PrerusenieFondyUI()"
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 3150, 4550, 2800, 420)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 2700, 4550, 2300, 420)
     btn.Name = "btnPrerPravidla": btn.Caption = "Pravidlá prerušení...": btn.OnClick = "=PreruseniePravidlaUI()"
-    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 6100, 4500, 3900, 480)
-    ctl.Caption = "Fond a pravidlá sa priraďujú zamestnancom na karte 2 Zamestnanci (aj skupine vybraných zamestnancov)."
-    ctl.FontSize = 8: ctl.ForeColor = RGB(100, 100, 100)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 5100, 4550, 1500, 420)
+    btn.Name = "btnPrerSviatky": btn.Caption = "Sviatky...": btn.OnClick = "=Sv_OtvorUI()"
+    btn.ControlTipText = "Ktoré sviatky sú v danom roku voľné a za ktoré patrí príplatok"
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6700, 4550, 3300, 420)
+    btn.Name = "btnNadcasNastavenia": btn.Caption = "Nastavenia nadčasov...": btn.OnClick = "=Nn_OtvorUI()"
+    btn.ControlTipText = "Noc, prestávka, zaokrúhlenie, sadzby a texty mesačného výkazu"
 
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 5050, 9500, 300)
     ctl.Name = "lblPrerStav": ctl.Caption = "": ctl.ForeColor = RGB(100, 100, 100): ctl.FontSize = 8

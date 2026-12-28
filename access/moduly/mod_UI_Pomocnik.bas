@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Pomocnik"
-'@Verzia 1.2.1
+'@Verzia 1.2.4
 Option Compare Database
 Option Explicit
 
@@ -33,7 +33,7 @@ Option Explicit
 ' - Pomocnik*UI()                            : Obsluha tlačidiel okna a administrácie.
 '===============================================================================
 
-Public Const POMOCNIK_VERZIA As String = "1.2.0"
+Public Const POMOCNIK_VERZIA As String = "1.5.0"
 Private Const FRM_POM As String = "frmPomocnik"
 Private Const FRM_KON As String = "frmHlavnaKonzola"
 Private Const VERZIA_FORMULARA As String = "1.2"

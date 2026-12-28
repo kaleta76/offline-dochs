@@ -10,9 +10,11 @@ import { ensurePersistent } from "./device";
 import { generateDeviceKey, isDeviceKey, type KioskCard, type KioskSync } from "./kiosk-api";
 import { isCardKey } from "./kiosk-card";
 import { metaDelete, metaGet, metaPut } from "./kiosk-db";
+import { parseStoredTerminalConfig, type TerminalConfig } from "./terminal-actions";
 
 const KEY_META = "device_key";
 const SYNC_META = "sync";
+const CONFIG_META = "terminal_config";
 
 /** Kľúč zariadenia, ak už existuje a má správny tvar. */
 export async function getKioskDeviceKey(): Promise<string | null> {
@@ -44,6 +46,8 @@ export interface KioskSnapshot {
   cards: KioskCard[];
   /** Organizácia zapla prihlásenie PIN-om. Staršia uložená kópia pole nemá: berie sa ako false. */
   pinLogin: boolean;
+  /** Organizácia zapla prihlásenie mobilom (migrácia 0038). Staršia uložená kópia pole nemá: berie sa ako false. */
+  phoneLogin: boolean;
   /** Kedy kiosk kópiu stiahol (hodiny zariadenia, ISO 8601). */
   fetchedAt: string;
   /** Čas servera − čas zariadenia v čase stiahnutia (ms). Slúži len na upozornenie na chybné hodiny. */
@@ -63,6 +67,7 @@ export function snapshotFromSync(sync: KioskSync, now: Date = new Date()): Kiosk
     cardKey: sync.cardKey,
     cards: sync.cards,
     pinLogin: sync.pinLogin,
+    phoneLogin: sync.phoneLogin,
     fetchedAt: now.toISOString(),
     clockOffsetMs: Number.isFinite(server) ? server - now.getTime() : 0,
   };
@@ -87,12 +92,26 @@ const isSnapshot = (v: unknown): v is KioskSnapshot => {
 export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
   const value = await metaGet<unknown>(SYNC_META);
   if (!isSnapshot(value)) return null;
-  // Kópia uložená pred migráciou 0027 nemá `pinLogin`; kým sa nesynchronizuje, prihlásenie PIN-om sa neponúka.
-  return { ...value, pinLogin: (value as { pinLogin?: unknown }).pinLogin === true };
+  // Staršia uložená kópia nemá `pinLogin` alebo `phoneLogin`; kým sa nesynchronizuje, dané prihlásenie sa neponúka.
+  const raw = value as { pinLogin?: unknown; phoneLogin?: unknown };
+  return { ...value, pinLogin: raw.pinLogin === true, phoneLogin: raw.phoneLogin === true };
 }
 
-/** Zmaže lokálnu kópiu (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
-export const clearKioskSnapshot = () => metaDelete(SYNC_META);
+/**
+ * Kópia konfigurácie tlačidiel a názvov kódov z Accessu (migrácia 0035), aby kiosk mal rovnaké menu aj bez siete po reštarte.
+ * Neobsahuje osobné údaje ani kľúče. Neplatná alebo poškodená kópia sa berie ako žiadna (kiosk ostane pri pevnom menu).
+ */
+export async function loadKioskTerminalConfig(): Promise<TerminalConfig | null> {
+  return parseStoredTerminalConfig(await metaGet<unknown>(CONFIG_META));
+}
+export const saveKioskTerminalConfig = (config: TerminalConfig) => metaPut(CONFIG_META, config);
+export const clearKioskTerminalConfig = () => metaDelete(CONFIG_META);
+
+/** Zmaže lokálnu kópiu kariet aj konfigurácie (kiosk bol zrušený alebo sa páruje znova). Kľúč zariadenia a fronta ostávajú. */
+export const clearKioskSnapshot = async () => {
+  await metaDelete(SYNC_META);
+  await metaDelete(CONFIG_META);
+};
 
 /**
  * Znovu-spárovanie zrušeného kiosku. Server zrušený kľúč už nikdy nepovolí (`kiosk_register` ho vráti ako zrušený), preto

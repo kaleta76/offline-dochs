@@ -63,6 +63,32 @@ const VERIFICATIONS = new Set(["verified", "unverified", "confirmed"]);
  * Prevedie riadky z tabuľky `punches` (+ osobné čísla z `profiles`) na tvar kontraktu v1.
  * Pri chybe vyhodí Error so zrozumiteľným textom; export sa radšej nevydá, než aby obsahoval nesprávne dáta.
  */
+/**
+ * Mesiac sa vyberá podľa času razenia, hash reťaz ide po zamestnancovi podľa `id`. Medzi razeniami mesiaca tak môže ležať razenie
+ * iného mesiaca (dodatočná oprava, neskoré offline razenie) a bez neho by reťaz v súbore nenadväzovala: Access taký súbor odmietne.
+ * Vráti razenia mesiaca a pre každého zamestnanca aj tie, ktoré ležia medzi jeho prvým a posledným razením mesiaca. `candidates`
+ * sú razenia v rozsahu `id` mesiaca; poradie ostáva.
+ */
+export function withChainRows<T extends Pick<PunchDbShape, "id" | "user_id" | "client_time">>(
+  candidates: T[],
+  range: { from: Date; to: Date },
+): T[] {
+  const span = new Map<string, { first: number; last: number }>();
+  for (const r of candidates) {
+    const at = Date.parse(r.client_time);
+    if (at < range.from.getTime() || at >= range.to.getTime()) continue;
+    const s = span.get(r.user_id);
+    span.set(r.user_id, {
+      first: Math.min(s?.first ?? r.id, r.id),
+      last: Math.max(s?.last ?? r.id, r.id),
+    });
+  }
+  return candidates.filter((r) => {
+    const s = span.get(r.user_id);
+    return s !== undefined && r.id >= s.first && r.id <= s.last;
+  });
+}
+
 export function toExportRows(
   punches: PunchDbShape[],
   profiles: ProfileLite[],

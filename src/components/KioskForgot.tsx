@@ -50,9 +50,20 @@ interface Props {
   rpc?: KioskRpc;
   /** Aktuálny čas (v testoch pevný). */
   now?: () => Date;
+  /** Tlačidlá kiosku (z konfigurácie z Accessu, inak pevné menu). */
+  actions?: readonly TerminalAction[];
 }
 
-export function KioskForgot({ deviceKey, identity, sapId, onBack, onExit, rpc, now }: Props) {
+export function KioskForgot({
+  deviceKey,
+  identity,
+  sapId,
+  onBack,
+  onExit,
+  rpc,
+  now,
+  actions = DEFAULT_TERMINAL_ACTIONS,
+}: Props) {
   const clock = useMemo(() => now ?? (() => new Date()), [now]);
   const [step, setStep] = useState<Step>("action");
   const [action, setAction] = useState<TerminalAction | null>(null);
@@ -170,7 +181,7 @@ export function KioskForgot({ deviceKey, identity, sapId, onBack, onExit, rpc, n
         <>
           <p className="text-2xl font-bold">Čo ste zabudli zaznamenať?</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {DEFAULT_TERMINAL_ACTIONS.map((a) => (
+            {actions.map((a) => (
               <Button
                 key={`${a.code}:${a.dir}`}
                 variant={a.icon === "in" || a.icon === "out" ? "default" : "outline"}

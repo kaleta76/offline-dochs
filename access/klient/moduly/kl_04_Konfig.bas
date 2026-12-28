@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_04_Konfig"
-'@Verzia 1.0.0
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -18,7 +18,7 @@ Option Explicit
 '        Pravidlá rozboru (RozoberKonfig, čistá funkcia; zrkadlo tools/klient_protokol.py rozober_konfig, zhodu overuje
 '        tools/test_klient_zhoda.py): prvý riadok presne DOCHSKLIENT;1 a posledný neprázdny presne #END, inak súbor nie je
 '        konfigurácia. Riadok sa orezáva len o medzery, prázdny sa ignoruje, riadok bez "=" sa preskočí, neznámy kľúč sa ignoruje.
-'        tlacidlo má presne 4 polia: poradie (1 až 4 číslice), KOD (DOCTOR TRIP FAMILY LEAVE SICK PRIV ERRAND), text 1 až 24
+'        tlacidlo má presne 4 polia: poradie (1 až 4 číslice), KOD (tvar kódu podľa kl_02_Protokol.PlatnyKod, nie WORK), text 1 až 24
 '        znakov, ikona (ignoruje sa). Chybný riadok sa preskočí a zaloguje, konfigurácia platí ďalej. Najviac 12 tlačidiel.
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
@@ -36,7 +36,6 @@ Public Const MAX_TEXT_TLACIDLA As Long = 24
 Public Const KONFIG_SERVER As String = "SERVER"
 Public Const KONFIG_KOPIA As String = "KOPIA"
 Public Const KONFIG_PREDVOLENE As String = "PREDVOLENE"
-Private Const KODY_TLACIDIEL As String = "|DOCTOR|TRIP|FAMILY|LEAVE|SICK|PRIV|ERRAND|"
 Private Const MAX_BAJTOV_KONFIGU As Long = 65536
 
 Private mKody() As String
@@ -123,7 +122,7 @@ Public Function RozoberKonfig(ByVal strText As String, ByRef kody() As String, B
                         strPopis = Trim$(polia(2))
                         If Not JePoradie(Trim$(polia(0))) Then
                             bZle = True
-                        ElseIf Len(strKod) = 0 Or InStr(1, strKod, "|", vbBinaryCompare) > 0 Or InStr(1, KODY_TLACIDIEL, "|" & strKod & "|", vbBinaryCompare) = 0 Then
+                        ElseIf Not kl_02_Protokol.PlatnyKod(strKod) Or StrComp(strKod, "WORK", vbBinaryCompare) = 0 Then
                             bZle = True
                         ElseIf Len(strPopis) < 1 Or Len(strPopis) > MAX_TEXT_TLACIDLA Then
                             bZle = True
@@ -163,6 +162,8 @@ Public Function PredvolenyNazovKodu(ByVal strKod As String) As String
             PredvolenyNazovKodu = "Súkromne"
         Case "ERRAND"
             PredvolenyNazovKodu = "Pracovná pochôdzka"
+        Case "LUNCH"
+            PredvolenyNazovKodu = "Obed"
         Case Else
             PredvolenyNazovKodu = strKod
     End Select
@@ -201,11 +202,12 @@ Private Function SkusSubor(ByVal strCesta As String, ByVal strZdroj As String, B
 End Function
 
 ' Načíta konfiguráciu: server, potom lokálna kópia, potom predvolené. Vráti zdroj (KONFIG_*). Volá sa pri štarte a každých
-' 10 minút; pri zmene zdroja zapíše riadok do logu.
+' 10 minút; pri zmene zdroja alebo konfigurácie zapíše riadok do logu.
 Public Function NacitajKonfig() As String
-    Dim strZaklad As String, strLok As String, strBajty As String, strPredtym As String
+    Dim strZaklad As String, strLok As String, strBajty As String, strPredtym As String, strVytvPredtym As String
     On Error GoTo Chyba
     strPredtym = mZdroj
+    strVytvPredtym = mVytvorene
     strLok = kl_00_Spolocne.LokalnyPriecinok() & "\" & kl_00_Spolocne.PRIECINOK_KONFIG & "\" & kl_00_Spolocne.SUBOR_KONFIG
     strZaklad = kl_00_Spolocne.ZakladPriecinok()
     If Len(strZaklad) > 0 Then
@@ -222,7 +224,7 @@ Public Function NacitajKonfig() As String
     mVytvorene = ""
     mZdroj = KONFIG_PREDVOLENE
 Hotovo:
-    If mZdroj <> strPredtym Then Call kl_00_Spolocne.ZapisLog("INFO", "Konfigurácia: zdroj " & mZdroj & ", tlačidiel prerušení " & mPocet & IIf(Len(mVytvorene) > 0, ", vytvorená " & mVytvorene, "") & ".")
+    If mZdroj <> strPredtym Or mVytvorene <> strVytvPredtym Then Call kl_00_Spolocne.ZapisLog("INFO", "Konfigurácia: zdroj " & mZdroj & ", tlačidiel prerušení " & mPocet & IIf(Len(mVytvorene) > 0, ", vytvorená " & mVytvorene, "") & ".")
     NacitajKonfig = mZdroj
     Exit Function
 Chyba:

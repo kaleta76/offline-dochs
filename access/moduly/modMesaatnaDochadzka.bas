@@ -1,5 +1,5 @@
 Attribute VB_Name = "modMesaatnaDochadzka"
-'@Verzia 2.9.0
+'@Verzia 2.11.0
 Option Compare Database
 Option Explicit
 
@@ -23,6 +23,8 @@ Public Sub PrepocitajMesiac(ByRef db As DAO.Database, ByVal strOC As String, ByV
     Call VymazStareVypocty(db, strOC, iRok, iMesiac)
     Call GenerujDniAIntervaly(db, strOC, iRok, iMesiac)
     Call GenerujMesacnySumar(db, strOC, iRok, iMesiac)
+    Call mod_24_Nadcas.PrepocitajMesiacNadcasu(db, strOC, iRok, iMesiac)   ' vyrovnanie chýbajúceho fondu, preplatenie, náhradné voľno
+    Call mod_26_KontoVolna.PrepocitajKonto(db, strOC, iRok, iMesiac)       ' konto voľna: vznik, čerpanie, preplatenie po lehote
     Exit Sub
 Err_Handler:
     Call ZapisChybuDoTabulky("PrepocitajMesiac", Err.Number, Err.Description, "OsobneCislo=" & strOC & ", " & iMesiac & "/" & iRok)
@@ -86,10 +88,14 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
     Dim rsIv As DAO.Recordset, rsDni As DAO.Recordset
     Dim dDen As Date, lFond As Long, lOdpr As Long, lPrek As Long, lSpolu As Long, lSaldo As Long, lPrieb As Long
     Dim strAn As String, bAuto As Boolean, bMaAuto As Boolean, bMaAnom As Boolean, lRez() As Long
+    Dim pr() As TPrikazDna, us() As TNadcasUsek, nUs As Long, lOzn As Long, lNadc As Long, lNocOd As Long, lNocDo As Long
 
     n = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, DateSerial(iRok, iMesiac, 1), DateSerial(iRok, iMesiac + 1, 1), u)
     Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, iRok, iMesiac, k)
     Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, iRok, iMesiac, lRez)      ' režim výpočtu pre každý deň mesiaca (0 = bez režimu)
+    Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, iRok, iMesiac, pr)                ' platné príkazy na nadčas po dňoch
+    lNocOd = mod_24_Nadcas.CitajHM(mod_24_Nadcas.NcNastavenie("NocOd"))
+    lNocDo = mod_24_Nadcas.CitajHM(mod_24_Nadcas.NcNastavenie("NocDo"))
 
     Set rsIv = db.OpenRecordset("SELECT * FROM DochadzkaIntervaly WHERE ID = 0;", dbOpenDynaset, dbAppendOnly)
     Set rsDni = db.OpenRecordset("SELECT * FROM DochadzkaDni WHERE ID = 0;", dbOpenDynaset, dbAppendOnly)
@@ -101,6 +107,7 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
         dDen = DateSerial(iRok, iMesiac, iDen)
         lFond = k.Fond(iDen)
         Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(iDen))     ' pravidlá a úpravy prerušení platné v tento deň
+        Call mod_24_Nadcas.NastavDen(pr, iDen)
         Do While i <= n
             If u(i).Datum < dDen Then
                 i = i + 1
@@ -116,7 +123,7 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
                 i1 = mod_08_UdalostiDna.HranicaDna(u, n, i)
                 Call mod_08_UdalostiDna.SpracujDen(u, i, i1, r)
                 For j = i To i1
-                    If u(j).Zdroj <> 0 Then bAuto = True
+                    If u(j).Zdroj = 1 Or u(j).Zdroj = 2 Then bAuto = True
                 Next j
                 i = i1 + 1
             End If
@@ -130,6 +137,12 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
 
         Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
         lSpolu = lOdpr + lPrek
+        ' uznaný nadčas (len s príkazom) sa vyníma z bežnej dochádzky; bez príkazu je lNadc 0
+        Call mod_24_Nadcas.RozdelDen(r, lFond, lSpolu, pr(iDen).ID <> 0, pr(iDen - 1).ID <> 0, pr(iDen).Obed, Weekday(dDen, vbMonday), _
+                                     k.PriplatokSviatok(iDen), lNocOd, lNocDo, mod_08_UdalostiDna.PrmOknoOd(), mod_08_UdalostiDna.PrmOknoDo(), _
+                                     mod_08_UdalostiDna.PrmObedMin(), mod_08_UdalostiDna.PrmObedLimit(), us, nUs, lOzn, lNadc)
+        Call mod_24_Nadcas.ZapisDen(db, strOC, dDen, us, nUs, pr(iDen).ID, pr(iDen - 1).ID, lNocOd, lNocDo)
+        lSpolu = lSpolu - lNadc
         lSaldo = lSpolu - lFond
         lPrieb = lPrieb + lSaldo
 
@@ -149,6 +162,8 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
         rsDni!DennyFondMin = lFond
         rsDni!OdpracovaneMin = lSpolu
         rsDni!SaldoMin = lSaldo
+        rsDni!NadcasMin = lOzn
+        rsDni!UznanyNadcasMin = lNadc
         rsDni!PriebezneSaldoMin = lPrieb
         If bMaAnom Then rsDni!Anomalia = Left$(strAn, 100)
         If bMaAuto Then rsDni!AutoOprava = bAuto
@@ -156,10 +171,12 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
     Next iDen
 
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     rsIv.Close: rsDni.Close
     Exit Sub
 Err_Handler:
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     Call ZapisChybuDoTabulky("GenerujDniAIntervaly", Err.Number, Err.Description, "OsobneCislo=" & strOC)
 End Sub
 
@@ -287,6 +304,8 @@ Private Sub ZabezpecStrukturuPreVypocet(ByRef db As DAO.Database)
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaDni") Then
         If Not mod_00_Common.PoleExistujeDB(db, "DochadzkaDni", "Anomalia") Then db.Execute "ALTER TABLE DochadzkaDni ADD COLUMN Anomalia TEXT(100);", dbFailOnError
         If Not mod_00_Common.PoleExistujeDB(db, "DochadzkaDni", "AutoOprava") Then db.Execute "ALTER TABLE DochadzkaDni ADD COLUMN AutoOprava YESNO;", dbFailOnError
+        If Not mod_00_Common.PoleExistujeDB(db, "DochadzkaDni", "NadcasMin") Then db.Execute "ALTER TABLE DochadzkaDni ADD COLUMN NadcasMin LONG;", dbFailOnError
+        If Not mod_00_Common.PoleExistujeDB(db, "DochadzkaDni", "UznanyNadcasMin") Then db.Execute "ALTER TABLE DochadzkaDni ADD COLUMN UznanyNadcasMin LONG;", dbFailOnError
     End If
 End Sub
 
@@ -301,6 +320,7 @@ Private Sub VymazStareVypocty(ByRef db As DAO.Database, ByVal strOC As String, B
                 " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac, 1)) & _
                 " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac + 1, 1))
 
+    Call mod_24_Nadcas.VymazDni(db, strOC, iRok, iMesiac)
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaIntervaly") Then db.Execute "DELETE FROM DochadzkaIntervaly WHERE " & strRozsah & ";", dbFailOnError
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaDni") Then db.Execute "DELETE FROM DochadzkaDni WHERE " & strRozsah & ";", dbFailOnError
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaMesiacSumar") Then
@@ -576,7 +596,7 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
     Next obj
 
     Dim rpt As Report
-    Dim strTempName As String
+    Dim strTempName As String, strStav As String
     Dim ctl As Control
 
     Set rpt = CreateReport
@@ -586,7 +606,7 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
         .RecordSource = "SELECT D.OsobneCislo, " & _
                         "IIf(Nz(Z.CeleMeno,'')<>'', Z.CeleMeno, Trim(Nz(Z.Titul,'') & ' ' & Nz(Z.Meno,'') & ' ' & Nz(Z.Priezvisko,''))) AS MenoZamestnanca, " & _
                         "Nz(Z.StrediskoNazov, 'Neklasifikované') AS StrediskoNazov, " & _
-                        "D.Datum, Day(D.Datum) AS DenCislo, D.TypDna, D.DennyFondMin, D.OdpracovaneMin, D.SaldoMin " & _
+                        "D.Datum, Day(D.Datum) AS DenCislo, D.TypDna, D.DennyFondMin, D.OdpracovaneMin, D.SaldoMin, D.UznanyNadcasMin " & _
                         "FROM DochadzkaDni AS D LEFT JOIN Zamestnanci AS Z ON D.OsobneCislo = Z.OsobneCislo;"
         .Caption = "ZÁZNAM O DOCHÁDZKE"
         .Width = 10200
@@ -672,23 +692,25 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 3600, 500, 1200, 250): ctl.Caption = "Uzn.nad.:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 4800, 500, 1800, 250)
-    ctl.ControlSource = "=Format(Sum(IIf(Nz([SaldoMin],0)>0,Nz([SaldoMin],0),0))\60,'00') & ':' & Format(Sum(IIf(Nz([SaldoMin],0)>0,Nz([SaldoMin],0),0)) Mod 60,'00')"
+    ctl.ControlSource = "=Format(Sum(Nz([UznanyNadcasMin],0))\60,'00') & ':' & Format(Sum(Nz([UznanyNadcasMin],0)) Mod 60,'00')"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 6800, 500, 1200, 250): ctl.Caption = "Nadčas pl.:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 8000, 500, 1800, 250)
-    ctl.ControlSource = "=""00:00"""
+    ctl.ControlSource = "=NcNaPreplatenie([OsobneCislo]," & iRok & "," & iMesiac & ")"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 300, 800, 1300, 250): ctl.Caption = "NV z m.m.:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 1600, 800, 1800, 250)
-    ctl.ControlSource = "=""00:00"""
+    ctl.ControlSource = "=NvZaciatok([OsobneCislo]," & iRok & "," & iMesiac & ")"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 3600, 800, 1200, 250): ctl.Caption = "Prenos NV:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 4800, 800, 1800, 250)
-    ctl.ControlSource = "=""00:00"""
+    ctl.ControlSource = "=NvKoniec([OsobneCislo]," & iRok & "," & iMesiac & ")"
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 6800, 800, 1200, 250): ctl.Caption = "Stav:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 8000, 800, 1800, 250)
-    ctl.ControlSource = "=IIf(Sum(Nz([SaldoMin],0))<0,'- ','') & Format(Abs(Sum(Nz([SaldoMin],0)))\60,'00') & ':' & Format(Abs(Sum(Nz([SaldoMin],0))) Mod 60,'00')"
+    ' stav po vyrovnaní chýbajúceho fondu z nariadeného nadčasu
+    strStav = "(Sum(Nz([SaldoMin],0))+NadcasNaFond([OsobneCislo]," & iRok & "," & iMesiac & "))"
+    ctl.ControlSource = "=IIf(" & strStav & "<0,'- ','') & Format(Abs(" & strStav & ")\60,'00') & ':' & Format(Abs(" & strStav & ") Mod 60,'00')"
     ctl.FontBold = True
 
     Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 300, 1100, 1600, 250): ctl.Caption = "Stav pr.deň.:": ctl.FontBold = True

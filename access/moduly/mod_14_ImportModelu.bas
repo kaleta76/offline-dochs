@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_14_ImportModelu"
-'@Verzia 1.1.0
+'@Verzia 1.3.1
 Option Compare Database
 Option Explicit
 
@@ -118,7 +118,7 @@ Private Function KopirujTabulku(ByRef db As DAO.Database, ByVal strTab As String
     ' uzavreté (podpísané) mesiace: nastavenia (fondy, pravidlá, priradenia, kalendáre) sa neprebierajú a razenia uzavretých mesiacov tiež nie
     If mod_18_Uzavierka.ExistujeUzavrety() Then
         Select Case strTab
-            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky"
+            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky", "NadcasPrikazy", "NadcasMesiac", "NVVklady", "NVPreplatenia"
                 KopirujTabulku = "preskočené (existujú uzavreté mesiace - nastavenia sa nemenia)"
                 Exit Function
         End Select
@@ -176,6 +176,11 @@ Private Function KopirujTabulku(ByRef db As DAO.Database, ByVal strTab As String
         If StrComp(strTab, "DochadzkaImport", vbTextCompare) = 0 Then strWhere = strWhere & mod_18_Uzavierka.SqlVynechUzavreteZdroj("s")
     End If
 
+    ' začiatok konta voľna sa do databázy s uzavretými mesiacmi neprenáša (konto by začalo v uzavretom mesiaci)
+    If StrComp(strTab, "NadcasNastavenia", vbTextCompare) = 0 And mod_18_Uzavierka.ExistujeUzavrety() Then
+        strWhere = strWhere & IIf(Len(strWhere) > 0, " AND ", " WHERE ") & "s.Kluc <> 'KontoOd'"
+    End If
+
     strSQL = "INSERT INTO [" & strTab & "] (" & strCols & ") SELECT " & strSel & " FROM [" & PREDPONA_LINKU & strTab & "] AS s" & strWhere & ";"
     db.Execute strSQL, dbFailOnError
     lPridane = db.RecordsAffected
@@ -195,7 +200,7 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
     On Error GoTo Chyba
     Dim db As DAO.Database, dbSrc As DAO.Database, wsp As DAO.Workspace
     Dim dicZdroj As Object, tdf As DAO.TableDef, v As Variant, p() As String
-    Dim lVerzia As Long, sb As String, strVys As String, lPrid As Long, lZdr As Long, lCelkom As Long
+    Dim lVerzia As Long, sb As String, strVys As String, lPrid As Long, lZdr As Long, lCelkom As Long, lUpr As Long
     Dim bTrans As Boolean, strNeznam As String, bChyba As Boolean
 
     If Len(strCesta) = 0 Then
@@ -261,6 +266,8 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
                  "ParametrePreruseni|Sablona,Rok,Mesiac,CisloPreruseni", _
                  "SablonyDochadzky|Cislo,Rok,Mesiac", "SablonyNadcasov|Cislo,Rok,Mesiac", "SablonyPraceVNoci|Cislo,Rok,Mesiac", _
                  "Zamestnanci|OsobneCislo", "ZamestnanciFondy|OsobneCislo,Rok,Mesiac", _
+                 "NadcasPrikazy|OsobneCislo,DatumOd,DatumDo", "NadcasMesiac|OsobneCislo,Rok,Mesiac", "NadcasNastavenia|Kluc", _
+                 "NVVklady|OsobneCislo,ZapisYM,VznikYM,Druh,VytvoreneDna", "NVPreplatenia|OsobneCislo,ZapisYM,Druh,VytvoreneDna", _
                  "DochadzkaImport|OsobneCislo,Datum,Cas,KodPrerusenia,CisPam")
 
     ' Prepojenie potrebných tabuliek (pred transakciou - zmena štruktúry)
@@ -293,6 +300,11 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
                 sb = sb & p(0) & ": " & strVys & vbCrLf
                 Exit For
             Else
+                ' predvolené sviatky už v cieli existujú, preto sa úpravy HR (voľný deň, príplatok) prenášajú osobitne
+                If p(0) = "Sviatky" And iRezim = 1 And Not mod_18_Uzavierka.ExistujeUzavrety() Then
+                    lUpr = mod_23_Sviatky.PrenesUpravy(db, PREDPONA_LINKU & "Sviatky")
+                    If lUpr > 0 Then strVys = strVys & ", prenesené úpravy HR: " & lUpr
+                End If
                 lCelkom = lCelkom + lPrid
                 sb = sb & p(0) & ": " & lPrid & " z " & lZdr & " - " & strVys & vbCrLf
             End If

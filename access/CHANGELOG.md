@@ -1,5 +1,106 @@
 # Dochádzka – zmeny
 
+## Balík 2.22.0
+Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuje aj opravu výkazu z 2.21.2.
+- **Zapína sa nastavením** „Konto voľna od mesiaca“ (karta 5, Nastavenia nadčasov), predvolene prázdne. Kým je prázdne, konto sa nevedie, nič neblokuje a výkaz sa nemení. Začať môže až po poslednom uzavretom mesiaci; po uzavretí prvého mesiaca sa začiatok nedá zmeniť.
+- **Okno Konto voľna** (karta 6, `mod_UI_KontoVolna` 1.0.1): zostatky zamestnancov, záznamy vybraného zamestnanca, počiatočný stav (mesiac vzniku, druh, hodiny), oprava s dôvodom a skoršie preplatenie.
+- **Pravidlá** (`mod_26_KontoVolna` 1.0.0): vznik sú hodiny voľna z okna Nadčasy mesiaca, čerpanie je započítaný čas prerušenia č. 14. V mesiaci sa najprv pripíše vznik, potom odpíše čerpanie, nakoniec preplatí to, čomu uplynula lehota. Čerpá sa z najstaršieho mesiaca, v ňom sviatok, nadčas v pracovný deň, nadčas v sobotu a nedeľu.
+- **Lehota**: hodiny z mesiaca M sa dajú čerpať do konca M + 2. Zvyšok sa presne na minúty preplatí vo výkaze za M + 2 (riadok „Nevyč. v.“ a rozpis s mesiacom vzniku, pôvodnou sadzbou a číslom spisu), aj zamestnancovi, ktorý v tom mesiaci nadčas nemal. Noc, sobota a nedeľa sa druhýkrát neplatia. Vyradenému zamestnancovi sa preplatí všetko v jeho poslednom mesiaci.
+- **Uzávierka**: pri čerpaní nad zostatok sa mesiac neuzavrie. Zamestnancom s kontom sa mesiace uzatvárajú v poradí a otvárajú od najnovšieho. Konto vstupuje do kontrolného kódu len im, staršie uzávierky ostávajú platné.
+- **Záznam o dochádzke a editor**: „NV z m.m.“ a „Prenos NV“ sú zostatky konta (predtým vždy 00:00), „Nadčas pl.“ zahŕňa aj preplatené voľno za nadčas.
+- **Tabuľky** (len nové): `NVVklady`, `NVPreplatenia`, `NVMesiac`, `NVPohyby`. Import zo staršej databázy prenesie ručné záznamy; zostatky vzniknú po prepočte mesiacov od začiatku konta.
+- **Čo to nerobí**: `contract/` ani klient sa nemenia, terminál o konte nevie. Výkaz náhradného voľna podľa vzoru organizácie nie je (chýba vzor).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_konto_volna.py` spúšťa skutočné výpočtové funkcie v LibreOffice Basic (10 skúšok vrátane oboch príkladov z plánu).
+- **Overené v skutočnom Accesse 28. 12. 2026** (testovacia databáza, vymyslené údaje): aktualizácia z 2.21.1, výkaz (6 strán v oboch nastaveniach), konto, uzávierka a import; všetkých 25 bodov prešlo. Po skúške sa upravili len dva popisy v oknách Nadčasy mesiaca a Konto voľna (zasahovali do polí).
+- **Neoverené**: vzhľad okien na obrazovke, výkaz s kontom a výpisom všetkých dní. Lehotu do konca mesiaca treba potvrdiť v mzdovej učtárni.
+
+## Balík 2.21.2
+- **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.3): pri výpise všetkých dní bola za prvou stranou prázdna (skúška 2.21.1, 9 strán namiesto 6). Strana 2 má teraz vlastnú sekciu so zlomom pred ňou, takže prázdna strana nevznikne. Ak sa súčty a podpisy pre dlhé texty nezmestia, prejdú na ďalší list celé.
+- Inštalátor 2.21.1 prešiel skúškou vo Windows: `DoCmd.Save` nový modul pri aktualizácii neuloží („You can't carry out this action at the present time.“), náhradný spôsob ho uloží.
+- **Neoverené v skutočnom Accesse**: nové rozloženie výkazu. Skúška: „Výkaz vypíše každý deň“ = 1, máj, tlačiť všetky troch zamestnancov = 6 strán; s hodnotou 0 tiež 6.
+
+## Balík 2.21.1
+Opravy zo skúšky 2.21.0 vo Windows (28. 12. 2026). Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Inštalátor, neuložené moduly.** Pri aktualizácii staršej databázy Access neuložil nové moduly (5 pri prechode z 2.19.2), pri ukončení čakal na okno „Save As“ a bez odpovede ich zahodil. Inštalátor pritom hlásil „Databáza uložená“. Teraz uloženie každého modulu overí, chybu Accessu zapíše do protokolu a skúsi náhradný spôsob (`LoadFromText`). Ak sa modul neuloží ani tak, skončí s kódom 6 a databázu vráti zo zálohy. Prečo `DoCmd.Save` zlyhal, nie je známe; text chyby ukáže protokol.
+- **Zostavovač klienta** (`klient/Instaluj-Klienta.ps1`) má rovnakú kontrolu, pri neúspechu skončí s kódom 8. Klient samotný sa nemení (ostáva 1.0.6), netreba ho znova rozosielať.
+- **Inštalátor, `-Cesta` s priečinkom** sa odmietne (predtým sa pracovalo o úroveň vyššie). Koreň disku sa už nepridá medzi dôveryhodné umiestnenia.
+- Ak Access po inštalácii stále beží, databáza sa neotvorí a inštalátor upozorní na možné otvorené okno.
+- **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.2): vysvetlivka pod tabuľkou má vlastný riadok a nie je odrezaná; výkaz s 31 dňami, súčtami a podpismi má výšku na jednu stranu (ak sa v niektorom dni text nezalomí); hlavičky a päty nie sú striedavo sivé.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_instalator.ps1` spúšťa oba inštalátory s náhradou Accessu (uloženie funguje, zlyhá, zlyhá aj náhradný spôsob, zlá cesta).
+- **Neoverené v skutočnom Accesse**: náhradné uloženie modulu a vzhľad výkazu. Skúška: aktualizovať kópiu 2.19.2 na 2.21.1, nesmie sa zobraziť okno „Save As“ a protokol má mať „v databáze je všetkých 44 modulov“; vytlačiť výkaz s nastavením „Výkaz vypíše každý deň“ = 1.
+
+## Balík 2.21.0
+Nariadený nadčas, príplatky a mesačný výkaz. Pravidlá potvrdila majiteľka 28. 12. 2026.
+- **Príkazy na nadčas** (karta 6, `mod_UI_Nadcas` 1.0.1): zamestnanec alebo viac zamestnancov, obdobie, číslo spisu, dôvod, prestávka. Príkaz sa nemaže, len zruší. Bez čísla spisu sa mesiac s nadčasom neuzavrie.
+- **Výpočet** (`mod_24_Nadcas` 1.0.1, `mod_08_UdalostiDna` 1.7.0): zamestnanec označí čas prerušením č. 3 „Nadčas“. Bez príkazu je to bežná práca (aj orezanie oknom práce). S príkazom sa najprv plní denný fond, nadčas je len čas nad ním; z bežného salda sa vyníma.
+- **Príplatky** noc, sobota a nedeľa, sviatok len s príkazom. Príplatok za sviatok patrí za celú prácu dňa s príkazom, aj keď deň nie je voľný a nadčas nevznikol (napr. 8. 5. 2026); taký deň netreba označiť tlačidlom Nadčas.
+- **Nadčasy mesiaca** (karta 6): chýbajúci fond sa vyrovná z nadčasu v pracovný deň, potom zo soboty a nedele (HR môže zmeniť). HR zadá hodiny náhradného voľna, 0 = všetko preplatiť; berú sa najprv z nadčasu v pracovný deň. Voľno za prácu vo sviatok sa zadáva zvlášť a uberá z príplatku za sviatok; príplatky za noc, sobotu a nedeľu ostávajú. Voľno je hodina za hodinu. Celé hodiny až za mesiac, každý stĺpec zvlášť.
+- **Výkaz** (`mod_25_NadcasVykaz` 1.0.1, zostava `rptNadcasVykaz`): A4 na šírku, jeden na osobu a mesiac, tlač všetkých naraz, strana 2 pri každom. Stĺpce pohotovosti sú prázdne na ručné doplnenie (na dopísanie do dní bez nadčasu zapnite nastavenie „Výkaz vypíše každý deň mesiaca“).
+- **Nastavenia nadčasov** (karta 5): noc, prestávka cez víkend a sviatok, zaokrúhlenie, príplatky za čas použitý na fond, sadzby, názvy stĺpcov, útvar, podpisy, texty strany 2 (najviac 2000 znakov). Útvar a texty strany 2 sú prázdne, zadá ich HR.
+- **Nadčas cez polnoc**: s príkazom na deň začiatku sa rozdelí o 24:00, ak je prvé razenie ďalšieho dňa odchod. Časť po polnoci patrí ďalšiemu dňu, v pracovný deň teda najprv plní jeho fond.
+- **Opravené chyby**: Príchod a Nadčas v tej istej minúte už nestratia interval; Nadčas ukončený Odchodom nie je anomália (výpočet ani editor); Nadčas dlhý 6 hodín a viac sa už nepočíta ako celý denný fond (v sobotu 0).
+- **Záznam o dochádzke**: „Uzn.nad.“ je uznaný nadčas (predtým súčet kladných sáld), „Nadčas pl.“ sú hodiny na preplatenie (predtým vždy 00:00), „Stav“ zahŕňa fond vyrovnaný z nadčasu. „Nadčas“ ostáva súčtom kladných denných sáld.
+- **Uzávierka**: výsledok nadčasu vstupuje do kontrolného kódu mesiaca. Mesiace bez nadčasu a staršie uzávierky majú kód rovnaký. Voľby v okne Nadčasy mesiaca preto urobte pred tlačou Záznamu o dochádzke. Kontrola pred uzávierkou vypíše označený nadčas bez príkazu a príkaz bez nadčasu.
+- **Tabuľky** (len nové): `NadcasPrikazy`, `NadcasDni`, `NadcasMesiac`, `NadcasNastavenia`, `NadcasVykaz`. Import zo staršej databázy prenesie príkazy, voľby a nastavenia.
+- **Čo to nerobí**: `contract/` sa nemení. Terminál príkazy nepozná, preto je jeho saldo v deň s nadčasom iné ako v HR. Tlačidlo „Nadčas“ zapne HR na karte 5 pri prerušení 3 a vytvorí novú konfiguráciu. Výkaz náhradného voľna (chýba vzor) ani jeho konto s prenosom medzi mesiacmi nie sú; „NV z m.m.“ a „Prenos NV“ ostávajú 00:00.
+- **Pozor**: ak zamestnanec odíde 13:00 a večer stlačí najprv Príchod a potom Nadčas, čas 13:00 až príchod sa podľa nastavenia „Odchod bez dôvodu“ berie ako obed. Pri večernom nadčase stačí stlačiť Nadčas. V editore dňa ostáva pri nadčase cez polnoc značka „!“.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_nadcas.py` spúšťa skutočné výpočtové funkcie z modulov v LibreOffice Basic (19 skúšok vrátane všetkých príkladov zo zadania).
+- **Neoverené v skutočnom Accesse**: kompilácia, tabuľky, okná, zostava, uzávierka, import. Zaokrúhlenie začatej hodiny a prestávku treba potvrdiť v mzdovej učtárni.
+
+## Balík 2.20.0
+Sviatky po rokoch: voľný deň a príplatok sú dve oddelené vlastnosti dňa. Doteraz boli 8. 5., 1. 9., 15. 9. a 17. 11. voľné každý rok.
+- **Nový modul `mod_23_Sviatky` 1.0.0**: jediné miesto, ktoré rozhoduje o sviatkoch; používa ho výpočet (`mod_08`) aj export pre terminál (`mod_12`, `mod_20`). Bez úpravy HR platí zákon č. 241/1993 Z. z. (§ 2 ods. 3 a § 4b):
+
+  | Deň | voľný deň | príplatok |
+  |---|---|---|
+  | 8. 5. a 15. 9. | v roku 2026 nie, inak áno | áno |
+  | 1. 9. (od 2024) a 17. 11. (od 2025) | nie | nie |
+  | ostatné sviatky | áno | áno |
+- **Okno Sviatky** (karta 5, tlačidlo „Sviatky...“, `mod_UI_Sviatky` 1.0.0): HR pre zvolený rok zmení obe vlastnosti, pridá deň alebo úpravu zruší. Úprava platí len pre ten rok. V mesiaci, ktorý má niekto uzavretý, sa sviatok zmeniť nedá.
+- **Tabuľka `Sviatky`** dostane stĺpce `VolnyDen` a `PriplatokSviatok` (prázdne = podľa zákona, 0 = nie, 1 = áno). Existujúce riadky sa nemenia.
+- **Úpravy HR sa neprepíšu**: doplnenie predvolenej konfigurácie ani import z DBF ich nemení, import zo staršej databázy ich prenesie. Po importe z DBF sa Veľkej noci zo starého číselníka priradí rok (predtým ostala voľným dňom každý rok, kým sa konfigurácia nedoplnila).
+- **Kalendár zo starého systému** s písmenom S pre deň, ktorý v danom roku voľný nie je, sa počíta ako pracovný deň.
+- **Uzavreté mesiace sa nemenia**: ak bol deň v uzavretom mesiaci voľný, pri prvom spustení sa preň zapíše výnimka roka „voľný deň = áno“ (v LogImportu „ostáva voľným dňom“), aby kontrola integrity nehlásila zmenu. Platí potom pre všetkých zamestnancov v tom mesiaci.
+- **Export pre terminál**: sviatok, ktorý v danom roku nie je voľný, sa neposiela. Tvar súboru ani `contract/` sa nemení. Príplatok terminál nepočíta.
+- **Čo treba po aktualizácii urobiť**: prepočítať neuzavreté mesiace 5, 9 a 11 (rok 2026, pri 1. 9. od 2024 a 17. 11. od 2025) a vytvoriť novú konfiguráciu pre terminál. Fond týchto mesiacov stúpne o príslušné dni, saldo sa tým zmení.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_sviatky.py`; funkcie zákona a Veľkej noci prešli aj spustením v LibreOffice Basic.
+- **Neoverené v skutočnom Accesse**: okno Sviatky, pridanie stĺpcov, importy a zachovanie uzavretých mesiacov. Skúška na kópii databázy:
+  1. Karta 5, Sviatky..., rok 2026: 8. 5. a 15. 9. „nie / áno“, 1. 9. a 17. 11. „nie / nie“; rok 2027: 8. 5. a 15. 9. „áno / áno“.
+  2. Zamestnanec 9000001 s fondom 7:30: máj 2026 má 8. 5. typ PP a fond 7:30, máj 2027 má 8. 5. typ SV a fond 0.
+  3. V roku 2026 nastavte 17. 11. ako voľný deň, spustite INICIALIZOVAŤ PREDVOLENÚ KONFIGURÁCIU a import kalendára z DBF: úprava ostane. „Zrušiť úpravu“ vráti zákon.
+  4. Pred aktualizáciou uzavrite september 2026 skúšobnému zamestnancovi, potom aktualizujte: 1. 9. a 15. 9. 2026 ostanú voľné, kontrola integrity nehlási rozdiel a okno Sviatky v septembri zmenu odmietne.
+  5. Export konfigurácie: v `holidays` nie je 2026-05-08, 2026-09-01, 2026-09-15 ani 2026-11-17, je tam 2027-05-08 a 2027-09-15.
+
+## Balík 2.19.2
+- **Import z terminálu pri diere v reťazi** (`mod_19_TerminalImport` 1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa už nezastaví. Razenie sa prijme a označí na kontrolu, ako hovorí `contract/CHANGELOG.md` (1.0.1). Import naďalej zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.5.0): vypíše aj razenia „na kontrolu“. V tabuľke `TerminalInbox` pribudne stĺpec `Kontrola` (doplní sa sám pri prvom použití).
+- **Pozor:** diera znamená, že súbor nie je úplný. Pred uzávierkou overte v termináli, či chýbajúce razenie nepatrí do toho istého mesiaca.
+- **Neoverené v skutočnom Accesse.** Skúška na kópii: zo súboru exportu vymažte jeden prostredný riadok jedného používateľa a upravte pätičku (`rows` a `sha256`); import hlási `SKONTROLUJTE`, razenia prijme a kontrola pred uzávierkou ich vypíše. Súbor s upraveným časom razenia sa stále zastaví.
+
+## Balík 2.19.1
+- **Vyradený zamestnanec v klientovi** (`mod_22_KlientRazenia` 1.1.1): príjem odmietne razenie, ktorého deň je v deň `VyradenyOd` alebo po ňom (dôvod `VYRADENÝ`, súbor ide do `chybne`). Doteraz ho prijal. Razenia spred vyradenia sa prijmú ako predtým. Po oprave dátumu vyradenia sa súbor dá vrátiť do `prijem`.
+- **Neoverené v skutočnom Accesse.** Skúška na kópii: vyraďte skúšobného zamestnanca od dneška, v klientovi zapíšte razenie a spustite príjem s `KlientAjDnesne` = 1: odmietnuté s dôvodom `VYRADENÝ`; razenie so včerajším časom sa prijme.
+
+## Balík 2.19.0
+Hybridná prevádzka: jeden zamestnanec môže v ten istý deň raziť na kiosku (termináli) aj v klientovi na svojom počítači. Rozhodnutia majiteľky z 28. 12. 2026.
+- **Párovanie celého dňa zo všetkých zdrojov** (`mod_19_TerminalImport` 1.5.0, `mod_12_TerminalPriprava` 1.4.0). Doteraz sa význam razení (obed, odchod, návrat) určoval len v rámci jednej dávky. Deň s príchodom na kiosku a odchodmi v klientovi mal preto dva príchody a dva odchody bez obeda a odpočítal sa ešte aj automatický obed: chýbalo 30 minút bez hlásenia. Teraz sa po každom príjme dotknuté dni spárujú znova zo všetkých platných razení (`PreparujDni`). Rieši to aj opravu schválenú po importe, neskoro doručené razenie a zneplatnené razenie, ktoré predtým zmenilo význam odchodu.
+  - Časy razení sa nemenia, len kód razenia, prerušenie a smer (`UzivatelZmeny = 'PAROVANIE'`). Report vypíše zmenené dni; dotknuté mesiace treba prepočítať.
+  - **Nemení sa** uzavretý mesiac ani deň, ktorý HR ručne upravila alebo má razenia z iného zdroja (DBF). Také dni report vypíše na kontrolu.
+  - Dni prijaté staršou verziou sa samy nespárujú. Pre neuzavretý mesiac spustite v okne priamych príkazov `?mod_19_TerminalImport.PreparujMesiac(2026, 12)` a mesiac prepočítajte. Párovanie použije nastavenie „Odchod bez dôvodu“ a mapu kódov platné v čase spustenia.
+- **Odložené razenia z klienta** (`mod_22_KlientRazenia` 1.1.0): údaj `odlozene=1` tvrdí len klient a súbor sa dá napísať aj ručne. Razenie, ktoré prišlo na server neskôr, než dovoľuje `KlientMaxOdchylkaMin`, sa započíta, ale ako **neoverené** s dôvodom. Predtým sa do 3 dní prijalo ako overené a bez zmienky.
+- **Kontrola pred uzávierkou** (`mod_UI_Uzavierka` 1.1.0): okno uzávierky pred uzavretím vypíše neoverené razenia, razenia, ktoré sa nedostali do dochádzky, a neprevzaté súbory klientov, a vyžaduje potvrdenie. Zoznam sa uloží vedľa databázy ako `kontrola_pred_uzavierkou_RRRRMM.txt` (osobné čísla, bez mien) a potvrdenie sa zapíše do protokolu.
+- **Kódy tlačidiel**: príjem z klienta prijme každý kód, ktorý je v `TerminalMapaKodov` (napr. `LUNCH`, `NEPLATENE_2`), nie len pevný zoznam ôsmich. Pole `KlientRazenia.Kod` má 20 znakov.
+- Odmietnuté razenie už nemá v `KlientRazenia` vyplnené `Overenie` (nález N7).
+- **Poradie nasadenia: najprv HR 2.19.0, potom klient 1.0.4.** Starší príjem by nové kódy z klienta odmietol. Klient 1.0.3 s HR 2.19.0 funguje ďalej.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py` 0 nálezov, `tools/test_parovanie_dna.py` (pravidlá párovania prepísané do Pythonu, zmiešané dni v ľubovoľnom poradí príjmu).
+- **Neoverené v skutočnom Accesse**: nič z VBA sa nespúšťalo. Skúška na kópii databázy:
+  1. Zamestnancovi importujte z terminálu Príchod 7:00 a 12:00 a z klienta Odchod 11:30 a 15:30. Deň má Príchod, Obed 11:30 až 12:00, Odchod a 8:00 práce (fond 7:30, automatický obed 30 min). Report hlási „Párovanie celého dňa“. Na inom dni zopakujte v opačnom poradí príjmu, výsledok je rovnaký.
+  2. Na ďalšom takom dni najprv ručne upravte razenie v editore a potom prijmite druhý zdroj: ručná úprava ostane a report deň vypíše pod „SKONTROLUJTE“.
+  3. Príchod 7:00, Odchod 15:30, Príchod 15:31; posledný zneplatnite. Po importe zneplatnení má deň odchod 15:30.
+  4. Súbor `.rzn` so včerajším časom a `odlozene=1`: „neoverených 1“ s dôvodom „odložené razenie, na server prišlo o … min neskôr“.
+  5. Uzávierka mesiaca so skúšobnými razeniami: zoznam sa ukáže, „Nie“ mesiac neuzavrie.
+  6. V uzavretom mesiaci sa razenie nevloží a `PreparujMesiac` nič nezmení.
+
 ## Balík 2.18.1
 Oprava reportu príjmu razení z klientov po skúške balíka 2.18.0 v skutočnom Accesse (14. 11. 2026). Výpočet, párovanie ani zápis razení sa nemenia.
 - **`mod_22_KlientRazenia` 1.0.1**: upozornenie „vlastníka sa nepodarilo zistiť“ sa už nepočíta pre súbory odmietnuté skôr, než sa vlastník vôbec zisťuje (zlý tvar, duplicita, účet). Pri behu nanečisto zoznam odmietnutých už netvrdí, že súbory ostali v `chybne`, ale že ostali v `prijem` a naostro pôjdu do `chybne`.

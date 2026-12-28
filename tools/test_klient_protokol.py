@@ -55,7 +55,7 @@ class Zapis(unittest.TestCase):
 
     def test_zapisovac_nepusti_zle_hodnoty(self):
         with self.assertRaises(kp.ChybaRazenia):
-            dobry(kod="NIECO")
+            dobry(kod="nieco")
         with self.assertRaises(kp.ChybaRazenia):
             dobry(oc="12 34")
         with self.assertRaises(kp.ChybaRazenia):
@@ -117,6 +117,12 @@ class Kontrola(unittest.TestCase):
         for kod in kp.KODY:
             for smer in kp.SMERY:
                 kp.rozober(dobry(kod=kod, smer=smer).encode("ascii"))
+
+    def test_vlastny_kod_hr(self):
+        for kod in ("LUNCH", "NEPLATENE_2", "A", "A" * 20):
+            self.assertEqual(kp.rozober(dobry(kod=kod).encode("ascii"))["kod"], kod)
+        for kod in ("", "nieco", "2KURZ", "_KURZ", "KURZ-3", "KURZ 3", "A" * 21):
+            self.assertEqual(chyba(dobry().replace("kod=WORK", "kod=" + kod).encode("ascii")).kod, "HODNOTA", kod)
 
     def test_casy(self):
         self.assertEqual(chyba(dobry().replace("cas=2026-11-12T14:23:05", "cas=2026-13-12T14:23:05").encode("ascii")).kod, "CAS")
@@ -225,8 +231,8 @@ class KonfiguraciaKlienta(unittest.TestCase):
         self.assertEqual(k["preskocene"], [])
 
     def test_work_nie_je_tlacidlo(self):
-        self.assertNotIn("WORK", kp.KODY_TLACIDIEL)
-        self.assertEqual(set(kp.KODY_TLACIDIEL) | {"WORK"}, set(kp.KODY))
+        k = kp.rozober_konfig("DOCHSKLIENT;1\ntlacidlo=1;WORK;Práca;\ntlacidlo=2;LUNCH;Obed;\n#END\n")
+        self.assertEqual((k["tlacidla"], k["preskocene"]), ([("LUNCH", "Obed")], [2]))
 
 
 class OdoslanieKlienta(unittest.TestCase):

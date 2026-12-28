@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.4.0
+'@Verzia 1.7.1
 Option Compare Database
 Option Explicit
 
@@ -21,8 +21,17 @@ Option Explicit
 '        Nezmyselné poradie (dvojitý príchod, koniec bez začiatku ...) importér NEOPRAVUJE: razenie sa
 '        uloží tak, ako prišlo, a anomáliu rozpozná výpočet dňa (mod_08_UdalostiDna), rovnako ako pri iných zdrojoch.
 '
+'        PÁROVANIE CELÉHO DŇA (1.5.0): razenia jedného dňa môžu prísť v rôznych dávkach (kiosk a klient v Accesse, oprava schválená
+'        po importe, neskoro odoslané razenie, zneplatnenie). Po každom príjme sa preto dotknuté dni spárujú znova zo VŠETKÝCH platných
+'        razení dňa bez ohľadu na zdroj (PreparujDni, pôvodný kód a smer sú v TerminalInbox.Payload). Nemení sa uzavretý mesiac ani deň,
+'        ktorý HR ručne upravila alebo má razenia z iného zdroja; také dni report vypíše na kontrolu.
+'
 '        Identita: terminál pozná len osobné číslo SAP. TerminalMapaOsob (voliteľná) ho prevedie na OsobneCislo;
 '        inak sa hľadá presná zhoda a zhoda po odstránení / doplnení úvodných núl.
+'
+'        DIERA V REŤAZI (1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa
+'        nezastaví (contract/CHANGELOG 1.0.1): razenie sa prijme, v TerminalInbox dostane značku Kontrola a vypíše ho kontrola pred
+'        uzávierkou. Import zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
 '
 '        ZNEPLATNENÉ RAZENIA (kontrakt v1.1, voids_RRRRMM.csv): razenie, ktoré zamestnanec zneplatnil v terminále (napr. duplicita) a vedúci
 '        schválil, sa v Accesse NEMAŽE: riadok DochadzkaImport dostane Platnost = False a DovodNeplatnosti = 'ZNEPLATNENE_V_TERMINALI'.
@@ -42,6 +51,9 @@ Option Explicit
 ' - NastavPredvolbuMapovania(db)             : Zapíše predvolené mapovanie siedmich kódov terminála na prerušenia.
 ' - ImportujSubor(cesta, nanecisto, prisne)  : Overí a importuje súbor; vráti textový report.
 ' - PrevedRazeniaKlienta(...)                : Párovanie razení z klienta v Accesse (mod_22_KlientRazenia) rovnako ako pri termináli.
+' - PreparujDni(db, dni)                      : Znova spáruje dni (slovník "osobné číslo|RRRR-MM-DD") zo všetkých zdrojov; vráti report.
+' - PreparujMesiac(rok, mesiac)              : To isté pre všetky dni mesiaca s razeniami z terminála alebo klienta (dni prijaté pred 1.5.0).
+' - JeTvarKodu(kod)                          : Má text tvar kódu razenia?
 ' - SamoTestTerminalu(cestaCSV)              : Test s reportom (súbory v priečinku databázy).
 ' - OdstranTestoveData()                     : Zmaže testovacie údaje zamestnancov 9000001 až 9000099.
 ' - JeSuborZneplatneni(cesta)                : Je súbor zoznam zneplatnených razení (voids_*.csv, kontrakt v1.1)?
@@ -71,6 +83,7 @@ Private Type TRazenie
     SmerAccess As String      ' Z / K
     KodRazenia As Long        ' kód razenia v Accesse (100 až 133)
     Chyba As String
+    Diera As Boolean          ' v súbore chýba predchádzajúce razenie používateľa (hash reťaz)
 End Type
 
 Private mP2(0 To 30) As Long
@@ -634,6 +647,208 @@ Chyba:
 End Function
 
 '===============================================================================
+' Párovanie celého dňa zo všetkých zdrojov (1.5.0)
+'===============================================================================
+' Kód razenia: veľké písmená, číslice a podčiarkovník, začína písmenom, 1 až 20 znakov (rovnaký tvar ako v termináli).
+' Či kód naozaj platí, rozhoduje tabuľka TerminalMapaKodov, nie pevný zoznam (HR môže pridať vlastné tlačidlá).
+Public Function JeTvarKodu(ByVal s As String) As Boolean
+    Dim i As Long, c As Long
+    If Len(s) < 1 Or Len(s) > 20 Then Exit Function
+    For i = 1 To Len(s)
+        c = AscW(Mid$(s, i, 1))
+        If c >= 65 And c <= 90 Then
+            ' veľké písmeno je povolené všade
+        ElseIf i > 1 And ((c >= 48 And c <= 57) Or c = 95) Then
+            ' číslica a podčiarkovník nie na začiatku
+        Else
+            Exit Function
+        End If
+    Next i
+    JeTvarKodu = True
+End Function
+
+' Pôvodný kód, smer a čas UTC razenia z TerminalInbox.Payload: text súboru .rzn (klient) alebo riadok CSV (terminál, kontrakt v1).
+' strPoradie rozhoduje pri rovnakom čase UTC. False = pôvodné razenie sa nedá zistiť.
+Private Function PovodneRazenie(ByVal strPayload As String, ByVal strExterneID As String, ByRef strKod As String, ByRef strSmer As String, _
+                                ByRef strCasUtc As String, ByRef strPoradie As String) As Boolean
+    Dim riadky() As String, pole() As String, i As Long, n As Long, s As String
+    strKod = "": strSmer = "": strCasUtc = ""
+    If Left$(strPayload, 10) = "DOCHSRZN;1" Then
+        riadky = Split(Replace(strPayload, vbCr, ""), vbLf)
+        For i = 1 To UBound(riadky)
+            s = riadky(i)
+            If Left$(s, 4) = "kod=" Then strKod = Mid$(s, 5)
+            If Left$(s, 5) = "smer=" Then strSmer = Mid$(s, 6)
+            If Left$(s, 4) = "utc=" Then strCasUtc = Mid$(s, 5)
+        Next i
+        strPoradie = "1" & strExterneID
+    Else
+        ' poradie stĺpcov určuje kontrakt v1: 0 verzia, 2 punch_id, 3 external_id, 5 code, 6 direction, 8 client_time_utc
+        n = RozdelRiadok(strPayload, pole)
+        If n < 17 Then Exit Function
+        If pole(0) <> "1" Or StrComp(Trim$(pole(3)), strExterneID, vbTextCompare) <> 0 Then Exit Function
+        strKod = UCase$(Trim$(pole(5)))
+        strSmer = UCase$(Trim$(pole(6)))
+        strCasUtc = Left$(Trim$(pole(8)), 19)
+        strPoradie = "0" & Format$(CLng(Val(pole(2))), "0000000000")
+    End If
+    PovodneRazenie = (JeTvarKodu(strKod) And (strSmer = "IN" Or strSmer = "OUT") And Len(strCasUtc) = 19)
+End Function
+
+' Spáruje jeden deň zamestnanca. Vráti: ZMENENY, ROVNAKY, RUCNY (ručne upravený alebo iný zdroj), UZAVRETY, NEDA_SA, CHYBA.
+Private Function PreparujDen(ByRef db As DAO.Database, ByVal strOC As String, ByVal dDen As Date, ByRef mapa As Object, ByRef kodDic As Object, _
+                             ByVal bObed As Boolean, ByRef lZmien As Long) As String
+    Dim rs As DAO.Recordset, strKrit As String, n As Long, i As Long, nVsetky As Long, lStary() As Long, lIdImp() As Long, lIdInb() As Long
+    Dim r() As TRazenie, kl() As String, ix() As Long, strKod As String, strSmer As String, strUtc As String, strPor As String, bTrans As Boolean
+    On Error GoTo Chyba
+    lZmien = 0
+    If mod_18_Uzavierka.JeUzavretyDen(strOC, dDen) Then PreparujDen = "UZAVRETY": Exit Function
+    strKrit = "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum = " & mod_00_Common.SqlDatum(dDen)
+    If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUpraveneDni") Then
+        If DCount("*", "DochadzkaUpraveneDni", strKrit) > 0 Then PreparujDen = "RUCNY": Exit Function
+    End If
+    nVsetky = DCount("*", "DochadzkaImport", strKrit & " AND " & mod_00_Common.SqlPlatne())
+    If nVsetky = 0 Then PreparujDen = "ROVNAKY": Exit Function
+    If DCount("*", "DochadzkaImport", strKrit & " AND " & mod_00_Common.SqlPlatne() & _
+              " AND (ZdrojZapisu IS NULL OR ZdrojZapisu <> 'TERMINAL' OR RucneUpravene = True)") > 0 Then PreparujDen = "RUCNY": Exit Function
+
+    ReDim r(0 To nVsetky - 1)
+    ReDim kl(0 To nVsetky - 1)
+    ReDim ix(0 To nVsetky - 1)
+    ReDim lStary(0 To nVsetky - 1)
+    ReDim lIdImp(0 To nVsetky - 1)
+    ReDim lIdInb(0 To nVsetky - 1)
+    Set rs = db.OpenRecordset("SELECT D.ID AS IdImp, D.KodPrerusenia, D.ExterneID, T.ID AS IdInb, T.CasRazenia, T.Payload " & _
+                              "FROM DochadzkaImport AS D INNER JOIN TerminalInbox AS T ON D.ExterneID = T.ExterneID " & _
+                              "WHERE D.OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND D.Datum = " & mod_00_Common.SqlDatum(dDen) & _
+                              " AND " & mod_00_Common.SqlPlatne("D") & ";", dbOpenSnapshot)
+    Do While Not rs.EOF
+        If n >= nVsetky Then n = n + 1: Exit Do
+        If Not PovodneRazenie(CStr(Nz(rs!Payload, "")), CStr(Nz(rs!ExterneID, "")), strKod, strSmer, strUtc, strPor) Then
+            rs.Close
+            PreparujDen = "NEDA_SA"
+            Exit Function
+        End If
+        r(n).PunchID = n + 1
+        r(n).Osc = strOC
+        r(n).Kod = strKod
+        r(n).Smer = strSmer
+        r(n).Lokalny = CDate(rs!CasRazenia)
+        r(n).Den = Format$(dDen, "yyyy\-mm\-dd")
+        r(n).CasUtc = strUtc
+        lStary(n) = CLng(Nz(rs!KodPrerusenia, 0))
+        lIdImp(n) = CLng(rs!IdImp)
+        lIdInb(n) = CLng(rs!IdInb)
+        ix(n) = n
+        kl(n) = strUtc & "|" & strPor
+        n = n + 1
+        rs.MoveNext
+    Loop
+    rs.Close
+    If n <> nVsetky Then PreparujDen = "NEDA_SA": Exit Function
+
+    Call ZoradKluce(kl, ix, 0, n - 1)
+    Call SparujRazenia(r, ix, n, bObed, mapa, kodDic)
+    For i = 0 To n - 1
+        If Len(r(i).Chyba) > 0 Then PreparujDen = "NEDA_SA": Exit Function
+        If r(i).KodRazenia <> lStary(i) Then lZmien = lZmien + 1
+    Next i
+    If lZmien = 0 Then PreparujDen = "ROVNAKY": Exit Function
+
+    DBEngine.Workspaces(0).BeginTrans
+    bTrans = True
+    For i = 0 To n - 1
+        If r(i).KodRazenia <> lStary(i) Then
+            db.Execute "UPDATE DochadzkaImport SET KodPrerusenia = " & r(i).KodRazenia & ", CisloPreruseni = " & r(i).CisloPrer & _
+                       ", Smer = '" & r(i).SmerAccess & "', UzivatelZmeny = 'PAROVANIE', DatumZmeny = Now() WHERE ID = " & lIdImp(i), dbFailOnError
+            db.Execute "UPDATE TerminalInbox SET KodRazenia = " & r(i).KodRazenia & " WHERE ID = " & lIdInb(i), dbFailOnError
+        End If
+    Next i
+    DBEngine.Workspaces(0).CommitTrans
+    bTrans = False
+    PreparujDen = "ZMENENY"
+    Exit Function
+Chyba:
+    strKod = Err.Description
+    On Error Resume Next
+    If bTrans Then DBEngine.Workspaces(0).Rollback
+    lZmien = 0
+    Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujDen", "ERROR", strKod, "OC=" & strOC & " " & Format$(dDen, "yyyy\-mm\-dd"))
+    PreparujDen = "CHYBA"
+End Function
+
+'-------------------------------------------------------------------------------
+' Znova spáruje dni zo slovníka (kľúč "osobné číslo|RRRR-MM-DD"). Vráti text reportu ("" = nič na hlásenie). Mesiace neprepočítava.
+'-------------------------------------------------------------------------------
+Public Function PreparujDni(ByRef db As DAO.Database, ByRef dicDni As Object) As String
+    Dim mapa As Object, kodDic As Object, bObed As Boolean, k As Variant, p As Long, strOC As String, dDen As Date, strStav As String
+    Dim lZmien As Long, nZmDni As Long, nZmRaz As Long, nRucne As Long, nNeda As Long, strZm As String, strRucne As String, strNeda As String, strDen As String
+    On Error GoTo Chyba
+    If dicDni Is Nothing Then Exit Function
+    If dicDni.Count = 0 Then Exit Function
+    Set mapa = NacitajMapuKodov(db)
+    Set kodDic = CreateObject("Scripting.Dictionary")
+    bObed = (UCase$(mod_00_Common.GetNastavenie("TerminalOdchodBezDovodu", "OBED")) <> "ODCHOD")
+    For Each k In dicDni.Keys
+        p = InStrRev(CStr(k), "|")
+        strOC = Left$(CStr(k), p - 1)
+        strDen = Mid$(CStr(k), p + 1)
+        dDen = DateSerial(CInt(Left$(strDen, 4)), CInt(Mid$(strDen, 6, 2)), CInt(Mid$(strDen, 9, 2)))
+        strStav = PreparujDen(db, strOC, dDen, mapa, kodDic, bObed, lZmien)
+        Select Case strStav
+            Case "ZMENENY"
+                nZmDni = nZmDni + 1
+                nZmRaz = nZmRaz + lZmien
+                If nZmDni <= 20 Then strZm = strZm & "  " & strOC & " " & strDen & ": zmenených razení " & lZmien & vbCrLf
+            Case "RUCNY"
+                nRucne = nRucne + 1
+                If nRucne <= 20 Then strRucne = strRucne & "  " & strOC & " " & strDen & vbCrLf
+            Case "NEDA_SA", "CHYBA"
+                nNeda = nNeda + 1
+                If nNeda <= 20 Then strNeda = strNeda & "  " & strOC & " " & strDen & IIf(strStav = "CHYBA", " (chyba, pozri protokol)", "") & vbCrLf
+        End Select
+    Next k
+    If nZmDni > 0 Then
+        PreparujDni = "Párovanie celého dňa: v " & nZmDni & " dňoch sa zmenil význam " & nZmRaz & " razení (časy sa nemenia). Prepočítajte dotknuté mesiace." & vbCrLf & strZm
+        If nZmDni > 20 Then PreparujDni = PreparujDni & "  ... ďalších " & (nZmDni - 20) & " dní" & vbCrLf
+        Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujDni", "INFO", "zmenené dni " & nZmDni & ", razenia " & nZmRaz)
+    End If
+    If nRucne > 0 Then
+        PreparujDni = PreparujDni & "SKONTROLUJTE v editore dňa: " & nRucne & " dní je ručne upravených alebo má razenia z iného zdroja, význam nových razení sa v nich neprispôsobil:" & vbCrLf & strRucne
+        If nRucne > 20 Then PreparujDni = PreparujDni & "  ... ďalších " & (nRucne - 20) & " dní" & vbCrLf
+    End If
+    If nNeda > 0 Then
+        PreparujDni = PreparujDni & "SKONTROLUJTE v editore dňa: " & nNeda & " dní sa nedalo znova spárovať:" & vbCrLf & strNeda
+        If nNeda > 20 Then PreparujDni = PreparujDni & "  ... ďalších " & (nNeda - 20) & " dní" & vbCrLf
+    End If
+    Exit Function
+Chyba:
+    PreparujDni = PreparujDni & "CHYBA párovania celého dňa: " & Err.Description & vbCrLf
+    Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujDni", "ERROR", Err.Description)
+End Function
+
+' Znova spáruje všetky dni mesiaca, v ktorých sú razenia z terminála alebo z klienta (na dni prijaté staršou verziou). Vráti report.
+Public Function PreparujMesiac(ByVal lRok As Long, ByVal lMes As Long) As String
+    Dim db As DAO.Database, rs As DAO.Recordset, dic As Object, strRep As String
+    On Error GoTo Chyba
+    Set db = CurrentDb
+    Set dic = CreateObject("Scripting.Dictionary")
+    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo, Datum FROM DochadzkaImport WHERE ZdrojZapisu = 'TERMINAL' AND Datum >= " & _
+                              mod_00_Common.SqlDatum(DateSerial(lRok, lMes, 1)) & " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(lRok, lMes + 1, 1)) & ";", dbOpenSnapshot)
+    Do While Not rs.EOF
+        dic(CStr(rs!OsobneCislo) & "|" & Format$(CDate(rs!Datum), "yyyy\-mm\-dd")) = 1
+        rs.MoveNext
+    Loop
+    rs.Close
+    strRep = PreparujDni(db, dic)
+    PreparujMesiac = "Mesiac " & lMes & "/" & lRok & ": skontrolovaných dní " & dic.Count & "." & vbCrLf & IIf(Len(strRep) > 0, strRep, "Význam razení sa nezmenil." & vbCrLf)
+    Exit Function
+Chyba:
+    PreparujMesiac = "CHYBA párovania mesiaca: " & Err.Description
+    Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujMesiac", "ERROR", Err.Description)
+End Function
+
+'===============================================================================
 ' Import súboru
 '===============================================================================
 Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecisto As Boolean = False, Optional ByVal bPrisne As Boolean = True) As String
@@ -645,7 +860,9 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Dim hdr As Object, hlav() As String, nH As Long, kolko As Long
     Dim r() As TRazenie, n As Long, nChybRiadkov As Long, nTvrde As Long
     Dim lMaxId As Long, strOrg As String, strOrgUlozena As String
-    Dim lastHash As Object, strVstup As String, strHash As String, nRetaz As Long, nMimo As Long, nPrvych As Long
+    Dim strVstup As String, strHash As String, nRetaz As Long, nMimo As Long, nPrvych As Long
+    Dim hashUser As Object, hashPid As Object, videnyUser As Object, predchodcovia As Object
+    Dim strPrev As String, strChybaRetaze As String, nDier As Long, nDierNove As Long, nOznac As Long
     Dim kl() As String, ix() As Long, db As DAO.Database, mapa As Object, kodDic As Object, oscDic As Object
     Dim bObed As Boolean, nImp As Long, nDup As Long, nErrIn As Long, lID As Long, strZar As String, dtLok As Date
     Dim colNazvy As Variant, c As Variant, strZn As String
@@ -764,8 +981,19 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         ImportujSubor = rep: Exit Function
     End If
 
-    ' --- hash reťaz po používateľovi (v poradí súboru) ---
-    Set lastHash = CreateObject("Scripting.Dictionary")
+    ' --- hash reťaz po používateľovi (pravidlá ako contract/tools/verify_export.py) ---
+    ' Chyby: nesedí hash záznamu, vetvenie, odkaz na iného používateľa alebo na neskorší záznam, GENESIS uprostred.
+    ' Chýbajúci predchodca uprostred súboru nie je chyba: razenie sa importuje a označí na kontrolu (Diera).
+    Set hashUser = CreateObject("Scripting.Dictionary")     ' record_hash -> používateľ
+    Set hashPid = CreateObject("Scripting.Dictionary")      ' record_hash -> punch_id
+    For i = 0 To n - 1
+        If Len(r(i).Chyba) = 0 Then
+            hashUser(r(i).RecHash) = r(i).UserUuid
+            hashPid(r(i).RecHash) = r(i).PunchID
+        End If
+    Next i
+    Set videnyUser = CreateObject("Scripting.Dictionary")   ' používatelia, ktorí už v súbore mali razenie
+    Set predchodcovia = CreateObject("Scripting.Dictionary") ' "používateľ|prev_hash" kvôli vetveniu
     For i = 0 To n - 1
         If Len(r(i).Chyba) = 0 Then
             strVstup = r(i).PrevHash & "|" & r(i).UserUuid & "|" & r(i).Kod & "|" & r(i).Smer & "|" & r(i).CasUtc & "|" & r(i).CasServer & "|" & r(i).ExterneID
@@ -776,16 +1004,34 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
                 nRetaz = nRetaz + 1
                 If nRetaz <= 5 Then Pis rep, "  hash záznamu NESEDÍ: punch_id " & r(i).PunchID
             End If
-            If lastHash.Exists(r(i).UserUuid) Then
-                If r(i).PrevHash <> lastHash(r(i).UserUuid) Then
-                    nRetaz = nRetaz + 1
-                    If nRetaz <= 5 Then Pis rep, "  reťaz sa nenadväzuje: punch_id " & r(i).PunchID
+            strPrev = LCase$(r(i).PrevHash)
+            strChybaRetaze = ""
+            If predchodcovia.Exists(r(i).UserUuid & "|" & strPrev) Then
+                strChybaRetaze = "vetvenie, dva záznamy s rovnakým predchodcom"
+            ElseIf strPrev = "genesis" Then
+                If videnyUser.Exists(r(i).UserUuid) Then strChybaRetaze = "začiatok reťaze uprostred"
+            ElseIf hashUser.Exists(strPrev) Then
+                If hashUser(strPrev) <> r(i).UserUuid Then
+                    strChybaRetaze = "predchodca patrí inému používateľovi"
+                ElseIf hashPid(strPrev) >= r(i).PunchID Then
+                    strChybaRetaze = "predchodca je neskorší záznam"
                 End If
+            ElseIf videnyUser.Exists(r(i).UserUuid) Then
+                r(i).Diera = True
+                nDier = nDier + 1
+                If nDier <= 5 Then Pis rep, "  chýba predchádzajúce razenie: punch_id " & r(i).PunchID
             Else
-                nPrvych = nPrvych + 1
-                If r(i).PrevHash <> "GENESIS" Then nMimo = nMimo + 1
+                nMimo = nMimo + 1
             End If
-            lastHash(r(i).UserUuid) = r(i).RecHash
+            If Len(strChybaRetaze) > 0 Then
+                nRetaz = nRetaz + 1
+                If nRetaz <= 5 Then Pis rep, "  reťaz sa nenadväzuje (" & strChybaRetaze & "): punch_id " & r(i).PunchID
+            End If
+            predchodcovia(r(i).UserUuid & "|" & strPrev) = True
+            If Not videnyUser.Exists(r(i).UserUuid) Then
+                videnyUser(r(i).UserUuid) = True
+                nPrvych = nPrvych + 1
+            End If
         End If
     Next i
     If nRetaz = 0 Then
@@ -794,6 +1040,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         Pis rep, "Hash reťaz: CHYBY " & nRetaz
         nTvrde = nTvrde + 1
     End If
+    If nDier > 0 Then Pis rep, "SKONTROLUJTE: pri " & nDier & " razeniach v súbore chýba predchádzajúce razenie. Import pokračuje, nové z nich sa označia na kontrolu."
     Pis rep, "Poznámka: nadväznosť na predchádzajúci import (posledný hash používateľa) sa zatiaľ nekontroluje."
 
     If nTvrde > 0 And bPrisne Then
@@ -869,6 +1116,10 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
             lID = mod_12_TerminalPriprava.PrijmiRazenie(r(i).ExterneID, NajdiOsobneCislo(r(i).Osc, oscDic), r(i).Lokalny, r(i).KodRazenia, strZar, r(i).Riadok, r(i).Overenie, r(i).DeviceID)
             If lID > 0 Then
                 nImp = nImp + 1
+                If r(i).Diera Then
+                    nDierNove = nDierNove + 1
+                    If mod_12_TerminalPriprava.OznacNaKontrolu(lID, "v súbore z terminálu chýbalo predchádzajúce razenie") Then nOznac = nOznac + 1
+                End If
             ElseIf lID = 0 Then
                 nDup = nDup + 1
                 If Len(r(i).Overenie) > 0 And r(i).Overenie <> "unverified" Then
@@ -886,6 +1137,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         Call mod_00_Common.SetNastavenie("TerminalPoslednePunchId", CStr(lMaxId), "Najvyššie punch_id z posledného importu z terminála")
     End If
     Pis rep, "Do fronty TerminalInbox: nových " & nImp & ", už existujúcich (external_id) " & nDup
+    If nDierNove > 0 Then Pis rep, "Na kontrolu označených " & nOznac & " z " & nDierNove & " nových razení s chýbajúcim predchodcom (vypíše ich kontrola pred uzávierkou)."
     If nOverZm > 0 Then Pis rep, "Overenie zariadenia sa zmenilo pri " & nOverZm & " už importovaných razeniach (vedúci ich potvrdil v termináli). Razenie ani výpočet sa nemenia."
     Pis rep, mod_12_TerminalPriprava.SpracujInbox()
     ' zneplatnenia, ktoré čakali na toto razenie (súbor voids_*.csv sa mohol importovať skôr)
@@ -1067,13 +1319,14 @@ Public Function SpracujZneplatnenia(Optional ByVal bPrepocitat As Boolean = Fals
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, st As String, strInfo As String, strOC As String, dDen As Date
     Dim nOK As Long, nUz As Long, nCaka As Long, nUzav As Long, nZle As Long, nVsetko As Long, dicMes As Object, k As Variant, part As Variant
-    Dim rep As String
+    Dim rep As String, dicDni As Object
 
     Set db = CurrentDb
     If Not mod_00_Common.TabulkaExistujeDB(db, "TerminalZneplatnenia") Then Exit Function
     If DCount("*", "TerminalZneplatnenia", "Stav IN ('CAKA','UZAVRETY')") = 0 Then Exit Function
     Call mod_01_SystemInit.MigrujDatovyModel(db)
     Set dicMes = CreateObject("Scripting.Dictionary")
+    Set dicDni = CreateObject("Scripting.Dictionary")
 
     Set rs = db.OpenRecordset("SELECT * FROM TerminalZneplatnenia WHERE Stav IN ('CAKA','UZAVRETY') ORDER BY ID;", dbOpenDynaset)
     Do While Not rs.EOF
@@ -1087,6 +1340,7 @@ Public Function SpracujZneplatnenia(Optional ByVal bPrepocitat As Boolean = Fals
                 rs!Stav = "APLIKOVANE": rs!Chyba = IIf(Len(strInfo) > 0, Left$(strInfo, 255), Null): rs!DatumSpracovania = Now
                 rs.Update
                 dicMes(strOC & "|" & Year(dDen) & "|" & Month(dDen)) = 1
+                dicDni(strOC & "|" & Format$(dDen, "yyyy\-mm\-dd")) = 1
                 nOK = nOK + 1
             Case "UZ"
                 rs.Edit
@@ -1113,6 +1367,9 @@ Public Function SpracujZneplatnenia(Optional ByVal bPrepocitat As Boolean = Fals
         rs.MoveNext
     Loop
     rs.Close
+
+    ' zneplatnené razenie už deň neovplyvňuje: ostatné razenia dňa sa spárujú bez neho (napr. omylom zarazený príchod po odchode)
+    rep = rep & PreparujDni(db, dicDni)
 
     If bPrepocitat Then
         For Each k In dicMes.Keys
@@ -1582,7 +1839,7 @@ End Function
 Private Function OdstranBezOtazky(ByRef db As DAO.Database) As String
     Dim v As Variant, rep As String, n As Long, bZostali As Boolean
     On Error GoTo Chyba
-    For Each v In Array("DochadzkaImport", "DochadzkaDni", "DochadzkaIntervaly", "DochadzkaMesiacSumar", "DochadzkaAnomalie", "DochadzkaAutoOpravy", "TerminalInbox", "TerminalZneplatnenia", "ZamestnanciFondy", "Zamestnanci")
+    For Each v In Array("DochadzkaImport", "DochadzkaDni", "DochadzkaIntervaly", "DochadzkaMesiacSumar", "DochadzkaAnomalie", "DochadzkaAutoOpravy", "TerminalInbox", "TerminalZneplatnenia", "ZamestnanciFondy", "NadcasPrikazy", "NadcasDni", "NadcasMesiac", "NadcasVykaz", "NVVklady", "NVPreplatenia", "NVMesiac", "NVPohyby", "Zamestnanci")
         If mod_00_Common.TabulkaExistujeDB(db, CStr(v)) Then
             If mod_00_Common.PoleExistujeDB(db, CStr(v), "OsobneCislo") Then
                 db.Execute "DELETE FROM " & CStr(v) & " WHERE OsobneCislo LIKE '90000??'", dbFailOnError

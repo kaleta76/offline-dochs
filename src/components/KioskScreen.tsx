@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Briefcase,
   CheckCircle2,
@@ -10,9 +10,12 @@ import {
   LogIn,
   LogOut,
   Nfc,
+  Smartphone,
   Stethoscope,
   Users,
   Utensils,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,13 +35,17 @@ import {
   type PinLoggedIn,
   type PinSealed,
 } from "@/components/KioskPin";
+import { KioskApprovals } from "@/components/KioskApprovals";
 import { KioskForgot } from "@/components/KioskForgot";
 import { KioskMonth } from "@/components/KioskMonth";
+import { KioskPhone } from "@/components/KioskPhone";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
+  kioskApprovalInfo,
   kioskLoginPunch,
   kioskTap,
   kioskUnverifiedList,
+  type KioskApprovalInfo,
   type KioskIdentity,
   type KioskTap,
   type KioskUnverifiedItem,
@@ -53,11 +60,15 @@ import {
   subscribeKioskQueue,
   triggerKioskSync,
 } from "@/lib/kiosk-queue";
+import { kioskPunchLabeler } from "@/lib/kiosk-month";
+import { terminalActions, type TerminalAction, type TerminalIcon } from "@/lib/terminal-actions";
 import {
-  DEFAULT_TERMINAL_ACTIONS,
-  type TerminalAction,
-  type TerminalIcon,
-} from "@/lib/terminal-actions";
+  SOUND_LABELS,
+  cycleSoundLevel,
+  playSound,
+  soundForTransition,
+  useSoundLevel,
+} from "@/lib/kiosk-sound";
 import { useKioskDevice } from "@/lib/use-kiosk-device";
 import { useOfflinePinKey } from "@/lib/use-offline-pin-key";
 
@@ -78,16 +89,18 @@ type LastPunch = Extract<KioskTap, { known: true }>["lastPunch"];
 
 interface KnownScreen {
   kind: "known";
-  /** Odtlačok priloženej karty; po prihlásení PIN-om (`login`) a po PIN-e bez siete (`offline`) ho niet. */
+  /** Odtlačok priloženej karty; po prihlásení mobilom alebo PIN-om (`login`) a po PIN-e bez siete (`offline`) ho niet. */
   fp: string | null;
   sapId: string;
   last: LastPunch;
   /** Má držiteľ karty kiosk PIN (z odpovede servera); null = nevieme. */
   hasPin: boolean | null;
-  /** Vstupenka po prihlásení PIN-om: razenie ide priamo na server (nie cez frontu). */
+  /** Vstupenka po prihlásení mobilom alebo PIN-om: razenie ide priamo na server (nie cez frontu). */
   login: { loginId: string } | null;
   /** Nepotvrdené razenia zamestnanca (PIN bez siete, ktorý server neprijal); null = žiadne alebo ešte nevieme. */
   unverified: KioskUnverifiedItem[] | null;
+  /** Schvaľovanie na kiosku (migrácia 0037): len držiteľ karty, ktorý má tím; null = nemá alebo ešte nevieme. */
+  approval?: KioskApprovalInfo | null;
   /** PIN zadaný bez siete: zapečatená dávka čaká na razenie, ktoré sa uloží do fronty (migrácia 0028). */
   offline: { sealed: string; clientUuid: string } | null;
 }
@@ -99,7 +112,9 @@ type Screen =
   | { kind: "unverified"; from: KnownScreen; items: KioskUnverifiedItem[] }
   | { kind: "forgot"; from: KnownScreen }
   | { kind: "month"; from: KnownScreen }
+  | { kind: "approvals"; from: KnownScreen }
   | { kind: "pin"; flow: PinFlowKind }
+  | { kind: "phone" }
   | { kind: "pin-set"; fp: string; sapId: string }
   | { kind: "unknown"; claimCode: string; expiresAt: string; short: string }
   | { kind: "unknown-offline"; short: string }
@@ -133,9 +148,6 @@ const identityOf = (s: KnownScreen): KioskIdentity | null =>
   s.fp !== null ? { fp: s.fp } : s.login ? { loginId: s.login.loginId } : null;
 
 const timeOf = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
-
-const actionLabel = (code: string, dir: string) =>
-  DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === dir)?.label ?? code;
 
 const readStore = (key: string): string | null => {
   try {
@@ -302,6 +314,27 @@ function RevokedNotice({
   );
 }
 
+/** Hlasitosť zvukových odoziev: len na tomto zariadení (pozri kiosk-sound.ts). Ťuknutie prepína potichu, stredne, hlasno, vypnuté. */
+function SoundToggle() {
+  const level = useSoundLevel();
+  const Icon = level === 0 ? VolumeX : Volume2;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      data-testid="sound-toggle"
+      aria-label={`Zvuk: ${SOUND_LABELS[level]}. Ťuknutím zmeníte hlasitosť.`}
+      onClick={() => {
+        const next = cycleSoundLevel();
+        playSound("card", next);
+      }}
+    >
+      <Icon className="mr-1 h-4 w-4" aria-hidden />
+      Zvuk: {SOUND_LABELS[level]}
+    </Button>
+  );
+}
+
 /**
  * Obrazovka kiosku (/kiosk): zamestnanec priloží kartu, ukáže sa jeho osobné číslo a razenie sa zapíše až ťuknutím na tlačidlo.
  * Kiosk nemá účet ani reláciu (kľúč zariadenia, lokálna kópia kariet, pozri use-kiosk-device.ts). Razenie sa najprv uloží do
@@ -310,6 +343,9 @@ function RevokedNotice({
 export function KioskScreen({ createSocket }: { createSocket?: (url: string) => SocketLike } = {}) {
   const device = useKioskDevice();
   const queue = useSyncExternalStore(subscribeKioskQueue, getKioskQueueStatus, getKioskQueueStatus);
+  // Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035); bez nej pevné menu ako doteraz.
+  const actions = useMemo(() => terminalActions(device.terminalConfig), [device.terminalConfig]);
+  const labelFor = useMemo(() => kioskPunchLabeler(device.terminalConfig), [device.terminalConfig]);
   const deviceRef = useRef(device);
   useEffect(() => {
     deviceRef.current = device;
@@ -341,6 +377,14 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     return () => clearTimeout(t);
   }, [screen]);
 
+  // Zvuková odozva na zmenu obrazovky (karta, razenie, chyba); nikdy nezdrží ani nepokazí razenie.
+  const lastKind = useRef<string>(screen.kind);
+  useEffect(() => {
+    const sound = soundForTransition(lastKind.current, screen.kind);
+    lastKind.current = screen.kind;
+    if (sound) playSound(sound);
+  }, [screen]);
+
   // Nepotvrdené razenia zamestnanca (len informácia navyše: bez servera sa nezobrazia). Výsledok staršieho dopytu obrazovku neprepíše.
   const fetchUnverified = useCallback((identity: KioskIdentity, n: number) => {
     const key = deviceRef.current.key;
@@ -359,6 +403,17 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             : "loginId" in mine && mine.loginId === identity.loginId);
         return same ? { ...s, unverified: items } : s;
       });
+    });
+  }, []);
+
+  // Má držiteľ karty tím a čakajúce žiadosti? Len informácia navyše; server bez migrácie 0037 alebo výpadok tlačidlo neukáže.
+  const fetchApproval = useCallback((fp: string, n: number) => {
+    const key = deviceRef.current.key;
+    if (!key) return;
+    void kioskApprovalInfo(key, fp).then((res) => {
+      if (n !== seq.current || !res.ok || !res.value.approver) return;
+      const approval = res.value;
+      setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, approval } : s));
     });
   }, []);
 
@@ -389,9 +444,23 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           offline: null,
         });
         fetchUnverified({ fp }, n);
+        fetchApproval(fp, n);
         // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
         void kioskTap(d.key, fp).then((tap) => {
-          if (n !== seq.current || !tap.ok || !tap.value.known) return;
+          if (!tap.ok) return;
+          if (!tap.value.known) {
+            // Server kartu už nepozná (napr. ju správca zrušil): kópia zoznamu je stará. Obnoví sa hneď a tlačidlá zmiznú.
+            d.refreshCards();
+            if (n !== seq.current) return;
+            const { claimCode, expiresAt } = tap.value;
+            setScreen((s) =>
+              s.kind === "known" && s.fp === fp
+                ? { kind: "unknown", claimCode, expiresAt, short }
+                : s,
+            );
+            return;
+          }
+          if (n !== seq.current) return;
           const { lastPunch: last, hasPin } = tap.value;
           setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
         });
@@ -415,6 +484,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           offline: null,
         });
         fetchUnverified({ fp }, n);
+        fetchApproval(fp, n);
       } else {
         setScreen({
           kind: "unknown",
@@ -424,7 +494,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         });
       }
     },
-    [fetchUnverified],
+    [fetchUnverified, fetchApproval],
   );
 
   const { reader, connect } = useKioskReader(handleCard, createSocket);
@@ -586,6 +656,8 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   }, []);
 
   const serverDown = device.serverReachable === false || queue.failures > 0;
+  // Mobil (migrácia 0038) potrebuje server; bez spojenia ostáva karta a PIN.
+  const phoneAvailable = device.snapshot?.phoneLogin === true && device.serverReachable !== false;
   // PIN sa overuje na serveri, preto sa ponúka len keď organizácia prihlásenie PIN-om zapla a server odpovedá.
   const pinAvailable = device.snapshot?.pinLogin === true && device.serverReachable !== false;
   // Bez servera sa PIN ponúka, keď kiosk má verejný kľúč servera: PIN sa zapečatí a server ho overí dodatočne (migrácia 0028).
@@ -606,6 +678,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     <main
       className="kiosk-no-cursor flex min-h-screen flex-col bg-background text-foreground"
       data-testid="kiosk"
+      onPointerDownCapture={(e) => {
+        const button = (e.target as Element | null)?.closest?.("button");
+        if (button && !button.disabled) playSound("tap");
+      }}
     >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
         <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
@@ -678,20 +754,39 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               {now?.toLocaleDateString("sk-SK", { weekday: "long", day: "numeric", month: "long" })}
             </div>
             <ReaderLine reader={reader} onConnect={connect} />
-            {(pinAvailable || offlinePinAvailable) && (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => {
-                  seq.current += 1;
-                  setScreen({ kind: "pin", flow: "login" });
-                }}
-              >
-                <KeyRound className="mr-2 h-5 w-5" aria-hidden />
-                Zabudnutá karta
-              </Button>
-            )}
+            <div className="flex flex-wrap justify-center gap-3">
+              {phoneAvailable && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "phone" });
+                  }}
+                >
+                  <Smartphone className="mr-2 h-5 w-5" aria-hidden />
+                  Prihlásiť mobilom
+                </Button>
+              )}
+              {(pinAvailable || offlinePinAvailable) && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "pin", flow: "login" });
+                  }}
+                >
+                  <KeyRound className="mr-2 h-5 w-5" aria-hidden />
+                  Zabudnutá karta
+                </Button>
+              )}
+            </div>
           </div>
+        )}
+
+        {device.phase === "active" && screen.kind === "phone" && device.key && (
+          <KioskPhone deviceKey={device.key} onLoggedIn={onLoggedIn} onExit={exitToIdle} />
         )}
 
         {device.phase === "active" && screen.kind === "pin" && device.key && (
@@ -714,6 +809,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             identity={subIdentity}
             sapId={screen.from.sapId}
             items={screen.items}
+            labelFor={labelFor}
             onBack={(remaining) =>
               setScreen({ ...screen.from, unverified: remaining.length > 0 ? remaining : null })
             }
@@ -723,6 +819,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
 
         {device.phase === "active" && screen.kind === "forgot" && device.key && subIdentity && (
           <KioskForgot
+            actions={actions}
             deviceKey={device.key}
             identity={subIdentity}
             sapId={screen.from.sapId}
@@ -733,6 +830,8 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
 
         {device.phase === "active" && screen.kind === "month" && device.key && subIdentity && (
           <KioskMonth
+            actions={actions}
+            labelFor={labelFor}
             deviceKey={device.key}
             identity={subIdentity}
             sapId={screen.from.sapId}
@@ -740,6 +839,20 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             onExit={exitToIdle}
           />
         )}
+
+        {device.phase === "active" &&
+          screen.kind === "approvals" &&
+          device.key &&
+          screen.from.fp !== null && (
+            <KioskApprovals
+              deviceKey={device.key}
+              fp={screen.from.fp}
+              sapId={screen.from.sapId}
+              labelFor={labelFor}
+              onBack={() => setScreen(screen.from)}
+              onExit={exitToIdle}
+            />
+          )}
 
         {device.phase === "active" && screen.kind === "pin-set" && device.key && (
           <KioskPinFlow
@@ -768,7 +881,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </div>
               {screen.last && (
                 <div className="mt-1 text-lg text-muted-foreground" data-testid="last-punch">
-                  Posledné razenie: {actionLabel(screen.last.code, screen.last.direction)}{" "}
+                  Posledné razenie: {labelFor(screen.last.code, screen.last.direction)}{" "}
                   {timeOf(new Date(screen.last.clientTime))}
                 </div>
               )}
@@ -799,7 +912,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {DEFAULT_TERMINAL_ACTIONS.map((a, i) => {
+              {actions.map((a, i) => {
                 const Icon = ICONS[a.icon];
                 const cls =
                   a.icon === "in"
@@ -855,7 +968,22 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                   Zabudnuté razenie
                 </Button>
               )}
-              {pinAvailable && screen.fp !== null && screen.hasPin === false && (
+              {device.serverReachable !== false &&
+                screen.fp !== null &&
+                screen.approval?.hasPin && (
+                  <Button
+                    disabled={busy}
+                    data-testid="open-approvals"
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "approvals", from: screen });
+                    }}
+                  >
+                    Schvaľovanie ({screen.approval.pending})
+                  </Button>
+                )}
+              {((pinAvailable && screen.fp !== null && screen.hasPin === false) ||
+                (device.serverReachable !== false && screen.approval?.hasPin === false)) && (
                 <Button
                   variant="ghost"
                   disabled={busy}
@@ -942,10 +1070,13 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             </span>
           )}
         </div>
-        <div className="text-muted-foreground">
-          {device.phase === "active" && reader.connection === "connected"
-            ? "Čítačka pripojená"
-            : ""}
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground">
+            {device.phase === "active" && reader.connection === "connected"
+              ? "Čítačka pripojená"
+              : ""}
+          </span>
+          {device.phase === "active" && <SoundToggle />}
         </div>
       </footer>
     </main>

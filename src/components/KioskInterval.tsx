@@ -53,7 +53,8 @@ const shownOf = (digits: string) =>
     : `${digits.slice(0, -2) || ""}${digits.length > 2 ? ":" : ""}${digits.slice(-2)}`;
 
 /** Prerušenia z tlačidiel kiosku (všetko okrem práce). */
-const INTERRUPTIONS: TerminalAction[] = DEFAULT_TERMINAL_ACTIONS.filter((a) => a.code !== "WORK");
+const interruptionsOf = (actions: readonly TerminalAction[]) =>
+  actions.filter((a) => a.code !== "WORK");
 
 interface Props {
   deviceKey: string;
@@ -66,9 +67,12 @@ interface Props {
   onExit: () => void;
   rpc?: KioskRpc | undefined;
   now?: (() => Date) | undefined;
+  /** Tlačidlá kiosku (z konfigurácie z Accessu, inak pevné menu). */
+  actions?: readonly TerminalAction[] | undefined;
 }
 
 export function KioskInterval({
+  actions = DEFAULT_TERMINAL_ACTIONS,
   deviceKey,
   identity,
   sapId,
@@ -224,7 +228,7 @@ export function KioskInterval({
         <>
           <p className="text-2xl font-bold">Aké prerušenie to bolo?</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {INTERRUPTIONS.map((a) => (
+            {interruptionsOf(actions).map((a) => (
               <Button
                 key={a.code}
                 variant="outline"

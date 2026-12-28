@@ -22,7 +22,9 @@ HLAVICKA = "DOCHSRZN;1"
 KONIEC = "#END"
 PRIPONA = ".rzn"
 MAX_BAJTOV = 2048
-KODY = ("WORK", "DOCTOR", "TRIP", "FAMILY", "LEAVE", "SICK", "PRIV", "ERRAND")
+# Kód razenia je ľubovoľný text tohto tvaru: zoznam kódov určuje HR (TerminalMapaKodov, konfigurácia tlačidiel), nie protokol.
+RE_KOD = re.compile(r"^[A-Z][A-Z0-9_]{0,19}\Z")
+KODY = ("WORK", "DOCTOR", "TRIP", "FAMILY", "LEAVE", "SICK", "PRIV", "ERRAND", "LUNCH")   # bežné kódy, len pre skúšky
 SMERY = ("IN", "OUT")
 POVINNE = ("id", "oc", "login", "pc", "kod", "smer", "cas", "utc", "odlozene", "klient")
 
@@ -138,8 +140,8 @@ def rozober(obsah, nazov=None):
         raise ChybaRazenia("HODNOTA", "login má neplatné znaky alebo dĺžku")
     if not RE_PC.match(v["pc"]):
         raise ChybaRazenia("HODNOTA", "pc má neplatné znaky alebo dĺžku")
-    if v["kod"] not in KODY:
-        raise ChybaRazenia("HODNOTA", f"kód '{v['kod']}' nie je zo zoznamu {', '.join(KODY)}")
+    if not RE_KOD.match(v["kod"]):
+        raise ChybaRazenia("HODNOTA", "kód má byť 1 až 20 veľkých písmen, číslic alebo podčiarkovníkov a začínať písmenom")
     if v["smer"] not in SMERY:
         raise ChybaRazenia("HODNOTA", "smer musí byť IN alebo OUT")
     if v["odlozene"] not in ("0", "1"):
@@ -206,7 +208,7 @@ def zle_vzory():
     return [
         ("zle_bez_konca_" + ok_nazov, z.replace("#END\r\n", "").encode("ascii")),
         ("zle_hlavicka_" + ok_nazov, z.replace("DOCHSRZN;1", "DOCHSRZN;2").encode("ascii")),
-        ("zle_kod_" + ok_nazov, z.replace("kod=WORK", "kod=NIECO").encode("ascii")),
+        ("zle_kod_" + ok_nazov, z.replace("kod=WORK", "kod=nieco").encode("ascii")),
         ("zle_smer_" + ok_nazov, z.replace("smer=IN", "smer=VON").encode("ascii")),
         ("zle_cas_" + ok_nazov, z.replace("cas=2026-11-03T07:31:12", "cas=2026-13-03T07:31:12").encode("ascii")),
         ("zle_utc_posun_" + ok_nazov, z.replace("utc=2026-11-03T06:31:12", "utc=2026-11-03T04:31:12").encode("ascii")),
@@ -245,9 +247,12 @@ def novy_pocet_neuspechov(doteraz, vysledok):
 
 
 HLAVICKA_KONFIGU = "DOCHSKLIENT;1"
-KODY_TLACIDIEL = tuple(k for k in KODY if k != "WORK")
 MAX_TLACIDIEL = 12
 MAX_TEXT_TLACIDLA = 24
+
+
+def je_kod_tlacidla(kod):
+    return bool(RE_KOD.match(kod)) and kod != "WORK"
 
 
 def rozober_konfig(obsah):
@@ -257,8 +262,8 @@ def rozober_konfig(obsah):
     vytvorene = text hodnoty (alebo ""), preskocene = čísla chybných riadkov (od 1). Vráti None, ak súbor nie je konfigurácia
     (prvý riadok nie je presne DOCHSKLIENT;1 alebo posledný neprázdny riadok nie je presne #END).
     Pravidlá: riadky CRLF aj LF; riadok sa orezáva len o medzery; prázdny riadok sa ignoruje; riadok bez "=" sa preskočí;
-    neznámy kľúč sa ignoruje; tlacidlo=poradie;KOD;text;ikona musí mať presne 4 polia, poradie 1 až 4 číslice, KOD zo zoznamu
-    prerušení (nie WORK; ten istý kód môže mať viac tlačidiel), text 1 až 24 znakov bez riadiacich znakov; ikona sa ignoruje.
+    neznámy kľúč sa ignoruje; tlacidlo=poradie;KOD;text;ikona musí mať presne 4 polia, poradie 1 až 4 číslice, KOD musí mať
+    tvar kódu (RE_KOD, nie WORK; ten istý kód môže mať viac tlačidiel), text 1 až 24 znakov bez riadiacich znakov; ikona sa ignoruje.
     Chybný riadok sa preskočí a konfigurácia platí ďalej; tlačidlá nad MAX_TLACIDIEL sa zahodia (nie sú chybné).
     """
     if isinstance(obsah, bytes):
@@ -293,7 +298,7 @@ def rozober_konfig(obsah):
         elif kluc == "tlacidlo":
             polia = hodnota.split(";")
             text = polia[2].strip(" ") if len(polia) == 4 else ""
-            if (len(polia) != 4 or not re.match(r"^[0-9]{1,4}$", polia[0].strip(" ")) or polia[1].strip(" ") not in KODY_TLACIDIEL
+            if (len(polia) != 4 or not re.match(r"^[0-9]{1,4}$", polia[0].strip(" ")) or not je_kod_tlacidla(polia[1].strip(" "))
                     or not 1 <= len(text) <= MAX_TEXT_TLACIDLA or any(ord(z) < 32 for z in text)):
                 preskocene.append(i + 1)
             else:
@@ -313,7 +318,7 @@ def _razenia_dna(razenia):
                 continue
         except ChybaRazenia:
             continue
-        if kod in KODY and smer in SMERY:
+        if RE_KOD.match(kod) and smer in SMERY:
             platne.append((utc, cas, kod, smer))
     return platne
 

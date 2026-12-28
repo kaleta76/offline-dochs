@@ -26,7 +26,7 @@ u 9000001).
 ## Postup A: iba Access (bez terminála)
 
 1. Nainštalovať balík 2.11.1 (priečinok `access/` v tomto repozitári; 2.10.2 stačí, ak zneplatnenia a overenie zariadení netestujete), otvoriť konzolu, karta 7 Exporty, **Samočinný test terminála**.
-2. Keď sa opýta na súbor, vybrať `terminal_test_2026-10.csv`; ostrý import potvrdiť (najlepšie na kópii databázy).
+2. Keď sa opýta na súbor, vybrať `terminal_test_2026-10.csv`; ostrý import potvrdiť (najlepšie na kópii databázy). Kópia databázy musí ležať v dôveryhodnom umiestnení Accessu (napr. priečinok `hr\`), inak Access zablokuje VBA a import sa nespustí.
 3. Vznikne `terminal_test_report.txt` a `terminal_test_access_vysledky.csv`.
 4. Porovnanie s očakávaným výsledkom enginu:
    `python3 -I porovnaj.py --terminal ocakavane_saldo_2026-10.csv --access terminal_test_access_vysledky.csv --popis popis_2026-10.json`
@@ -65,6 +65,10 @@ prevodník `contract/scenare/z_accessu.py`: z `dochs_test_sample.json`, ktorý A
 a súbor Accessových sald na porovnanie (`porovnaj.py --iba-osoby-z-accessu`). Celý postup vrátane registrácie testovacej organizácie, importu
 konfigurácie, cesty späť do Accessu a upratania je v [`TESTOVACI-SCENAR-SKUTOCNE-DATA.md`](TESTOVACI-SCENAR-SKUTOCNE-DATA.md).
 Výstupy obsahujú skutočné osobné čísla: nepatria do repozitára.
+
+## Súbory exportu z aplikácie (BOM)
+
+Export razení (CSV) je podľa kontraktu UTF-8 **s BOM**; kontrolný súčet v pätičke (`#END;…;sha256=…`) sa počíta z tela **bez BOM** (pozri `contract/README.md`). Pri vlastnej kontrole alebo skripte teda BOM na začiatku súboru nie je chyba, len sa pri výpočte SHA-256 neráta.
 
 ## Bezpečnosť testovacieho importu
 

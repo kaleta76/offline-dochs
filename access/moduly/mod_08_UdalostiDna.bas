@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.5.1
+'@Verzia 1.7.0
 Option Compare Database
 Option Explicit
 
@@ -18,6 +18,8 @@ Option Explicit
 '     K prerušenia ho uzavrie a práca sa obnoví (návrat do práce).
 '   - Dvojica Z1+Zx v rovnakej minúte (mzdová šablóna z Ordata) = celodenné prerušenie,
 '     práca sa nezapisuje, nepočíta sa dvakrát.
+'   - Nadčas (č. 3) nie je prerušenie práce: odchod ho riadne ukončí, aj keď začal v tej istej minúte ako príchod. Bez príkazu sa
+'     počíta ako práca (okno práce), s príkazom celý (NastavNadcasDna); uznaný nadčas oddeľuje mod_24_Nadcas.
 '   - Otvorené prerušenie sa implicitne uzavrie príchodom, odchodom alebo iným prerušením.
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
@@ -30,6 +32,7 @@ Option Explicit
 ' - SumarDna(r, fond, odpr, prek)        : Odpracované a započítané prekážky dňa (vrátane auto-obeda a režimu razeného obeda).
 ' - UplatniZaokruhlenie(r)               : Zaokrúhli prvý razený príchod a posledný razený odchod dňa (ak je zapnuté).
 ' - ZaokruhliCas(cas, krok, smer)        : Zaokrúhli minúty od polnoci na násobok kroku (nahor / nadol / najbližší).
+' - NastavNadcasDna(...)                 : Platí v počítaný deň (alebo deň predtým) príkaz na nadčas? Po výpočte vrátiť False.
 ' - NacitajKontextMesiaca(...)           : Typ dňa a fond pre každý deň mesiaca.
 ' - NastaveniaZamestnanca(...)           : Priradený fond/šablóna/kalendár platný pre mesiac.
 ' - FondZamestnanca(...)                 : Priemerný denný fond zamestnanca v mesiaci (vrátane úväzku).
@@ -44,7 +47,8 @@ Public Type TUdalost
     Cas As Long           ' minúty od polnoci
     Smer As String        ' "Z" / "K"
     Cislo As Long         ' číslo prerušenia (1 = pracovná doba)
-    Zdroj As Long         ' 0 = razenie, 1 = automatická oprava, 2 = automatický koniec prerušenia (bez návratu do práce)
+    Zdroj As Long         ' 0 = razenie, 1 = automatická oprava, 2 = automatický koniec prerušenia (bez návratu do práce),
+                          ' 3 = rozdelenie nariadeného nadčasu o polnoci (mod_24_Nadcas)
     ID As Long            ' ID v DochadzkaImport (alebo v DochadzkaAutoOpravy pre Zdroj > 0)
 End Type
 
@@ -81,9 +85,15 @@ End Type
 Public Type TKontextMesiaca
     Fond(1 To 31) As Long     ' denný fond v minútach (0 = nepracovný deň/sviatok)
     Typ(1 To 31) As String    ' typ dňa: PP, PV, VN, SP, ...
-    Sviatok(1 To 31) As Boolean
+    Sviatok(1 To 31) As Boolean        ' voľný deň - sviatok (fond 0)
+    PriplatokSviatok(1 To 31) As Boolean  ' za nariadenú prácu patrí príplatok za sviatok (aj v pracovný deň)
     PocetDni As Long
 End Type
+
+' --- príkaz na nadčas platný pre práve počítaný deň ---
+Private mNadcasPrikaz As Boolean
+Private mNadcasPredosly As Boolean     ' príkaz platil deň predtým (nadčas pokračuje od 0:00)
+Private mNadcasObed As Boolean         ' odpočítať prestávku aj vo voľný deň
 
 ' --- cache parametrov ---
 Private mNacitane As Boolean
@@ -490,6 +500,31 @@ End Function
 Public Function NacitajUdalosti(ByRef db As DAO.Database, ByVal strOC As String, ByVal dOd As Date, ByVal dDoExkl As Date, _
                                 ByRef u() As TUdalost, Optional ByVal bVratAutoOpravy As Boolean = True) As Long
     On Error GoTo Chyba
+    Dim n As Long, i As Long, m As Long
+    ' o deň viac na oboch stranách: nariadený nadčas môže prejsť cez polnoc na hranici mesiaca
+    n = NacitajRozsah(db, strOC, DateAdd("d", -1, dOd), DateAdd("d", 1, dDoExkl), u, bVratAutoOpravy)
+    If n > 0 Then
+        m = mod_24_Nadcas.SpojPolnoc(db, strOC, u, n)
+        If m > n Then Call ZoradUdalosti(u, m)
+        n = m
+    End If
+    m = 0
+    For i = 1 To n
+        If u(i).Datum >= dOd And u(i).Datum < dDoExkl Then
+            m = m + 1
+            If m < i Then u(m) = u(i)
+        End If
+    Next i
+    NacitajUdalosti = m
+    Exit Function
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_08_UdalostiDna.NacitajUdalosti", "ERROR", Err.Description, "OC=" & strOC)
+    NacitajUdalosti = 0
+End Function
+
+Private Function NacitajRozsah(ByRef db As DAO.Database, ByVal strOC As String, ByVal dOd As Date, ByVal dDoExkl As Date, _
+                               ByRef u() As TUdalost, ByVal bVratAutoOpravy As Boolean) As Long
+    On Error GoTo Chyba
     Dim rs As DAO.Recordset, n As Long, sSmer As String, lC As Long, lK As Long, lCas As Long
     Dim dicKod As Object, strSQL As String
 
@@ -549,11 +584,11 @@ Public Function NacitajUdalosti(ByRef db As DAO.Database, ByVal strOC As String,
     End If
 
     If n > 0 Then Call ZoradUdalosti(u, n)
-    NacitajUdalosti = n
+    NacitajRozsah = n
     Exit Function
 Chyba:
-    Call mod_00_Common.ZapisLog("mod_08_UdalostiDna.NacitajUdalosti", "ERROR", Err.Description, "OC=" & strOC)
-    NacitajUdalosti = 0
+    Call mod_00_Common.ZapisLog("mod_08_UdalostiDna.NacitajRozsah", "ERROR", Err.Description, "OC=" & strOC)
+    NacitajRozsah = 0
 End Function
 
 '-------------------------------------------------------------------------------
@@ -660,7 +695,7 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
 
     For i = i0 To i1
         cas = u(i).Cas: c = u(i).Cislo: smer = u(i).Smer: zd = u(i).Zdroj
-        bAuto = (zd <> 0)
+        bAuto = (zd = 1 Or zd = 2)
         idx = c
         If idx < 0 Or idx > 255 Then idx = 255
 
@@ -690,7 +725,11 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
 
         ElseIf c = 1 And smer = "K" Then
             ' ---------------- ODCHOD ----------------
-            If bPraca Then
+            If bPr And lPrC = CISLO_NADCAS Then
+                ' nadčas sa bežne končí odchodom; príchod v tej istej minúte ho neruší
+                Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
+                bPr = False: bPraca = False: bWret = False
+            ElseIf bPraca Then
                 If Not (bPr And lPrZ = lWz) Then
                     Call PridajInterval(r, 1, lWz, cas, bWzAuto, bAuto, bWzRes, True)
                 End If
@@ -732,7 +771,7 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
             ' ---------------- KONIEC PRERUŠENIA ----------------
             If bPr And lPrC = c Then
                 Call PridajInterval(r, c, lPrZ, cas, bPrAuto, bAuto)
-                If zd <> 2 Then
+                If zd <> 2 And zd <> 3 Then
                     If Not bPraca Then
                         bPraca = True: lWz = cas: bWzAuto = bAuto: bWret = True: bWzRes = True
                     ElseIf lPrZ = lWz Then
@@ -766,12 +805,23 @@ Dalsi:
 End Sub
 
 '-------------------------------------------------------------------------------
+' Príkaz na nadčas pre nasledujúci výpočet dňa (mod_24_Nadcas.NastavDen). Po skončení cyklu vrátiť všetko na False.
+'-------------------------------------------------------------------------------
+Public Sub NastavNadcasDna(ByVal bPrikaz As Boolean, ByVal bPredosly As Boolean, ByVal bObed As Boolean)
+    mNadcasPrikaz = bPrikaz
+    mNadcasPredosly = bPredosly
+    mNadcasObed = (bPrikaz And bObed)
+End Sub
+
+'-------------------------------------------------------------------------------
 ' Započítané trvanie intervalu: práca sa oreže oknom práce; celodenná prekážka sa započíta ako denný fond.
 '-------------------------------------------------------------------------------
 Public Function TrvanieIntervalu(ByVal lCislo As Long, ByVal lZ As Long, ByVal lK As Long, ByVal lFond As Long) As Long
     Dim a As Long, b As Long, t As Long
     If lK <= lZ Then Exit Function
-    If lCislo = 1 Then
+    If lCislo = CISLO_NADCAS And (mNadcasPrikaz Or (mNadcasPredosly And lZ = 0)) Then
+        TrvanieIntervalu = lK - lZ                  ' nariadený nadčas sa neorezáva oknom ani hranicou celého dňa
+    ElseIf lCislo = 1 Or lCislo = CISLO_NADCAS Then
         a = lZ: b = lK
         If a < PrmOknoOd() Then a = PrmOknoOd()
         If b > PrmOknoDo() Then b = PrmOknoDo()
@@ -795,8 +845,8 @@ Public Sub SumarDna(ByRef r As TVysledokDna, ByVal lFond As Long, ByRef lOdpr As
     lOdpr = 0: lPrek = 0
     For i = 1 To r.nIv
         Select Case r.Iv(i).Cislo
-            Case 1
-                lOdpr = lOdpr + TrvanieIntervalu(1, r.Iv(i).Zac, r.Iv(i).Kon, lFond)
+            Case 1, CISLO_NADCAS
+                lOdpr = lOdpr + TrvanieIntervalu(r.Iv(i).Cislo, r.Iv(i).Zac, r.Iv(i).Kon, lFond)
             Case 7
                 bObed = True
                 If r.Iv(i).Kon > r.Iv(i).Zac Then lObedSkut = lObedSkut + (r.Iv(i).Kon - r.Iv(i).Zac)
@@ -811,7 +861,7 @@ Public Sub SumarDna(ByRef r As TVysledokDna, ByVal lFond As Long, ByRef lOdpr As
     ' Bez takého prerušenia je základ rovný odpracovanému času, ako doteraz.
     lZaklad = lOdpr + lPrekZakl
     ' Prah (parameter Obed od) platí od uvedenej hodnoty vrátane: pri 360 min už 6:00 práce obed zahŕňa, 5:59 ešte nie.
-    If mObedAktivny And lFond > 0 And lZaklad >= mObedLimit And Not bObed Then
+    If mObedAktivny And (lFond > 0 Or mNadcasObed) And lZaklad >= mObedLimit And Not bObed Then
         lOdpr = lOdpr - mObedMin
         If lOdpr < 0 And lPrekZakl > 0 Then lOdpr = 0
     End If
@@ -1004,7 +1054,7 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
     Dim lFond As Long, lSab As Long, lKal As Long, lDlzkaDna As Long, lMesFond As Long, bPodlaDna As Boolean, aTyz(1 To 7) As Long
     Dim lUvazok As Long, nPrac As Long
     Dim rs As DAO.Recordset, d As Date, i As Long, iDen As Integer
-    Dim kalZnak(1 To 31) As String, bSv(1 To 31) As Boolean
+    Dim kalZnak(1 To 31) As String, bSv(1 To 31) As Boolean, bPripl(1 To 31) As Boolean, dicSv As Object, vK As Variant, vSv As Variant
     Dim dOd As Date, dDoExkl As Date, strPref As String, strSuf As String, strTyp As String
 
     dOd = DateSerial(iRok, iMesiac, 1)
@@ -1026,20 +1076,18 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
         rs.Close
     End If
 
-    If mod_00_Common.TabulkaExistujeDB(db, "Sviatky") Then
-        Dim strRokPod As String
-        If mod_00_Common.PoleExistujeDB(db, "Sviatky", "Rok") Then strRokPod = " AND (Rok IS NULL OR Rok = " & iRok & ")"
-        Set rs = db.OpenRecordset("SELECT Den FROM Sviatky WHERE Mesiac = " & iMesiac & strRokPod & ";", dbOpenSnapshot)
-        Do While Not rs.EOF
-            i = CLng(rs!Den)
-            If i >= 1 And i <= 31 Then bSv(i) = True
-            rs.MoveNext
-        Loop
-        rs.Close
-    End If
+    Set dicSv = mod_23_Sviatky.NacitajSviatky(db, iRok, iMesiac)
+    For Each vK In dicSv.Keys
+        i = CLng(vK) Mod 100
+        vSv = dicSv(vK)
+        bSv(i) = CBool(vSv(SV_VOLNY))
+        bPripl(i) = CBool(vSv(SV_PRIPLATOK))
+        ' kalendár zo starého systému môže mať písmeno S aj pre sviatok, ktorý v tomto roku voľný nie je: rozhoduje číselník
+        If Not bSv(i) And kalZnak(i) = "S" Then kalZnak(i) = ""
+    Next vK
 
     For i = 1 To 31
-        k.Fond(i) = 0: k.Typ(i) = "": k.Sviatok(i) = False
+        k.Fond(i) = 0: k.Typ(i) = "": k.Sviatok(i) = False: k.PriplatokSviatok(i) = False
     Next i
     For i = 1 To k.PocetDni
         d = DateSerial(iRok, iMesiac, i)
@@ -1050,6 +1098,7 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
         strTyp = strPref & strSuf
         k.Typ(i) = strTyp
         k.Sviatok(i) = bSv(i)
+        k.PriplatokSviatok(i) = bPripl(i)
         If strPref = "P" And Not bSv(i) Then
             If bPodlaDna Then k.Fond(i) = aTyz(iDen) Else k.Fond(i) = lDlzkaDna
             nPrac = nPrac + 1

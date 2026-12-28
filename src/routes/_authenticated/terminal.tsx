@@ -1,5 +1,5 @@
 import { personnelLabel } from "@/lib/personnel";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -26,6 +26,7 @@ import { dayKey, hm, labelOf } from "@/lib/month";
 import { buildTodayList, lastActiveEntry } from "@/lib/today-list";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
 import { useAppPunch } from "@/lib/use-app-punch";
+import { usePhoneLoginOffered } from "@/lib/phone-login";
 import {
   fullDayCodes,
   needsApprovalCodes,
@@ -72,6 +73,8 @@ function Terminal() {
   // razenie, ktoré už je vo fronte zariadenia, sa odošle ako doteraz. Neznáma voľba (bez spojenia a bez uloženej hodnoty) razenie nezakazuje.
   const appPunch = useAppPunch(session?.user.id, online);
   const punchDenied = appPunch.state === "denied";
+  // Kto nerazí v aplikácii, môže sa na kiosku prihlásiť mobilom (migrácia 0038), ak to správca zapol.
+  const phoneLogin = usePhoneLoginOffered(session?.user.id, online && punchDenied);
   const actions = terminalActions(terminalConfig);
   const fullDay = fullDayCodes(terminalConfig);
   const approval = needsApprovalCodes(terminalConfig);
@@ -226,6 +229,11 @@ function Terminal() {
           >
             <p className="text-2xl font-black uppercase">Razenie z aplikácie je vypnuté</p>
             <p className="mt-2">Razte na kiosku.</p>
+            {phoneLogin.data === true && (
+              <Button asChild size="lg" className="mt-3">
+                <Link to="/kiosk-telefon">Prihlásiť sa na kiosku mobilom</Link>
+              </Button>
+            )}
             <p className="mt-2 text-base font-normal text-muted-foreground">
               Zabudnuté alebo chybné razenie môžete doplniť žiadosťou v časti Môj mesiac.
             </p>

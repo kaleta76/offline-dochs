@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_02_DBFImport"
-'@Verzia 2.7.0
+'@Verzia 2.8.0
 Option Compare Database
 Option Explicit
 
@@ -1145,7 +1145,8 @@ Public Sub ImportKalendaraDBF(ByVal Adresar As String)
                 If den > 0 And mes > 0 Then sviatky(mes * 100 + den) = DbfText(t, "NAZOV")
             Loop
             Call DbfZatvor(t)
-            db.Execute "DELETE FROM Sviatky", dbFailOnError
+            ' úpravy HR (vyplnené vlastnosti dňa) ostávajú, nahrádza sa len zvyšok číselníka
+            db.Execute "DELETE FROM Sviatky WHERE VolnyDen IS NULL AND PriplatokSviatok IS NULL", dbFailOnError
             Set rs = db.OpenRecordset("Sviatky", dbOpenDynaset, dbAppendOnly)
             For Each k In sviatky.Keys
                 rs.AddNew
@@ -1156,6 +1157,8 @@ Public Sub ImportKalendaraDBF(ByVal Adresar As String)
                 pocS = pocS + 1
             Next k
             rs.Close
+            ' Veľká noc zo starého číselníka patrí len jednému roku: priradí sa jej rok a doplnia sa ostatné roky
+            Call mod_10_Konfiguracia.PridajSviatkyRokov(db, Year(Date) - 1, Year(Date) + 2)
         End If
     End If
 

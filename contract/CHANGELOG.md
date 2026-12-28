@@ -78,3 +78,7 @@
 * Zámerne mimo: čísla po dňoch, prenos salda, nadčas, dôvod otvorenia, osoba, ktorá mesiac uzavrela.
 * Nasadenie: terminál a Access zatiaľ súbor neprodukujú ani neprijímajú; je to samostatná práca po schválení (terminál etapa 5, Access samostatný balík). Žiadny existujúci súbor ani test sa nemení.
 * Schválenie vlastníkom repozitára je potrebné (zmena `contract/`).
+
+## 1.6.1 – 2026-12-28 (spresnenie, formát súboru sa nemení)
+* Mesačný `punches_*.csv` obsahuje aj razenia iných mesiacov, ktoré v hash reťazi používateľa ležia medzi jeho razeniami mesiaca (dodatočná oprava za minulý mesiac).
+  Bez nich importér Accessu súbor odmietol („reťaz sa nenadväzuje“). Schválené vlastníkom 28. 12. 2026.

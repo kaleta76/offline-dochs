@@ -1,5 +1,26 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.6
+
+- **Doplnené 28. 12. 2026:** hlavička modulu `kl_00_Spolocne` je 1.0.6 (bola 1.0.5) a manifest je upravený. Kód klienta sa nemení, netreba ho znova rozosielať.
+- **Zostavovač, 28. 12. 2026:** overí, že Access každý modul naozaj uložil, inak skončí s kódom 8. Klient sa nemení.
+- Klient sa v okne, v protokole a v súbore razenia hlási správnou verziou. Balík 1.0.5 sa hlásil ako 1.0.4 (`kl_00_Spolocne` 1.0.5). Iné správanie sa nemení.
+- **Neoverené v Accesse.**
+
+## Balík 1.0.5
+
+- Otázka pri odchode bez príchodu hovorí, že ide o razenia tohto klienta a že razenia z kiosku klient nevidí (`kl_05_Razenie` 1.0.2). Správanie sa nemení.
+- **Neoverené v Accesse.**
+
+## Balík 1.0.4
+
+- **Tlačidlá s ľubovoľným kódom od HR.** Klient mal pevný zoznam ôsmich kódov a tlačidlá Obed (`LUNCH`) a vlastné kódy HR (napr. `NEPLATENE_2`) potichu vynechal, hoci kiosk ich ukázal. Teraz platí každý kód správneho tvaru (veľké písmená, číslice, podčiarkovník, najviac 20 znakov), o platnosti rozhoduje HR. `kl_02_Protokol` 1.1.0, `kl_04_Konfig` 1.1.0.
+- Zmena konfigurácie počas behu sa zapíše do `klient.log` (pozorovanie P3 z Behu 2).
+- Samotest (`kl_08_Samotest` 1.0.3) má vektory pre vlastné kódy.
+- **Najprv nasaďte HR 2.19.0.** Starší príjem by nové kódy odmietol.
+- Balík 1.0.3 prešiel 1. 12. 2026 skúškou vo Windows a v Accesse (testovacia doména, 14 položiek, `claude/vysledky-testov-na-vm-2026-12-01.md` v projekte); poznámky „neoverené“ nižšie sú stav v čase vydania.
+- **Overené mimo Accessu:** `kontrola_vba.py`, `test_klient_protokol.py`, `test_klient_zhoda.py`. **Neoverené v Accesse:** zmeny 1.0.4. Skúška: samotest `ZLE 0`; po `GenerujKonfiguraciuKlienta` je v klientovi do 11 minút tlačidlo Obed a vlastný kód, razenie prejde príjmom v HR.
+
 ## Balík 1.0.3
 
 Opravy z testov agenta vo VM `win_access` (26. 11. 2026, klient 1.0.2; nálezy N2, N4, N5, N6, N9). **Nič z toho sa tu nedalo spustiť v Accesse ani v `cmd`** (je tu len Python): platí „neoverené“, skúšobný postup je nižšie.

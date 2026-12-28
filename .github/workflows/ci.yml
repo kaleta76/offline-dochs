@@ -45,6 +45,8 @@ jobs:
         run: |
           python3 -m pip install --quiet websockets==10.4   # verzia z Ubuntu 24.04
           python3 -I tools/citacka/linux/test_citacka_most.py
+      - name: Testy virtuálneho mosta pre skúšky kiosku (bez hardvéru)
+        run: python3 -I tools/test_kiosk/test_virtualny_most.py
       - name: Overenie zlatého súboru exportu
         run: python3 -I contract/tools/verify_export.py contract/examples/punches_example.csv
       - name: Testy overovača exportu
@@ -77,6 +79,8 @@ jobs:
         run: python3 -I tools/test_klient_protokol.py
       - name: Zhoda klienta v Accesse s referenciou v Pythone (zlaté vektory zo samotestu klienta)
         run: python3 -I tools/test_klient_zhoda.py
+      - name: Párovanie celého dňa zo všetkých zdrojov (kiosk a klient v Accesse)
+        run: python3 -I tools/test_parovanie_dna.py
       - name: Testy prevodníka skutočných dát z Accessu a porovnania sald
         run: python3 -I contract/scenare/test_z_accessu.py
   no-secrets:

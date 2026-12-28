@@ -143,6 +143,44 @@ class Skuska(unittest.TestCase):
 MODUL = 'Attribute VB_Name = "%s"\n\'@Verzia %s\nOption Compare Database\nOption Explicit\n\nPublic Function Skuska() As Long\n    Skuska = %d\nEnd Function\n'
 
 
+class VerziaKlienta(unittest.TestCase):
+    """Klient na razenie: VERZIA_KLIENTA (okno, protokol, súbor razenia) musí byť verzia balíka. V 1.0.5 ostala 1.0.4."""
+
+    def setUp(self):
+        self.d, self.t = kopia()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.k = os.path.join(self.t, "klient")
+        self.modul = os.path.join(self.k, "moduly", ob.MODUL_VERZIE_KLIENTA + ".bas")
+
+    def prepis(self, riadok):
+        """Nahradí riadok s konštantou a prepočíta súčet v manifeste, aby zostala jediná chyba verzie klienta."""
+        with open(self.modul, "rb") as f:
+            stary = f.read().decode("utf-8")
+        novy, pocet = ob.RE_VERZIA_KLIENTA.subn(riadok, stary)
+        self.assertEqual(pocet, 1)
+        with open(self.modul, "wb") as f:
+            f.write(novy.encode("utf-8"))
+        m = ob.nacitaj_manifest(self.k)
+        m["moduly"][ob.MODUL_VERZIE_KLIENTA]["sha256"] = ob.sha(novy.encode("utf-8"))
+        with open(os.path.join(self.k, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(m, f)
+
+    def test_skutocny_klient_je_v_poriadku(self):
+        self.assertEqual(ob.kontrola(os.path.join(ACCESS, "klient")), [])
+
+    def test_ina_verzia_nez_balik(self):
+        self.prepis('Public Const VERZIA_KLIENTA As String = "0.0.1"')
+        ch = ob.kontrola(self.k)
+        self.assertEqual(len(ch), 1, ch)
+        self.assertIn("VERZIA_KLIENTA je 0.0.1", ch[0])
+
+    def test_chybajuca_konstanta(self):
+        self.prepis("' bez konstanty")
+        ch = ob.kontrola(self.k)
+        self.assertEqual(len(ch), 1, ch)
+        self.assertIn("chýba konštanta VERZIA_KLIENTA", ch[0])
+
+
 class DruhyBalik(unittest.TestCase):
     """Parameter --koren: nástroje fungujú aj pre iný balík s rovnakou stavbou (access/klient) a bez parametra sa správajú ako doteraz."""
 

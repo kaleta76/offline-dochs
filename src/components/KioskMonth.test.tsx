@@ -5,6 +5,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn(), fro
 
 import type { KioskRpc } from "@/lib/kiosk-api";
 import { accessVersion, forMonthResponse } from "@/lib/__fixtures__/settings-fixtures";
+import { kioskPunchLabeler } from "@/lib/kiosk-month";
+import { parseTerminalConfig, terminalActions } from "@/lib/terminal-actions";
 import { KioskMonth } from "./KioskMonth";
 
 // Všetky hodnoty sú vymyslené (osobné číslo z radu 9000001 až 9000099, kľúč zariadenia a odtlačok karty).
@@ -90,7 +92,14 @@ function server(
 const callsOf = (rpc: KioskRpc, fn: string) =>
   (rpc as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[0] === fn);
 
-function mount(rpc: KioskRpc, over: { onBack?: () => void; onExit?: () => void } = {}) {
+function mount(
+  rpc: KioskRpc,
+  over: {
+    onBack?: () => void;
+    onExit?: () => void;
+    config?: ReturnType<typeof parseTerminalConfig>;
+  } = {},
+) {
   const onBack = over.onBack ?? vi.fn();
   const onExit = over.onExit ?? vi.fn();
   render(
@@ -102,6 +111,9 @@ function mount(rpc: KioskRpc, over: { onBack?: () => void; onExit?: () => void }
       onExit={onExit}
       rpc={rpc}
       now={() => NOW}
+      {...(over.config !== undefined
+        ? { actions: terminalActions(over.config), labelFor: kioskPunchLabeler(over.config) }
+        : {})}
     />,
   );
   return { onBack, onExit };
@@ -501,5 +513,100 @@ describe("KioskMonth: samozatvorenie", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
     click("Hotovo");
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("KioskMonth: tlačidlá a názvy z konfigurácie z Accessu (migrácia 0035)", () => {
+  // Projekcia, ktorú kiosk dostane zo servera: Lekár a Školenie (kód TRAINING, ktorý aplikácia nepozná), bez Sprievodu a ostatných.
+  const config = parseTerminalConfig(
+    "2026.12.23.1800",
+    {
+      interruptions: [
+        {
+          code: 2,
+          name: "Lekár",
+          terminal_button: true,
+          terminal_label: "Lekár",
+          terminal_order: 1,
+        },
+        {
+          code: 9,
+          name: "Školenie",
+          terminal_button: true,
+          terminal_label: "Školenie",
+          terminal_order: 2,
+        },
+        { code: 10, name: "Obed v práci" },
+      ],
+      terminal_code_map: [
+        { code: "DOCTOR", interruption: 2 },
+        { code: "TRAINING", interruption: 9 },
+        { code: "CANTEEN", interruption: 10 },
+      ],
+    },
+    3,
+  );
+
+  it("razenie s kódom z Accessu sa v mesiaci ukáže pod názvom, nie ako „TRAINING OUT“", async () => {
+    const rpc = server({
+      kiosk_month: () =>
+        reply(
+          monthResponse({
+            punches: [
+              punch(1, 2, 8, 0, "IN"),
+              punch(2, 2, 10, 0, "OUT", { code: "TRAINING" }),
+              punch(3, 2, 11, 0, "IN"),
+              punch(4, 2, 12, 0, "OUT", { code: "CANTEEN" }),
+            ],
+          }),
+        ),
+    });
+    mount(rpc, { config });
+    await screen.findByTestId("month-summary");
+    expect(screen.getByTestId("punch-2")).toHaveTextContent("Školenie");
+    expect(screen.getByTestId("punch-4")).toHaveTextContent("Obed v práci");
+    expect(document.body.textContent).not.toContain("TRAINING");
+  });
+
+  it("bez konfigurácie ostane doterajší zápis kódu", async () => {
+    const rpc = server({
+      kiosk_month: () =>
+        reply(monthResponse({ punches: [punch(2, 2, 10, 0, "OUT", { code: "TRAINING" })] })),
+    });
+    mount(rpc);
+    await screen.findByTestId("month-summary");
+    expect(screen.getByTestId("punch-2")).toHaveTextContent("TRAINING OUT");
+  });
+
+  it("doplnenie prerušenia ponúka tlačidlá z konfigurácie a server dostane ich kód", async () => {
+    const rpc = server({
+      kiosk_month: () => reply(monthResponse()),
+      kiosk_correction_request: () => reply({ result: "ok" }),
+    });
+    mount(rpc, { config });
+    await screen.findByTestId("month-summary");
+    click(/Doplniť prerušenie/);
+    expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lekár" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sprievod" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Súkromne" })).toBeNull();
+
+    click("Školenie");
+    click("Dnes");
+    key("1000");
+    click("OK");
+    key("1130");
+    click("OK");
+    click("Bol som mimo pracoviska");
+    expect(screen.getByTestId("interval-summary")).toHaveTextContent(
+      "Školenie, dnes od 10:00 do 11:30",
+    );
+    click("Odoslať žiadosť");
+    await screen.findByTestId("interval-result");
+    const [, args] = callsOf(rpc, "kiosk_correction_request")[0]!;
+    expect((args as { _items: Array<{ code: string }> })._items.map((i) => i.code)).toEqual([
+      "TRAINING",
+      "WORK",
+    ]);
   });
 });

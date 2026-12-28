@@ -7,6 +7,7 @@ import {
   exportFileName,
   monthRangeUtc,
   toExportRows,
+  withChainRows,
   type ProfileLite,
   type PunchDbShape,
 } from "./punch-export-range";
@@ -24,7 +25,8 @@ const PUNCH_COLUMNS =
  * Export razení pre dochádzkový systém (Access), kontrakt v1 (`contract/README.md`).
  * Smie ho spustiť len správca. Dáta sa čítajú s právami prihláseného používateľa (RLS), nie cez service role;
  * service role sa používa iba na zápis do audit_log.
- * Bez `sinceId` vráti celý mesiac (Europe/Bratislava), so `sinceId` všetky razenia s `id > sinceId`.
+ * Bez `sinceId` vráti celý mesiac (Europe/Bratislava) a k nemu razenia iných mesiacov, ktoré treba na nadväznosť hash reťaze
+ * (`withChainRows`), so `sinceId` všetky razenia s `id > sinceId`.
  */
 export const exportPunches = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -53,20 +55,42 @@ export const exportPunches = createServerFn({ method: "POST" })
     }
 
     const range = monthRangeUtc(data.year, data.month);
-    const punches: PunchDbShape[] = [];
-    for (let from = 0; ; from += EXPORT_PAGE_SIZE) {
-      const base = supabase.from("punches").select(PUNCH_COLUMNS).order("id", { ascending: true });
-      const filtered =
-        data.sinceId !== undefined
-          ? base.gt("id", data.sinceId)
-          : base
-              .gte("client_time", range.from.toISOString())
-              .lt("client_time", range.to.toISOString());
-      const { data: page, error } = await filtered.range(from, from + EXPORT_PAGE_SIZE - 1);
-      if (error) throw new Error("Razenia sa nepodarilo načítať.");
-      punches.push(...(page ?? []));
-      if ((page?.length ?? 0) < EXPORT_PAGE_SIZE) break;
+
+    // Pri mesiaci sa najprv zistí rozsah `id` jeho razení; stiahne sa celý rozsah, aby v reťazi neostali diery.
+    let idRange: { first: number; last: number } | null = null;
+    if (data.sinceId === undefined) {
+      const edge = (ascending: boolean) =>
+        supabase
+          .from("punches")
+          .select("id")
+          .gte("client_time", range.from.toISOString())
+          .lt("client_time", range.to.toISOString())
+          .order("id", { ascending })
+          .limit(1);
+      const [first, last] = await Promise.all([edge(true), edge(false)]);
+      if (first.error || last.error) throw new Error("Razenia sa nepodarilo načítať.");
+      const lo = first.data?.[0]?.id;
+      const hi = last.data?.[0]?.id;
+      if (lo !== undefined && hi !== undefined) idRange = { first: lo, last: hi };
     }
+
+    const fetched: PunchDbShape[] = [];
+    if (data.sinceId !== undefined || idRange) {
+      for (let from = 0; ; from += EXPORT_PAGE_SIZE) {
+        const base = supabase
+          .from("punches")
+          .select(PUNCH_COLUMNS)
+          .order("id", { ascending: true });
+        const filtered = idRange
+          ? base.gte("id", idRange.first).lte("id", idRange.last)
+          : base.gt("id", data.sinceId ?? 0);
+        const { data: page, error } = await filtered.range(from, from + EXPORT_PAGE_SIZE - 1);
+        if (error) throw new Error("Razenia sa nepodarilo načítať.");
+        fetched.push(...(page ?? []));
+        if ((page?.length ?? 0) < EXPORT_PAGE_SIZE) break;
+      }
+    }
+    const punches = data.sinceId === undefined ? withChainRows(fetched, range) : fetched;
 
     const rows = toExportRows(punches, profiles, organization);
     const csv = await buildPunchExportCsv(rows);

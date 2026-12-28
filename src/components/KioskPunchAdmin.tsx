@@ -16,6 +16,7 @@ import {
   setAppPunch,
   setAppPunchMany,
   setKioskOrgOptions,
+  setKioskPhoneLogin,
   type KioskPinInvite,
 } from "@/lib/kiosk-admin";
 import { personnelLabel } from "@/lib/personnel";
@@ -106,6 +107,18 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       return next;
     });
 
+  function changePhoneLogin(on: boolean) {
+    void act(
+      () => setKioskPhoneLogin(on),
+      () => ({
+        kind: "ok",
+        text: on
+          ? "Prihlásenie mobilom je zapnuté. Kiosky ukážu tlačidlo „Prihlásiť mobilom“ do 5 minút."
+          : "Prihlásenie mobilom je vypnuté. Razenie kartou sa nemení.",
+      }),
+    );
+  }
+
   function changePinLogin(on: boolean) {
     void act(
       () => setKioskOrgOptions({ pinLogin: on }),
@@ -144,8 +157,14 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       !window.confirm(
         `Zamestnanec ${row.who} nebude mať po vypnutí žiadnu možnosť raziť (nemá aktívnu kartu ani použiteľný PIN). Pokračovať?`,
       )
-    )
+    ) {
+      // Bez hlásenia by to vyzeralo ako ticho ignorovaný klik (prehliadač môže okno s potvrdením aj sám zavrieť).
+      setNotice({
+        kind: "ok",
+        text: `Razenie z aplikácie ostalo zapnuté (${row.who}): vypnutie nebolo potvrdené. Zamestnanec nemá aktívnu kartu ani použiteľný PIN, po vypnutí by nemal ako raziť. Najprv mu priraďte kartu alebo vydajte kód na PIN, potom razenie vypnite.`,
+      });
       return;
+    }
     void act(
       () => setAppPunch(row.person.id, allowed),
       () => ({
@@ -167,8 +186,13 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       !window.confirm(
         `${without} z vybraných nemá aktívnu kartu ani použiteľný PIN a po vypnutí nebudú môcť raziť. Pokračovať?`,
       )
-    )
+    ) {
+      setNotice({
+        kind: "ok",
+        text: `Razenie z aplikácie ostalo zapnuté: vypnutie nebolo potvrdené (${without} z vybraných nemá aktívnu kartu ani použiteľný PIN).`,
+      });
       return;
+    }
     void act(
       () => setAppPunchMany(ids, allowed),
       (n) => ({
@@ -232,6 +256,24 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       <h2 className="text-sm font-bold uppercase tracking-widest">Razenie a kiosk PIN</h2>
 
       <div className="space-y-2">
+        {options.phoneLogin !== null && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={options.phoneLogin}
+              disabled={busy}
+              onChange={(e) => changePhoneLogin(e.target.checked)}
+            />
+            <span>
+              <strong>Prihlásenie mobilom na kioskoch</strong>
+              <span className="block text-xs text-muted-foreground">
+                Kiosk ukáže kód a zamestnanec ho potvrdí vo svojej aplikácii. Len pre zamestnancov s
+                vypnutým razením z aplikácie. Karta ostáva hlavným spôsobom.
+              </span>
+            </span>
+          </label>
+        )}
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
@@ -262,7 +304,7 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
               Platí pre zamestnancov bez vlastnej voľby, aj pre nových. Zamestnancovi s vypnutou
               voľbou aplikácia neukáže tlačidlá razenia a nezačne registrovať jeho zariadenie
               (server razenie z aplikácie zatiaľ neodmieta). Voľba rozhoduje aj o tom, kto sa smie
-              na kiosku prihlásiť PIN-om, a Správa podľa nej upozorňuje.
+              na kiosku prihlásiť mobilom alebo PIN-om, a Správa podľa nej upozorňuje.
             </span>
           </span>
         </label>

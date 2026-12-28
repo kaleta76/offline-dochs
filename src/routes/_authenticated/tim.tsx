@@ -4,7 +4,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { loadMonth, labelOf, hm } from "@/lib/month";
+import { loadMonth, hm } from "@/lib/month";
+import { explainDenied } from "@/lib/approval-error";
+import { punchLabeler } from "@/lib/punch-labels";
+import { useOnline, useTerminalConfig } from "@/lib/use-terminal-actions";
 import { closeMonth, monthResult } from "@/lib/settings-model";
 import { unverifiedSummary } from "@/lib/device-trace";
 import { fmtMin } from "@/lib/engine";
@@ -14,6 +17,7 @@ import { MonthPicker } from "@/components/MonthTable";
 import { Button } from "@/components/ui/button";
 import { DevicesPanel } from "@/components/DevicesPanel";
 import { AutoApprovalPanel } from "@/components/AutoApprovalPanel";
+import { isCoveredMember, loadTeamProfiles } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/tim")({
   head: () => ({ meta: [{ title: "Môj tím – Dochádzka" }, { name: "description", content: "Schvaľovanie korekcií a uzávierka mesiaca." }, { property: "og:title", content: "Môj tím – Dochádzka" }, { property: "og:description", content: "Schvaľovanie korekcií a uzávierka mesiaca." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -24,19 +28,21 @@ export const Route = createFileRoute("/_authenticated/tim")({
 const PRESENCE_POLL_MS = 60_000;
 
 /** Stav zamestnanca teraz; undefined = ešte sa nenačítalo. Text nesie význam, farba je len doplnok. */
-function PresenceBadge({ presence }: { presence: Presence | undefined }) {
+function PresenceBadge({ presence, labelFor }: { presence: Presence | undefined; labelFor: (code: string, direction: string) => string }) {
   if (!presence) return <span className="text-xs text-muted-foreground">…</span>;
   const at = presence.since ? hm(presence.since) : "";
   if (presence.state === "none") return <span className="text-xs text-muted-foreground">bez razenia</span>;
   if (presence.state === "in") return <span className="whitespace-nowrap rounded-sm bg-success px-2 py-1 text-xs font-bold text-success-foreground">Prítomný · od {at}</span>;
-  if (presence.state === "away") return <span className="whitespace-nowrap rounded-sm bg-warning px-2 py-1 text-xs font-bold text-warning-foreground">{labelOf(presence.code ?? "", "OUT")} · od {at}</span>;
+  if (presence.state === "away") return <span className="whitespace-nowrap rounded-sm bg-warning px-2 py-1 text-xs font-bold text-warning-foreground">{labelFor(presence.code ?? "", "OUT")} · od {at}</span>;
   return <span className="whitespace-nowrap rounded-sm bg-muted px-2 py-1 text-xs font-bold">Odišiel · {at}</span>;
 }
 
 function Team() {
-  const { session, roles } = useAuth();
+  const { session, roles, profile } = useAuth();
   const uid = session?.user.id;
   const isAdmin = roles.includes("admin");
+  // Názvy kódov z Accessu (napr. Školenie), aby vedúci pri žiadosti nevidel surový kód; bez konfigurácie ostáva doterajší text.
+  const labelFor = punchLabeler(useTerminalConfig(uid, profile?.organization_id, useOnline()));
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const qc = useQueryClient();
@@ -46,11 +52,9 @@ function Team() {
     enabled: !!uid,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
-      let q = supabase.from("profiles").select("id, sap_id, department").order("sap_id");
-      if (!isAdmin) q = q.eq("manager_id", uid);
-      const { data, error } = await q;
-      if (error) throw error;
-      return Promise.all((data ?? []).map(async (p) => ({ p, m: await loadMonth(p.id, ym.y, ym.m) })));
+      // Vedúci vidí svojich podriadených, zástupca navyše tím zastupovaného vedúceho (migrácia 0032); rozhoduje databáza (RLS), nie klient.
+      const rows = await loadTeamProfiles(supabase, uid, isAdmin);
+      return Promise.all(rows.map(async (p) => ({ p, m: await loadMonth(p.id, ym.y, ym.m) })));
     },
   });
 
@@ -127,7 +131,7 @@ function Team() {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries(),
-    onError: (e: Error) => alert(e.message),
+    onError: (e: Error) => alert(explainDenied(e.message, "decision")),
   });
 
   const decide = useMutation({
@@ -136,7 +140,7 @@ function Team() {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries(),
-    onError: (e: Error) => alert(e.message),
+    onError: (e: Error) => alert(explainDenied(e.message, "decision")),
   });
   const close = useMutation({
     mutationFn: async (userId: string) => {
@@ -174,7 +178,7 @@ function Team() {
           {(pending.data ?? []).map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
               <span className="font-bold">{c.name}</span>
-              <span>{labelOf(c.code, c.direction)} · <span className="num">{new Date(c.at_time).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
+              <span>{labelFor(c.code, c.direction)} · <span className="num">{new Date(c.at_time).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span>
               <span className="flex-1 text-muted-foreground">„{c.reason}“</span>
               <Button size="sm" onClick={() => decide.mutate({ id: c.id, ok: true })}>Schváliť</Button>
               <Button size="sm" variant="outline" onClick={() => decide.mutate({ id: c.id, ok: false })}>Zamietnuť</Button>
@@ -191,7 +195,7 @@ function Team() {
             <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
               <span className="font-bold">{v.name}</span>
               <span>
-                {v.punch ? labelOf(v.punch.code, v.punch.direction) : "razenie"} ·{" "}
+                {v.punch ? labelFor(v.punch.code, v.punch.direction) : "razenie"} ·{" "}
                 <span className="num">{v.punch ? new Date(v.punch.client_time).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</span>
               </span>
               <span className="flex-1 text-muted-foreground">„{v.reason}“</span>
@@ -232,8 +236,8 @@ function Team() {
             <tbody>
               {(team.data ?? []).map(({ p, m }) => (
                 <tr key={p.id} className="border-b border-border">
-                  <td className="py-2"><div className="font-semibold">{personnelLabel(p)}</div><div className="text-xs text-muted-foreground">{p.department}</div></td>
-                  <td className="py-2"><PresenceBadge presence={presence.data?.get(p.id)} /></td>
+                  <td className="py-2"><div className="font-semibold">{personnelLabel(p)}</div><div className="text-xs text-muted-foreground">{p.department}</div>{!isAdmin && !!uid && isCoveredMember(p, uid) && <div className="text-xs font-semibold">zastupujete vedúceho</div>}</td>
+                  <td className="py-2"><PresenceBadge presence={presence.data?.get(p.id)} labelFor={labelFor} /></td>
                   <td className="num py-2 text-right">{fmtMin(m.totals.total)}</td>
                   <td className={`num py-2 text-right ${m.totals.balance < 0 ? "text-destructive" : "text-success"}`}>{fmtMin(m.totals.balance)}{m.unconfirmedDays > 0 && <span className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground" title={`Dni s nepotvrdeným saldom: ${m.unconfirmedDays}. Podrobnosti sú vo výkaze.`}>nepotvrdené</span>}</td>
                   <td className={`py-2 text-center font-bold ${m.openDays ? "text-destructive" : ""}`}>{m.openDays}</td>

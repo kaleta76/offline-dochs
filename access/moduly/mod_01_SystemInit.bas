@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_01_SystemInit"
-'@Verzia 2.9.2
+'@Verzia 2.10.1
 Option Compare Database
 Option Explicit
 
@@ -316,7 +316,8 @@ Private Function ZalohujTabulky(ByRef db As DAO.Database) As String
     Dim v As Variant, strPred As String, n As Long
     strPred = "bak_" & Format$(Now, "yyyymmdd_hhnnss") & "_"
     For Each v In Array("DochadzkaImport", "Zamestnanci", "NastaveniaSystemu", "CiselnikPreruseni", "KodyRazeni", "CiselnikPravidielAnomalii", _
-                        "DochadzkaAutoOpravy", "DochadzkaUpraveneDni", "DochadzkaImportPovodne", "DochadzkaAudit", "Sviatky", "DochadzkaUzavierka", "DochadzkaUzavierkaLog")
+                        "DochadzkaAutoOpravy", "DochadzkaUpraveneDni", "DochadzkaImportPovodne", "DochadzkaAudit", "Sviatky", "DochadzkaUzavierka", "DochadzkaUzavierkaLog", _
+                        "NadcasPrikazy", "NadcasMesiac", "NadcasNastavenia", "NVVklady", "NVPreplatenia", "NVMesiac", "NVPohyby")
         If mod_00_Common.TabulkaExistujeDB(db, CStr(v)) Then
             Err.Clear
             db.Execute "SELECT * INTO [" & strPred & CStr(v) & "] FROM [" & CStr(v) & "];", dbFailOnError
@@ -371,6 +372,9 @@ Public Sub MigrujDatovyModel(ByRef db As DAO.Database)
     Call mod_09_AutoOprava.ZabezpecTabulky(db)
     Call mod_12_TerminalPriprava.ZabezpecTabulky(db)
     Call mod_18_Uzavierka.ZabezpecTabulky(db)       ' uzávierka mesiaca (zámok po tlači a podpise zostavy)
+    Call mod_24_Nadcas.ZabezpecTabulky(db)          ' príkazy na nadčas, vyrovnanie mesiaca a výkaz
+    Call mod_26_KontoVolna.ZabezpecTabulky(db)      ' konto náhradného voľna
+    Call mod_23_Sviatky.ZachovajUzavreteMesiace   ' dni, ktoré boli v uzavretom mesiaci voľné, ostanú voľné
     Call mod_21_RezimyVypoctu.ZabezpecTabulky(db)   ' režimy výpočtu a ich obdobia (kontrakt 1.5.0)
     db.TableDefs.Refresh
     Call mod_15_Zamestnanci.ZabezpecModel(db)       ' vyradenie, úväzok, fond podľa dňa, pravidlá prerušení

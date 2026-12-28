@@ -20,6 +20,7 @@ import { DEFAULT_TERMINAL_ACTIONS } from "@/lib/terminal-actions";
 
 const MSG_NET = "Spojenie so serverom zlyhalo. Skúste znova.";
 
+/** Bez konfigurácie z Accessu: názov z pevného menu, inak samotný kód. */
 const actionLabel = (code: string, dir: string) =>
   DEFAULT_TERMINAL_ACTIONS.find((a) => a.code === code && a.dir === dir)?.label ?? code;
 
@@ -32,9 +33,20 @@ interface Props {
   onBack: (remaining: KioskUnverifiedItem[]) => void;
   onExit: () => void;
   rpc?: KioskRpc;
+  /** Názov razenia (z konfigurácie z Accessu); bez neho názov z pevného menu, inak kód. */
+  labelFor?: (code: string, direction: string) => string;
 }
 
-export function KioskUnverified({ deviceKey, identity, sapId, items, onBack, onExit, rpc }: Props) {
+export function KioskUnverified({
+  deviceKey,
+  identity,
+  sapId,
+  items,
+  onBack,
+  onExit,
+  rpc,
+  labelFor = actionLabel,
+}: Props) {
   const [list, setList] = useState(items);
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -115,7 +127,7 @@ export function KioskUnverified({ deviceKey, identity, sapId, items, onBack, onE
               data-testid="unverified-item"
             >
               <div className="text-2xl font-black">
-                {actionLabel(item.code, item.direction)}{" "}
+                {labelFor(item.code, item.direction)}{" "}
                 <span className="num">{whenText(item.clientTime)}</span>
               </div>
               {confirmId === item.id ? (

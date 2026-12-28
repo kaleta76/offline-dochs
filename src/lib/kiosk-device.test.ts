@@ -3,17 +3,21 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { isDeviceKey, type KioskSync } from "./kiosk-api";
 import {
   clearKioskSnapshot,
+  clearKioskTerminalConfig,
   clockLooksWrong,
   clockSkewMinutes,
   findKioskCard,
   getKioskDeviceKey,
   getOrCreateKioskDeviceKey,
   loadKioskSnapshot,
+  loadKioskTerminalConfig,
   replaceKioskDeviceKey,
   saveKioskSnapshot,
+  saveKioskTerminalConfig,
   snapshotFromSync,
 } from "./kiosk-device";
 import { metaPut } from "./kiosk-db";
+import { parseTerminalConfig } from "./terminal-actions";
 
 const CARD_KEY = "0123456789abcdef".repeat(4);
 const FP_A = "a".repeat(64);
@@ -26,6 +30,7 @@ const sync = (over: Partial<KioskSync> = {}): KioskSync => ({
   cardKey: CARD_KEY,
   cards: [{ fp: FP_A, sapId: "9000001" }],
   pinLogin: false,
+  phoneLogin: false,
   ...over,
 });
 
@@ -84,6 +89,7 @@ describe("snapshot", () => {
       cardKey: CARD_KEY,
       cards: [{ fp: FP_A, sapId: "9000001" }],
       pinLogin: false,
+      phoneLogin: false,
       fetchedAt: "2026-12-15T08:00:00.000Z",
       clockOffsetMs: 5 * 60_000,
     });
@@ -92,6 +98,15 @@ describe("snapshot", () => {
     expect(await loadKioskSnapshot()).toEqual(snap);
     await clearKioskSnapshot();
     expect(await loadKioskSnapshot()).toBeNull();
+  });
+
+  it("keeps the phone_login switch and treats a snapshot stored before 0038 as switched off", async () => {
+    const on = snapshotFromSync(sync({ phoneLogin: true }), new Date("2026-12-15T08:00:00.000Z"))!;
+    await saveKioskSnapshot(on);
+    expect((await loadKioskSnapshot())?.phoneLogin).toBe(true);
+    const { phoneLogin: _omit, ...old } = on;
+    await saveKioskSnapshot(old as typeof on);
+    expect((await loadKioskSnapshot())?.phoneLogin).toBe(false);
   });
 
   it("keeps the pin_login switch and treats a snapshot stored before 0027 as switched off", async () => {
@@ -119,6 +134,68 @@ describe("snapshot", () => {
   it("does not store anything but fingerprints and personal numbers of cards", () => {
     const snap = snapshotFromSync(sync())!;
     expect(Object.keys(snap.cards[0]!).sort()).toEqual(["fp", "sapId"]);
+  });
+});
+
+describe("terminal config copy (buttons and code names from Access)", () => {
+  const config = () =>
+    parseTerminalConfig(
+      "2026.12.23.1800",
+      {
+        rules: { correction_deadline_day: 5 },
+        interruptions: [
+          { code: 2, name: "Lekár", terminal_button: true, terminal_order: 1 },
+          { code: 9, name: "Školenie" },
+        ],
+        terminal_code_map: [
+          { code: "DOCTOR", interruption: 2 },
+          { code: "TRAINING", interruption: 9 },
+        ],
+      },
+      3,
+    )!;
+
+  it("round-trips through storage and has no copy until the first download", async () => {
+    expect(await loadKioskTerminalConfig()).toBeNull();
+    await saveKioskTerminalConfig(config());
+    expect(await loadKioskTerminalConfig()).toEqual(config());
+    await clearKioskTerminalConfig();
+    expect(await loadKioskTerminalConfig()).toBeNull();
+  });
+
+  it("ignores a stored copy with a wrong shape", async () => {
+    await metaPut("terminal_config", { version: 1, buttons: "x" });
+    expect(await loadKioskTerminalConfig()).toBeNull();
+  });
+
+  it("is dropped together with the card copy and with a replaced device key, the card copy is independent", async () => {
+    await saveKioskSnapshot(snapshotFromSync(sync())!);
+    await saveKioskTerminalConfig(config());
+    await clearKioskSnapshot();
+    expect(await loadKioskSnapshot()).toBeNull();
+    expect(await loadKioskTerminalConfig()).toBeNull();
+
+    await getOrCreateKioskDeviceKey();
+    await saveKioskTerminalConfig(config());
+    await replaceKioskDeviceKey();
+    expect(await loadKioskTerminalConfig()).toBeNull();
+
+    // vymazanie samotnej konfigurácie nezoberie zoznam kariet
+    await saveKioskSnapshot(snapshotFromSync(sync())!);
+    await saveKioskTerminalConfig(config());
+    await clearKioskTerminalConfig();
+    expect(await loadKioskSnapshot()).not.toBeNull();
+  });
+
+  it("holds only buttons, request types and code names, no personal data", () => {
+    expect(Object.keys(config()).sort()).toEqual([
+      "buttons",
+      "correctionDeadlineDay",
+      "names",
+      "ord",
+      "requests",
+      "version",
+    ]);
   });
 });
 

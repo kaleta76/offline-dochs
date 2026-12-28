@@ -73,3 +73,39 @@ describe("MonthTable: zneplatnené razenia", () => {
     expect(screen.queryByText(/21:00/)).toBeNull();
   });
 });
+
+describe("MonthTable: fond a názvy kódov", () => {
+  const withDays = (future: boolean) =>
+    ({
+      ...data,
+      days: [{ ...data.days[0], future }],
+    }) as unknown as MonthData;
+
+  it("pri dokončenom mesiaci je pod tabuľkou „fond“ celého mesiaca, pri prebiehajúcom „fond do dnes“", () => {
+    const { unmount } = render(<MonthTable data={withDays(false)} />);
+    expect(screen.getByText(/^Spolu \(fond 7:30\)$/)).toBeTruthy();
+    unmount();
+    render(<MonthTable data={withDays(true)} />);
+    expect(screen.getByText(/^Spolu \(fond do dnes 7:30\)$/)).toBeTruthy();
+  });
+
+  it("razenie s kódom z Accessu ukáže pod názvom, ak ho dodá labelFor, inak surový kód", () => {
+    const skolenie = {
+      ...data,
+      days: [
+        {
+          ...data.days[0],
+          punches: [{ ...punch(2, 10, false), code: "SKOLENIE", direction: "OUT" }],
+        },
+      ],
+    } as unknown as MonthData;
+    const { unmount } = render(<MonthTable data={skolenie} />);
+    expect(screen.getByText(/SKOLENIE OUT/)).toBeTruthy();
+    unmount();
+    render(
+      <MonthTable data={skolenie} labelFor={(code) => (code === "SKOLENIE" ? "Školenie" : code)} />,
+    );
+    expect(screen.queryByText(/SKOLENIE OUT/)).toBeNull();
+    expect(screen.getByText(/Školenie/)).toBeTruthy();
+  });
+});

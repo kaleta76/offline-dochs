@@ -1,7 +1,7 @@
 // Klient funkcií kiosku (migrácie 0024, 0027 a 0028): kiosk_register, kiosk_sync, kiosk_tap, kiosk_punch, kiosk_pin_set, prihlásenie
 // PIN-om (kiosk_pin_login, kiosk_login_punch, kiosk_pin_enroll) a nepotvrdené razenia a zabudnuté razenie (kiosk_unverified_list,
 // kiosk_unverified_act, kiosk_forgot_request) a Môj mesiac so žiadosťami z kiosku (migrácia 0031: kiosk_month,
-// kiosk_correction_request, kiosk_void_request).
+// kiosk_correction_request, kiosk_void_request) a prihlásenie mobilom (migrácia 0038: kiosk_phone_start, kiosk_phone_poll).
 //
 // Kiosk nemá účet ani reláciu: v každom volaní posiela kľúč zariadenia (64 hexadecimálnych znakov, uložený len na kiosku;
 // server pozná len jeho odtlačok). Funkcie volá neprihlásený klient (rola anon).
@@ -55,6 +55,8 @@ export interface KioskSync {
   cards: KioskCard[];
   /** Organizácia zapla prihlásenie PIN-om (migrácia 0027). Starší server pole nevracia: vtedy false. */
   pinLogin: boolean;
+  /** Organizácia zapla prihlásenie mobilom (migrácia 0038). Starší server pole nevracia: vtedy false. */
+  phoneLogin: boolean;
 }
 
 export interface KioskLastPunch {
@@ -98,6 +100,15 @@ export type KioskPinLogin =
       expiresAt: string | null;
     }
   | { result: "bad_login" | "disabled" | "bad_request" };
+
+/** Nový kód na prihlásenie mobilom (migrácia 0038): kiosk ho ukáže, zamestnanec ho potvrdí vo svojej aplikácii. */
+export type KioskPhoneStart =
+  { result: "ok"; id: string; code: string; ttl: number } | { result: "disabled" | "too_many" };
+
+/** Stav kódu; `ok` nesie rovnakú jednorazovú vstupenku ako prihlásenie PIN-om. */
+export type KioskPhonePoll =
+  | Extract<KioskPinLogin, { result: "ok" }>
+  | { result: "waiting" | "expired" | "not_valid" | "disabled" | "bad_request" };
 
 export const KIOSK_LOGIN_PUNCH_RESULTS = [
   "ok",
@@ -207,6 +218,9 @@ export function parseSync(data: unknown): KioskSync | null {
   const rawPinLogin = data["pin_login"];
   if (rawPinLogin !== undefined && rawPinLogin !== null && typeof rawPinLogin !== "boolean")
     return null;
+  const rawPhoneLogin = data["phone_login"];
+  if (rawPhoneLogin !== undefined && rawPhoneLogin !== null && typeof rawPhoneLogin !== "boolean")
+    return null;
   const cards: KioskCard[] = [];
   for (const c of data["cards"]) {
     if (!isRecord(c)) return null;
@@ -221,7 +235,30 @@ export function parseSync(data: unknown): KioskSync | null {
     cardKey: (rawKey as string | null | undefined) ?? null,
     cards,
     pinLogin: rawPinLogin === true,
+    phoneLogin: rawPhoneLogin === true,
   };
+}
+
+/**
+ * Odpoveď `kiosk_terminal_config` (migrácia 0035): projekcia konfigurácie platnej pre aktuálny mesiac organizácie kiosku. `doc` je null,
+ * keď organizácia nemá verziu nastavení (kiosk ostane pri pevnom menu). Tvar tlačidiel vyhodnocuje `parseTerminalConfig`, nie táto funkcia.
+ */
+export interface KioskTerminalConfigReply {
+  configVersion: string;
+  ord: number;
+  doc: unknown | null;
+}
+
+export function parseTerminalConfigReply(data: unknown): KioskTerminalConfigReply | null {
+  if (!isRecord(data)) return null;
+  const doc = data["doc"];
+  if (doc === null || doc === undefined) return { configVersion: "", ord: 0, doc: null };
+  if (!isRecord(doc)) return null;
+  const ord = data["ord"];
+  if (typeof ord !== "number" || !Number.isInteger(ord) || ord < 1) return null;
+  const version = data["config_version"];
+  if (version !== null && version !== undefined && typeof version !== "string") return null;
+  return { configVersion: version ?? "", ord, doc };
 }
 
 /** Posledné razenie dňa v odpovedi servera (`null`/chýba = žiadne); neplatný tvar je `undefined`. */
@@ -299,6 +336,34 @@ export function parsePinLogin(data: unknown): KioskPinLogin | null {
   return { result: "ok", loginId, sapId, lastPunch, expiresAt: str(data["expires_at"]) };
 }
 
+export function parsePhoneStart(data: unknown): KioskPhoneStart | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (r === "disabled" || r === "too_many") return { result: r };
+  if (r !== "ok") return null;
+  const id = str(data["id"]);
+  const code = str(data["code"]);
+  const ttl = data["ttl"];
+  if (id === null || code === null || !/^[0-9]{6}$/.test(code)) return null;
+  if (typeof ttl !== "number" || !Number.isInteger(ttl) || ttl <= 0) return null;
+  return { result: "ok", id, code, ttl };
+}
+
+export function parsePhonePoll(data: unknown): KioskPhonePoll | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  const r = data["result"];
+  if (
+    r === "waiting" ||
+    r === "expired" ||
+    r === "not_valid" ||
+    r === "disabled" ||
+    r === "bad_request"
+  )
+    return { result: r };
+  const login = parsePinLogin(data);
+  return login !== null && login.result === "ok" ? login : null;
+}
+
 export function parseLoginPunch(data: unknown): KioskLoginPunchOutcome | null {
   if (!isRecord(data) || typeof data["result"] !== "string") return null;
   const r = data["result"];
@@ -365,6 +430,10 @@ export const kioskRegister = (
 export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
 
+/** Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035). Pri chybe alebo chýbajúcej funkcii kiosk ostane pri doterajšej kópii. */
+export const kioskTerminalConfig = (key: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_terminal_config", { _key: key }, parseTerminalConfigReply);
+
 export const kioskTap = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_tap", { _key: key, _fp: fp }, parseTap);
 
@@ -393,6 +462,13 @@ export const kioskPinLogin = (
   pin: string,
   rpc: KioskRpc = timedKioskRpc,
 ) => kioskCall(rpc, "kiosk_pin_login", { _key: key, _sap: sapId, _pin: pin }, parsePinLogin);
+
+/** Kód na prihlásenie mobilom. Nový kód nahradí predchádzajúci kód toho istého kiosku. */
+export const kioskPhoneStart = (key: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_phone_start", { _key: key }, parsePhoneStart);
+
+export const kioskPhonePoll = (key: string, id: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_phone_poll", { _key: key, _id: id }, parsePhonePoll);
 
 /** Razenie po prihlásení PIN-om (vstupenka platí 90 s a jedno razenie). Čas razenia určí server; opakovanie s tým istým `clientUuid` je bezpečné. */
 export const kioskLoginPunch = (
@@ -799,4 +875,154 @@ export const kioskVoidRequest = (
     "kiosk_void_request",
     { _key: key, ...identityArgs(id), _punch_id: punchId, _reason: reason },
     parseVoidResult,
+  );
+
+// ---------------------------------------------------------------------------------------------
+// Schvaľovanie vedúcim a zástupcom na kiosku (migrácia 0037): vždy karta + kiosk PIN
+// ---------------------------------------------------------------------------------------------
+
+export interface KioskApprovalInfo {
+  approver: boolean;
+  hasPin: boolean;
+  pending: number;
+}
+export type KioskApprovalLogin =
+  | { result: "ok"; session: string }
+  | { result: "bad_pin" | "no_pin" | "not_valid" | "bad_request" };
+export interface KioskApprovalItem {
+  kind: "correction" | "void";
+  id: string;
+  sapId: string | null;
+  code: string;
+  direction: "IN" | "OUT";
+  atTime: string;
+  reason: string;
+}
+export type KioskApprovalList =
+  { result: "ok"; total: number; items: KioskApprovalItem[] } | { result: "expired" };
+export const KIOSK_APPROVAL_RESULTS = [
+  "ok",
+  "expired",
+  "gone",
+  "not_allowed",
+  "closed_month",
+  "failed",
+  "bad_request",
+] as const;
+export type KioskApprovalResult = (typeof KIOSK_APPROVAL_RESULTS)[number];
+
+const isCount = (v: unknown): v is number =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Karta, ktorá neplatí, je „nie je schvaľovateľ“: tlačidlo sa neukáže. */
+export function parseApprovalInfo(data: unknown): KioskApprovalInfo | null {
+  if (!isRecord(data)) return null;
+  if (data["result"] === "not_valid") return { approver: false, hasPin: false, pending: 0 };
+  const { approver, has_pin: hasPin, pending } = data;
+  if (
+    data["result"] !== "ok" ||
+    typeof approver !== "boolean" ||
+    typeof hasPin !== "boolean" ||
+    !isCount(pending)
+  )
+    return null;
+  return { approver, hasPin, pending };
+}
+
+export function parseApprovalLogin(data: unknown): KioskApprovalLogin | null {
+  if (!isRecord(data)) return null;
+  const r = data["result"];
+  if (r === "ok") {
+    const session = str(data["session"]);
+    return session === null ? null : { result: "ok", session };
+  }
+  return r === "bad_pin" || r === "no_pin" || r === "not_valid" || r === "bad_request"
+    ? { result: r }
+    : null;
+}
+
+export function parseApprovalList(data: unknown): KioskApprovalList | null {
+  if (!isRecord(data)) return null;
+  if (data["result"] === "expired") return { result: "expired" };
+  if (data["result"] !== "ok" || !isCount(data["total"]) || !Array.isArray(data["items"]))
+    return null;
+  const items: KioskApprovalItem[] = [];
+  for (const raw of data["items"]) {
+    if (!isRecord(raw)) return null;
+    const { kind, direction, reason } = raw;
+    const id = str(raw["id"]);
+    const code = str(raw["code"]);
+    const atTime = str(raw["at_time"]);
+    if (
+      (kind !== "correction" && kind !== "void") ||
+      (direction !== "IN" && direction !== "OUT") ||
+      id === null ||
+      code === null ||
+      atTime === null ||
+      Number.isNaN(Date.parse(atTime))
+    )
+      return null;
+    items.push({
+      kind,
+      id,
+      sapId: str(raw["sap_id"]),
+      code,
+      direction,
+      atTime,
+      reason: typeof reason === "string" ? reason : "",
+    });
+  }
+  return { result: "ok", total: data["total"], items };
+}
+
+export function parseApprovalResult(data: unknown): KioskApprovalResult | null {
+  if (!isRecord(data) || typeof data["result"] !== "string") return null;
+  return (KIOSK_APPROVAL_RESULTS as readonly string[]).includes(data["result"])
+    ? (data["result"] as KioskApprovalResult)
+    : null;
+}
+
+export const kioskApprovalInfo = (key: string, fp: string, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_approval_info", { _key: key, _fp: fp }, parseApprovalInfo);
+
+export const kioskApprovalLogin = (
+  key: string,
+  fp: string,
+  pin: string,
+  rpc: KioskRpc = timedKioskRpc,
+) => kioskCall(rpc, "kiosk_approval_login", { _key: key, _fp: fp, _pin: pin }, parseApprovalLogin);
+
+export const kioskApprovalList = (
+  key: string,
+  fp: string,
+  session: string,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_approval_list",
+    { _key: key, _fp: fp, _session: session },
+    parseApprovalList,
+  );
+
+export const kioskApprovalDecide = (
+  key: string,
+  fp: string,
+  session: string,
+  item: Pick<KioskApprovalItem, "kind" | "id">,
+  approve: boolean,
+  rpc: KioskRpc = timedKioskRpc,
+) =>
+  kioskCall(
+    rpc,
+    "kiosk_approval_decide",
+    {
+      _key: key,
+      _fp: fp,
+      _session: session,
+      _kind: item.kind,
+      _id: item.id,
+      _approve: approve,
+    },
+    parseApprovalResult,
   );

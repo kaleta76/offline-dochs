@@ -69,7 +69,7 @@ Prečo súbor ako prvá fáza: Access nemá prichádzajúce spojenie (len ťahá
 3. **Kódy sú kontextové:** terminál má `code + direction`, Ordata má *prerušenie č. + začiatok/koniec (Z/K)*. `X/OUT` začína prerušenie X, nasledujúce `WORK/IN` ho končí. Importér to páruje po zamestnancovi a dni; nespárované razenie ide do stavu `CHYBA` s textom, nič sa nestráca.
 4. **Duplicity:** `external_id` (= `client_uuid`) → `DochadzkaImport.ExterneID`; opakovaný import je bezpečný.
 5. **Prírastok:** kurzor `punch_id`; Access žiada s prekrytím (posledných 500 id), lebo `bigserial` môže byť zverejnený mimo poradia.
-6. **Reťaz:** Access prepočíta `record_hash` a overí, že reťaz používateľa nadväzuje na posledný známy hash. Pri zlyhaní import zastaví a nahlási konkrétny `punch_id`.
+6. **Reťaz:** Access prepočíta `record_hash` a skontroluje nadväznosť v súbore. Pri zmenenom zázname, vetvení alebo odkaze na cudzí či neskorší záznam import zastaví a nahlási `punch_id`. Chýbajúci predchodca uprostred súboru import nezastaví, razenie sa označí na kontrolu pred uzávierkou (od HR 2.19.2). Nadväznosť na predchádzajúci import sa zatiaľ nekontroluje.
 7. **Uzavretý mesiac v Accesse:** razenie ide do `TerminalInbox` ako `UZAVRETY`, po otvorení mesiaca sa spracuje (už implementované v `mod_12`/`mod_18`).
 8. **Neoverené zariadenie:** importuje sa s príznakom; potvrdenie robí vedúci v terminále a príde ako zmena `device_verification` pri ďalšom exporte (importér aktualizuje príznak, nie razenie).
 9. **Neskoré razenia** (`drift_minutes` veľké): importujú sa normálne; ak patria do uzavretého mesiaca, platí bod 7.

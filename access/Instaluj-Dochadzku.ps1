@@ -186,6 +186,36 @@ function Add-DoveryhodnaLokalita {
     New-ItemProperty -LiteralPath $kluc -Name 'Description' -Value 'Dochadzkovy system (instalator)' -PropertyType String -Force | Out-Null
 }
 
+function Get-ChybaCesty {
+    # -Cesta aj -ZdrojovaDatabaza musia byť súbory. Pri priečinku by sa pracovalo o úroveň vyššie (napr. v koreni disku).
+    param([string]$Parameter, [string]$Hodnota)
+    if (-not $Hodnota) { return '' }
+    if ($Hodnota -match '[\\/]\s*$' -or (Test-Path -LiteralPath $Hodnota -PathType Container)) {
+        return ('Parameter -{0} musí byť súbor databázy (.accdb), nie priečinok: {1}. Zadajte napr. {2}' -f $Parameter, $Hodnota, ($Hodnota.Trim().TrimEnd('\', '/') + '\dochadzka.accdb'))
+    }
+    return ''
+}
+
+function Test-KorenDisku {
+    param([string]$Priecinok)
+    $plna = [System.IO.Path]::GetFullPath($Priecinok)
+    return ([System.IO.Path]::GetPathRoot($plna).TrimEnd('\', '/') -eq $plna.TrimEnd('\', '/'))
+}
+
+function Restore-Zaloha {
+    # Po neúspešnej aktualizácii vráti databázu zo zálohy. Vráti $true pri úspechu.
+    param([string]$Zaloha, [string]$Cesta)
+    try {
+        Copy-Item -LiteralPath $Zaloha -Destination $Cesta -Force
+        Write-Log ('Databáza je vrátená zo zálohy do stavu pred aktualizáciou: {0}' -f $Cesta) 'OK'
+        return $true
+    } catch {
+        Write-Log ('Databázu sa nepodarilo vrátiť zo zálohy: {0}' -f $_.Exception.Message) 'ERR'
+        Write-Log ('Zatvorte Access a zálohu skopírujte ručne: {0} -> {1}' -f $Zaloha, $Cesta) 'ERR'
+        return $false
+    }
+}
+
 function New-AccessAplikacia {
     return (New-Object -ComObject 'Access.Application')
 }
@@ -267,6 +297,41 @@ function Set-VbModul {
     }
     $cm.AddFromString($Kod)
     return $nahradil
+}
+
+function Test-ModulUlozeny {
+    # Je modul naozaj uložený v databáze? Samotná prítomnosť vo VBA projekte nestačí: neuložený modul tam je tiež,
+    # ale Access by si pri ukončení pýtal jeho názov (okno Uložiť ako) a bez odpovede by ho zahodil (skúška 28. 12. 2026).
+    param($Acc, $Projekt, [string]$Nazov)
+    $k = Get-VbKomponent $Projekt $Nazov
+    if ($null -eq $k) { return $false }
+    try { if ([int]$Acc.DCount('*', 'MSysObjects', ("[Type]=-32761 AND [Name]='{0}'" -f $Nazov)) -gt 0) { return $true } } catch { }
+    try {
+        if (-not $k.Saved) { return $false }
+        foreach ($m in $Acc.CurrentProject.AllModules) { if ($m.Name -eq $Nazov) { return $true } }
+    } catch { }
+    return $false
+}
+
+function Save-VbModul {
+    # Uloží modul a výsledok overí. Ak DoCmd.Save nový modul neuloží, vloží sa znova cez LoadFromText (uloží ho rovno a bez okna).
+    # Vráti $true, ak je modul uložený. Text chyby Accessu sa zapíše do protokolu.
+    param($Acc, $Projekt, [string]$Nazov, [string]$Kod, [int]$Stranka = 1250)
+    $chyba = ''
+    try { $Acc.DoCmd.Save(5, $Nazov) } catch { $chyba = $_.Exception.Message }   # acModule = 5
+    if (Test-ModulUlozeny $Acc $Projekt $Nazov) { return $true }
+    Write-Log ('  {0}: DoCmd.Save modul neuložil ({1}), skúšam náhradný spôsob.' -f $Nazov, $(if ($chyba) { $chyba } else { 'bez chybovej správy' }))
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('modul_{0}.txt' -f ([guid]::NewGuid().ToString('N')))
+    try {
+        [System.IO.File]::WriteAllText($tmp, $Kod, [System.Text.Encoding]::GetEncoding($Stranka))
+        $k = Get-VbKomponent $Projekt $Nazov
+        if ($null -ne $k) { $Projekt.VBComponents.Remove($k) }
+        $Acc.LoadFromText(5, $Nazov, $tmp)
+    } catch { Write-Log ('  {0}: náhradné uloženie zlyhalo: {1}' -f $Nazov, $_.Exception.Message) }
+    finally { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+    $ok = Test-ModulUlozeny $Acc $Projekt $Nazov
+    if ($ok) { Write-Log ('  {0}: uložený náhradným spôsobom.' -f $Nazov) }
+    return $ok
 }
 
 function Export-VbModul {
@@ -553,6 +618,9 @@ function Invoke-Instalacia {
     $accSpusteny = $false
     $pidyAccessPred = @()
     $nechajOtvorene = $false
+    $zahodit = $false          # neuložené moduly: Access ukončiť bez uloženia a vrátiť zálohu
+    $zaloha = ''
+    $ukonceny = $true
     try {
         try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
         Write-Host ''
@@ -603,6 +671,10 @@ function Invoke-Instalacia {
             return 0
         }
 
+        foreach ($ch in @((Get-ChybaCesty 'Cesta' $Cesta), (Get-ChybaCesty 'ZdrojovaDatabaza' $ZdrojovaDatabaza))) {
+            if ($ch) { Write-Log $ch 'ERR'; return 1 }
+        }
+
         # 3) Priečinok, protokol, dôveryhodné umiestnenie --------------------------------------
         #    Bez -Cesta sa pracuje v priečinku inštalátora: tam sa hľadajú existujúce databázy a vytvorí sa nová.
         if ($Cesta) { $priecinok = Split-Path -Parent ([System.IO.Path]::GetFullPath($Cesta)) } else { $priecinok = $script:Koren }
@@ -612,6 +684,10 @@ function Invoke-Instalacia {
         Write-Log ('Pracovný priečinok: {0}' -f $priecinok)
 
         $trusted = -not $BezDoveryhodnejLokality
+        if ($trusted -and (Test-KorenDisku $priecinok)) {
+            Write-Log ('Databáza je priamo v koreni disku ({0}). Celý disk sa medzi dôveryhodné umiestnenia nepridá; dajte databázu do vlastného priečinka.' -f $priecinok) 'WARN'
+            $trusted = $false
+        }
         if ($trusted -and -not $Tiho) {
             $trusted = Read-AnoNie ('Pridať priečinok "{0}" medzi dôveryhodné umiestnenia Accessu (inak Access zablokuje VBA a makrá)?' -f $priecinok) $true
         }
@@ -697,6 +773,7 @@ function Invoke-Instalacia {
         }
         $zapisManifest = New-Object System.Collections.ArrayList
         $pocetNovych = 0; $pocetNahrad = 0; $pocetPreskocenych = 0
+        $neulozene = @()
         foreach ($m in $moduly) {
             $n = $m.Nazov; $info = $m.Info
             $jeVProjekte = $null -ne (Get-VbKomponent $vbp $n)
@@ -704,12 +781,18 @@ function Invoke-Instalacia {
             if ($aktualny -and $jeVProjekte -and -not $VsetkyModuly) { $pocetPreskocenych++; continue }
             if ($jeVProjekte) { Export-VbModul $vbp $n $zalohaModulov }
             $nahradil = Set-VbModul $vbp $n $kody[$n]
-            try { $acc.DoCmd.Save(5, $n) } catch { }   # acModule = 5
+            if (-not (Save-VbModul $acc $vbp $n $kody[$n] $kodovaStranka)) { $neulozene += $n }
             if ($nahradil) { $pocetNahrad++ } else { $pocetNovych++ }
             [void]$zapisManifest.Add(('{0}|{1}|{2}' -f $n, $info.verzia, $info.sha256))
             Write-Log ('  {0} {1}  v{2}' -f $(if ($nahradil) { 'aktualizovaný' } else { 'nový         ' }), $n, $info.verzia)
         }
         Write-Log ('Moduly: nových {0}, aktualizovaných {1}, nezmenených {2}.' -f $pocetNovych, $pocetNahrad, $pocetPreskocenych) 'OK'
+        if ($neulozene.Count -gt 0) {
+            Write-Log ('Moduly sa nepodarilo uložiť do databázy: {0}. Inštalácia sa preruší.' -f ($neulozene -join ', ')) 'ERR'
+            Write-Log 'Pošlite protokol inštalácie. Pri aktualizácii sa databáza vráti zo zálohy; novú alebo skopírovanú databázu z tejto inštalácie nepoužívajte.' 'ERR'
+            $zahodit = $true
+            return 6
+        }
 
         $zname = @()
         foreach ($c in $vbp.VBComponents) {
@@ -759,7 +842,14 @@ function Invoke-Instalacia {
             if ($diag -match 'zlyhal|VBA chyba') { Write-Log 'Skúšobný štart aplikácie zlyhal - pozri riadky vyššie (a tabuľku LogImportu v databáze).' 'WARN' }
         } catch { Write-Log ('Skúšobný štart aplikácie zlyhal: {0}' -f $_.Exception.Message) 'WARN' }
         Close-VsetkyFormulare $acc
-        Write-Log 'Databáza uložená.' 'OK'
+        $neulozene = @($moduly | Where-Object { -not (Test-ModulUlozeny $acc $vbp $_.Nazov) } | ForEach-Object { $_.Nazov })
+        if ($neulozene.Count -gt 0) {
+            Write-Log ('Moduly sa nepodarilo uložiť do databázy: {0}. Inštalácia sa preruší.' -f ($neulozene -join ', ')) 'ERR'
+            Write-Log 'Pošlite protokol inštalácie. Pri aktualizácii sa databáza vráti zo zálohy; novú alebo skopírovanú databázu z tejto inštalácie nepoužívajte.' 'ERR'
+            $zahodit = $true
+            return 6
+        }
+        Write-Log ('Kontrola uloženia: v databáze je všetkých {0} modulov.' -f $moduly.Count) 'OK'
     }
     catch {
         Write-Log ('Nečakaná chyba: {0}' -f $_.Exception.Message) 'ERR'
@@ -772,14 +862,20 @@ function Invoke-Instalacia {
             if ($nechajOtvorene) {
                 try { $acc.UserControl = $true } catch { }
             } else {
-                try { $acc.CloseCurrentDatabase() } catch { }
-                try { $acc.Quit(1) } catch { }
+                if ($zahodit) {
+                    # Bez CloseCurrentDatabase: pri neuloženom module by sa otvorilo okno Uložiť ako a Access by čakal.
+                    try { $acc.Quit(2) } catch { }   # acQuitSaveNone = 2
+                } else {
+                    try { $acc.CloseCurrentDatabase() } catch { }
+                    try { $acc.Quit(1) } catch { }
+                }
             }
             try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($acc) } catch { }
             $acc = $null
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
         }
-        if ($accSpusteny -and -not $nechajOtvorene) { [void](Wait-AccessKoniec $pidyAccessPred) }
+        if ($accSpusteny -and -not $nechajOtvorene) { $ukonceny = [bool](Wait-AccessKoniec $pidyAccessPred) }
+        if ($zahodit -and $zaloha) { [void](Restore-Zaloha $zaloha $Cesta) }
         Restore-VbomPristup $vbomStav
     }
 
@@ -787,7 +883,9 @@ function Invoke-Instalacia {
         Write-Host ''
         if ($script:Varovania.Count -gt 0) { Write-Log ('Inštalácia dokončená s upozorneniami ({0}).' -f $script:Varovania.Count) 'WARN' }
         else { Write-Log 'Inštalácia dokončená.' 'OK' }
-        if (-not $NeOtvarat) {
+        if (-not $ukonceny) {
+            Write-Log 'Access ešte beží. Pozrite, či nečaká na odpoveď v okne. Databáza sa preto neotvorí.' 'WARN'
+        } elseif (-not $NeOtvarat) {
             Start-Sleep -Seconds 2
             Write-Log 'Otváram databázu...' 'STEP'
             try { Start-Process -FilePath $Cesta } catch { Write-Log ('Databázu sa nepodarilo otvoriť: {0}' -f $_.Exception.Message) 'WARN' }

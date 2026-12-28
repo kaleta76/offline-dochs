@@ -273,6 +273,10 @@ describe("KioskPunchAdmin: razenie z aplikácie po zamestnancoch", () => {
       /žiadnu možnosť raziť/,
     );
     expect(writeCalls()).toHaveLength(0);
+    // nezostane to ticho: správca dostane vysvetlenie, prečo sa nič nezmenilo (aj keď prehliadač okno sám zavrie)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /ostalo zapnuté \(9000003\).*nemá aktívnu kartu ani použiteľný PIN/,
+    );
   });
 });
 
@@ -338,6 +342,9 @@ describe("KioskPunchAdmin: hromadné zmeny", () => {
       /^1 z vybraných/,
     );
     expect(writeCalls()).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /ostalo zapnuté.*1 z vybraných nemá aktívnu kartu/,
+    );
   });
 
   it("zapnutie vybraným sa nepýta a volá app_punch_set_many s true", async () => {
@@ -490,5 +497,32 @@ describe("KioskPunchAdmin: zrušenie PIN-u a núdzové zapnutie", () => {
     );
     expect(await screen.findByRole("status")).toHaveTextContent("zapnuté všetkým (5)");
     expect(writeCalls()).toEqual([["app_punch_enable_all", {}]]);
+  });
+});
+
+describe("KioskPunchAdmin: prihlásenie mobilom (migrácia 0038)", () => {
+  const withPhone = (on: boolean) => ({
+    ...baseOverview(),
+    options: { app_punch_default: false, pin_login: true, phone_login: on },
+  });
+
+  it("databáza bez 0038 voľbu neukáže", async () => {
+    renderPanel();
+    await screen.findByText("Razenie a kiosk PIN");
+    expect(screen.queryByLabelText(/Prihlásenie mobilom na kioskoch/)).toBeNull();
+  });
+
+  it("zapnutie volá kiosk_phone_login_set", async () => {
+    overview = withPhone(false);
+    renderPanel();
+    const box = await screen.findByLabelText(/Prihlásenie mobilom na kioskoch/);
+    expect(box).not.toBeChecked();
+    overview = withPhone(true);
+    fireEvent.click(box);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Prihlásenie mobilom je zapnuté/);
+    expect(writeCalls()).toEqual([["kiosk_phone_login_set", { _on: true }]]);
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Prihlásenie mobilom na kioskoch/)).toBeChecked(),
+    );
   });
 });

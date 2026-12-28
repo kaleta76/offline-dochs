@@ -22,6 +22,7 @@ import {
   punchLabel,
 } from "@/lib/kiosk-month";
 import { hm, UNCONFIRMED_TEXT, WEEKDAYS, type DayRow } from "@/lib/month";
+import type { TerminalAction } from "@/lib/terminal-actions";
 import { useKioskIdle } from "@/lib/use-kiosk-idle";
 
 /**
@@ -51,6 +52,10 @@ interface Props {
   rpc?: KioskRpc;
   /** Aktuálny čas (v testoch pevný). */
   now?: () => Date;
+  /** Tlačidlá kiosku (z konfigurácie z Accessu) pre žiadosť o prerušenie; bez nich pevné menu. */
+  actions?: readonly TerminalAction[];
+  /** Názov razenia (z konfigurácie z Accessu); bez neho pevné názvy. */
+  labelFor?: (code: string, direction: string) => string;
 }
 
 const dayLabel = (d: DayRow) => `${WEEKDAYS[d.date.getDay()]} ${d.date.getDate()}.`;
@@ -58,7 +63,17 @@ const dayLabel = (d: DayRow) => `${WEEKDAYS[d.date.getDay()]} ${d.date.getDate()
 const monthName = (y: number, m: number) =>
   new Date(y, m - 1, 1).toLocaleDateString("sk-SK", { month: "long", year: "numeric" });
 
-export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, now }: Props) {
+export function KioskMonth({
+  deviceKey,
+  identity,
+  sapId,
+  onBack,
+  onExit,
+  rpc,
+  now,
+  actions,
+  labelFor = punchLabel,
+}: Props) {
   const clock = useMemo(() => now ?? (() => new Date()), [now]);
   const [which, setWhich] = useState<Which>("current");
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -140,6 +155,7 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
         onExit={onExit}
         rpc={rpc}
         now={now}
+        actions={actions}
       />
     );
   }
@@ -232,7 +248,11 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
       {view && load.state === "ready" && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="month-summary">
-            <Tile label="Fond mesiaca" value={fmtMin(view.summary.fundMin)} testid="sum-fund" />
+            <Tile
+              label="Fond celého mesiaca"
+              value={fmtMin(view.summary.fundMin)}
+              testid="sum-fund"
+            />
             <Tile label="Odpracované" value={fmtMin(view.summary.workedMin)} testid="sum-worked" />
             <Tile
               label="Saldo"
@@ -269,6 +289,7 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
             {view.unverifiedCount > 0 && (
               <p>Razenia z neschváleného zariadenia: {view.unverifiedCount}. Potvrdí ich vedúci.</p>
             )}
+            <p>Razenia zapísané mimo kiosku a aplikácie sa tu nezobrazia.</p>
           </div>
 
           {load.raw.pendingCorrections.length > 0 && (
@@ -282,7 +303,7 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
                   const at = new Date(c.atTime);
                   return (
                     <li key={`${c.code}:${c.direction}:${c.atTime}:${i}`}>
-                      {punchLabel(c.code, c.direction)} {at.getDate()}.{at.getMonth() + 1}. {hm(at)}
+                      {labelFor(c.code, c.direction)} {at.getDate()}.{at.getMonth() + 1}. {hm(at)}
                     </li>
                   );
                 })}
@@ -315,10 +336,11 @@ export function KioskMonth({ deviceKey, identity, sapId, onBack, onExit, rpc, no
                       d={d}
                       closed={view.closed}
                       now={t}
+                      labelFor={labelFor}
                       onVoid={(p) => {
                         setMode({
                           kind: "void",
-                          punch: { id: p.id, label: punchLabel(p.code, p.direction), time: p.time },
+                          punch: { id: p.id, label: labelFor(p.code, p.direction), time: p.time },
                         });
                         touch();
                       }}
@@ -382,11 +404,13 @@ function DayLine({
   d,
   closed,
   now,
+  labelFor,
   onVoid,
 }: {
   d: DayRow;
   closed: boolean;
   now: Date;
+  labelFor: (code: string, direction: string) => string;
   onVoid: (p: DayRow["punches"][number]) => void;
 }) {
   const off = d.weekend || d.holiday;
@@ -402,8 +426,7 @@ function DayLine({
                 className={`whitespace-nowrap ${p.voided ? "text-muted-foreground line-through" : ""}`}
                 data-testid={`punch-${p.id}`}
               >
-                {punchLabel(p.code, p.direction)}{" "}
-                <span className="num font-bold">{hm(p.time)}</span>
+                {labelFor(p.code, p.direction)} <span className="num font-bold">{hm(p.time)}</span>
                 {p.voidPending && (
                   <span className="ml-1 text-sm font-semibold">(čaká na zneplatnenie)</span>
                 )}
@@ -412,7 +435,7 @@ function DayLine({
                 <Button
                   size="sm"
                   variant="outline"
-                  aria-label={`Zneplatniť: ${punchLabel(p.code, p.direction)} ${hm(p.time)}`}
+                  aria-label={`Zneplatniť: ${labelFor(p.code, p.direction)} ${hm(p.time)}`}
                   onClick={() => onVoid(p)}
                 >
                   Zneplatniť

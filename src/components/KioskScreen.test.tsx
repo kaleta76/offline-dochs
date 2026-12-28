@@ -17,6 +17,10 @@ const api = vi.hoisted(() => ({
   unverifiedAct: vi.fn(),
   forgot: vi.fn(),
   month: vi.fn(),
+  terminalConfig: vi.fn(),
+  approvalInfo: vi.fn(),
+  phoneStart: vi.fn(),
+  phonePoll: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
@@ -33,6 +37,10 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskUnverifiedAct: api.unverifiedAct,
   kioskForgotRequest: api.forgot,
   kioskMonth: api.month,
+  kioskTerminalConfig: api.terminalConfig,
+  kioskApprovalInfo: api.approvalInfo,
+  kioskPhoneStart: api.phoneStart,
+  kioskPhonePoll: api.phonePoll,
 }));
 // Verejný kľúč a dodatočné overenie PIN-u sa v tomto súbore nepoužívajú; server sa tu ani nevolá (pozri KioskScreenOfflinePin.test.tsx).
 vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
@@ -42,15 +50,30 @@ vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
   }),
 }));
 
-import type { KioskCall, KioskRegistration, KioskSync, KioskTap } from "@/lib/kiosk-api";
+const sound = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("@/lib/kiosk-sound", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/kiosk-sound")>()),
+  playSound: sound.play,
+}));
+
+import type {
+  KioskCall,
+  KioskRegistration,
+  KioskSync,
+  KioskTap,
+  KioskTerminalConfigReply,
+} from "@/lib/kiosk-api";
 import type { SocketLike } from "@/lib/card-reader";
 import { cardFingerprint, shortUid } from "@/lib/kiosk-card";
 import {
   getKioskDeviceKey,
   loadKioskSnapshot,
+  loadKioskTerminalConfig,
   saveKioskSnapshot,
+  saveKioskTerminalConfig,
   snapshotFromSync,
 } from "@/lib/kiosk-device";
+import { parseTerminalConfig } from "@/lib/terminal-actions";
 import { enqueueKioskPunch, listKioskQueue } from "@/lib/kiosk-queue";
 import { retryDelay } from "@/lib/use-kiosk-device";
 import { forMonthResponse } from "@/lib/__fixtures__/settings-fixtures";
@@ -66,6 +89,44 @@ const ok = <T,>(value: T): KioskCall<T> => ({ ok: true, value });
 const down = (): KioskCall<never> => ({
   ok: false,
   error: { kind: "transport", message: "Failed to fetch", code: null },
+});
+
+const functionMissing = (): KioskCall<never> => ({
+  ok: false,
+  error: { kind: "other", message: "Could not find the function", code: "PGRST202" },
+});
+
+/** Konfigurácia tak, ako ju kiosku posiela server (projekcia z migrácie 0035): Lekár a Školenie, bez Sprievodu, Služobnej cesty, … */
+const CONFIG_DOC = {
+  rules: { correction_deadline_day: 5 },
+  interruptions: [
+    {
+      code: 2,
+      name: "Lekár",
+      terminal_button: true,
+      terminal_label: "Lekár",
+      terminal_order: 1,
+      terminal_icon: "doctor",
+    },
+    {
+      code: 9,
+      name: "Školenie",
+      terminal_button: true,
+      terminal_label: "Školenie",
+      terminal_order: 2,
+      terminal_icon: "other",
+    },
+  ],
+  terminal_code_map: [
+    { code: "DOCTOR", interruption: 2 },
+    { code: "TRAINING", interruption: 9 },
+  ],
+};
+const configReply = (over: Partial<KioskTerminalConfigReply> = {}): KioskTerminalConfigReply => ({
+  configVersion: "2026.12.23.1800",
+  ord: 3,
+  doc: CONFIG_DOC,
+  ...over,
 });
 
 const registration = (over: Partial<KioskRegistration> = {}): KioskRegistration => ({
@@ -84,6 +145,7 @@ const syncOf = (over: Partial<KioskSync> = {}): KioskSync => ({
   cardKey: CARD_KEY,
   cards: [{ fp: FP, sapId: SAP }],
   pinLogin: false,
+  phoneLogin: false,
   ...over,
 });
 
@@ -131,6 +193,7 @@ beforeEach(async () => {
   localStorage.clear();
   FP = (await cardFingerprint(CARD_KEY, UID))!;
   for (const f of Object.values(api)) f.mockReset();
+  sound.play.mockReset();
   api.register.mockResolvedValue(ok(registration()));
   api.sync.mockImplementation(async () => ok(syncOf()));
   api.tap.mockResolvedValue(down());
@@ -143,6 +206,10 @@ beforeEach(async () => {
   api.unverifiedAct.mockResolvedValue(down());
   api.forgot.mockResolvedValue(down());
   api.month.mockResolvedValue(down());
+  // Server bez migrácie 0035: funkcia neexistuje, kiosk ostane pri pevnom menu.
+  api.terminalConfig.mockResolvedValue(functionMissing());
+  // Server bez migrácie 0037: schvaľovanie na kiosku sa neponúka.
+  api.approvalInfo.mockResolvedValue(functionMissing());
 });
 
 afterEach(() => {
@@ -346,6 +413,67 @@ describe("KioskScreen: karta a razenie", () => {
     await waitFor(async () => expect(await listKioskQueue()).toHaveLength(0));
   });
 
+  it("keď server odmietne kartu, zoznam kariet sa stiahne hneď, nie až pri ďalšom pravidelnom overení", async () => {
+    api.punch.mockResolvedValue(ok({ result: "card_not_valid", sapId: SAP }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    const before = api.sync.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("karta zo zoznamu, ktorú server už nepozná, neukáže tlačidlá a zoznam sa stiahne hneď", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: false,
+        claimCode: "K7F4Q2",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    const before = api.sync.mock.calls.length;
+    await tapCard(bridge);
+
+    expect(await screen.findByTestId("claim-code")).toHaveTextContent("K7F4Q2");
+    expect(screen.queryByTestId("known-sap")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Príchod" })).toBeNull();
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+    expect(await listKioskQueue()).toHaveLength(0);
+  });
+
+  it("odpoveď o neplatnej karte po stlačení tlačidla obrazovku neprepíše, ale zoznam obnoví", async () => {
+    let answer!: (v: KioskCall<KioskTap>) => void;
+    api.tap.mockReturnValue(new Promise<KioskCall<KioskTap>>((resolve) => (answer = resolve)));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    await screen.findByText(/Zaevidované/);
+    const before = api.sync.mock.calls.length;
+
+    await act(async () => {
+      answer(
+        ok<KioskTap>({
+          known: false,
+          claimCode: "K7F4Q2",
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        }),
+      );
+    });
+
+    expect(screen.getByText(/Zaevidované/)).toBeInTheDocument();
+    expect(screen.queryByTestId("claim-code")).toBeNull();
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it("pri nedostupnom serveri sa razenie uloží vo fronte a obrazovka to povie", async () => {
     const bridge = await renderKiosk();
     await screen.findByText("Priložte kartu");
@@ -448,6 +576,231 @@ describe("KioskScreen: karta a razenie", () => {
     await renderKiosk();
 
     expect(await screen.findByTestId("queue-parked")).toHaveTextContent(/Odmietnuté serverom: 1/);
+  });
+});
+
+describe("KioskScreen: tlačidlá z konfigurácie z Accessu (migrácia 0035)", () => {
+  async function knownEmployee() {
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    return bridge;
+  }
+  const labels = () =>
+    screen
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"))
+      .filter((l): l is string => l !== null);
+
+  it("menu má tlačidlá z konfigurácie a razenie posiela kód z Accessu", async () => {
+    api.terminalConfig.mockResolvedValue(ok(configReply()));
+    api.punch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    await knownEmployee();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Príchod" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Odchod" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lekár" })).toBeInTheDocument();
+    // tlačidlá, ktoré v Accesse nie sú, sa neukážu
+    expect(screen.queryByRole("button", { name: "Sprievod" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Služobná cesta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Súkromne" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Školenie" }));
+    await waitFor(() => expect(api.punch).toHaveBeenCalledTimes(1));
+    expect(api.punch.mock.calls[0]![1]).toMatchObject({
+      fp: FP,
+      code: "TRAINING",
+      direction: "OUT",
+    });
+    // kiosk volá funkciu len s kľúčom zariadenia, nie s kartou ani s osobným číslom
+    expect(api.terminalConfig.mock.calls[0]).toHaveLength(1);
+    expect(api.terminalConfig.mock.calls[0]![0]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("konfigurácia sa uloží do kiosku a po reštarte bez siete je menu rovnaké", async () => {
+    api.terminalConfig.mockResolvedValue(ok(configReply()));
+    await knownEmployee();
+    await waitFor(async () => expect(await loadKioskTerminalConfig()).not.toBeNull());
+    cleanup();
+
+    // po reštarte kiosk neodpovedá server ani konfigurácia
+    api.register.mockResolvedValue(down());
+    api.terminalConfig.mockResolvedValue(down());
+    await knownEmployee();
+    expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Súkromne" })).toBeNull();
+  });
+
+  it("server bez migrácie 0035 nechá pevné menu a nič neuloží", async () => {
+    await knownEmployee();
+    expect(labels()).toEqual(
+      expect.arrayContaining([
+        "Príchod",
+        "Odchod",
+        "Lekár",
+        "Sprievod",
+        "Služobná cesta",
+        "Služobné vzdialenie",
+        "Súkromne",
+      ]),
+    );
+    expect(await loadKioskTerminalConfig()).toBeNull();
+    // razenie a synchronizácia kariet funkciu 0035 nepotrebujú
+    expect((await loadKioskSnapshot())?.cards).toEqual([{ fp: FP, sapId: SAP }]);
+  });
+
+  it("chyba pri sťahovaní konfigurácie nechá doterajšie menu aj uloženú kópiu", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await saveKioskTerminalConfig(parseTerminalConfig(configReply().configVersion, CONFIG_DOC, 3)!);
+    api.terminalConfig.mockResolvedValue(down());
+    await knownEmployee();
+    expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument();
+    expect((await loadKioskTerminalConfig())?.buttons).toHaveLength(2);
+  });
+
+  it("poškodená odpoveď servera nezmení menu", async () => {
+    api.terminalConfig.mockResolvedValue(
+      ok(configReply({ doc: { interruptions: "nie", terminal_code_map: [] } })),
+    );
+    await knownEmployee();
+    expect(screen.getByRole("button", { name: "Súkromne" })).toBeInTheDocument();
+    expect(await loadKioskTerminalConfig()).toBeNull();
+  });
+
+  it("starší stav z servera nenahradí novší (poradie verzií)", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await saveKioskTerminalConfig(parseTerminalConfig(configReply().configVersion, CONFIG_DOC, 5)!);
+    api.terminalConfig.mockResolvedValue(
+      ok(
+        configReply({
+          ord: 2,
+          doc: { ...CONFIG_DOC, interruptions: CONFIG_DOC.interruptions.slice(0, 1) },
+        }),
+      ),
+    );
+    await knownEmployee();
+    await waitFor(() => expect(api.terminalConfig).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument();
+    expect((await loadKioskTerminalConfig())?.ord).toBe(5);
+  });
+
+  it("organizácia bez verzie nastavení zruší uloženú kópiu a menu je pevné", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await saveKioskTerminalConfig(parseTerminalConfig(configReply().configVersion, CONFIG_DOC, 3)!);
+    api.terminalConfig.mockResolvedValue(ok({ configVersion: "", ord: 0, doc: null }));
+    await knownEmployee();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Súkromne" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Školenie" })).toBeNull();
+    await waitFor(async () => expect(await loadKioskTerminalConfig()).toBeNull());
+  });
+
+  it("zabudnuté razenie ponúka tie isté tlačidlá ako menu", async () => {
+    api.terminalConfig.mockResolvedValue(ok(configReply()));
+    await knownEmployee();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Zabudnuté razenie" }));
+
+    expect(await screen.findByText("Čo ste zabudli zaznamenať?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Príchod" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sprievod" })).toBeNull();
+  });
+
+  it("nepotvrdené razenie s kódom z Accessu sa ukáže pod názvom", async () => {
+    api.terminalConfig.mockResolvedValue(ok(configReply()));
+    api.unverifiedList.mockResolvedValue(
+      ok({
+        result: "ok" as const,
+        items: [
+          {
+            id: "u-1",
+            direction: "OUT" as const,
+            code: "TRAINING",
+            clientTime: "2026-12-23T09:00:00.000Z",
+            canRequest: true,
+          },
+        ],
+      }),
+    );
+    await knownEmployee();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Školenie" })).toBeInTheDocument(),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Pozrieť a doplniť" }));
+    expect(await screen.findByTestId("unverified-item")).toHaveTextContent("Školenie");
+    expect(screen.getByTestId("unverified-item")).not.toHaveTextContent("TRAINING");
+  });
+
+  it("zrušený kiosk zmaže aj kópiu konfigurácie", async () => {
+    await saveKioskSnapshot(snapshotFromSync(syncOf())!);
+    await saveKioskTerminalConfig(parseTerminalConfig(configReply().configVersion, CONFIG_DOC, 3)!);
+    api.register.mockResolvedValue(ok(registration({ status: "revoked" })));
+    await renderKiosk();
+    expect(await screen.findByText("Kiosk je odpojený")).toBeInTheDocument();
+    await waitFor(async () => expect(await loadKioskTerminalConfig()).toBeNull());
+    expect(api.terminalConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe("KioskScreen: zvukové odozvy", () => {
+  it("karta zapípa hneď, razenie zahrá potvrdenie a ťuknutie na tlačidlo cvaknutie", async () => {
+    api.punch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    sound.play.mockClear();
+
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    expect(sound.play.mock.calls.map((c) => c[0])).toEqual(["card"]);
+
+    const button = screen.getByRole("button", { name: "Príchod" });
+    fireEvent.pointerDown(button);
+    expect(sound.play).toHaveBeenLastCalledWith("tap");
+    fireEvent.click(button);
+    await screen.findByText("Zaevidované.");
+    expect(sound.play).toHaveBeenLastCalledWith("ok");
+  });
+
+  it("neznáma karta zahrá chybový tón", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({
+        known: false,
+        claimCode: "K7F4Q2",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    sound.play.mockClear();
+    await tapCard(bridge, OTHER_UID);
+    await screen.findByTestId("claim-code");
+    // Obrazovka „kontrola“ sa pri rýchlej odpovedi nemusí ani vykresliť, preto sa „karta“ nepočíta: rozhoduje, že ostane chyba a nie potvrdenie.
+    const played = sound.play.mock.calls.map((c) => c[0]);
+    expect(played.at(-1)).toBe("error");
+    expect(played).not.toContain("ok");
+  });
+
+  it("vypnutý ťuknutím na „Zvuk“ nič nehrá, nastavenie ostane na zariadení", async () => {
+    await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    const toggle = await screen.findByTestId("sound-toggle");
+    expect(toggle).toHaveTextContent("Zvuk: stredne");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent("Zvuk: hlasno");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent("Zvuk: vypnuté");
+    expect(JSON.parse(localStorage.getItem("kiosk-sound-v1")!)).toEqual({ level: 0 });
   });
 });
 
@@ -780,5 +1133,160 @@ describe("KioskScreen: nastavenie PIN-u po priložení karty", () => {
 
     await tapKnown(false, false);
     expect(screen.queryByRole("button", { name: /Nastaviť PIN/ })).toBeNull();
+  });
+});
+
+describe("KioskScreen: schvaľovanie na kiosku (migrácia 0037)", () => {
+  const info = (over = {}) => ok({ approver: true, hasPin: true, pending: 3, ...over });
+  async function tapped() {
+    const bridge = await renderKiosk();
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    await act(async () => undefined);
+    return bridge;
+  }
+
+  it("vedúci s PIN-om vidí tlačidlo s počtom a otvorí zadanie PIN-u", async () => {
+    api.approvalInfo.mockResolvedValue(info());
+    await tapped();
+    expect(await screen.findByTestId("open-approvals")).toHaveTextContent("Schvaľovanie (3)");
+    fireEvent.click(screen.getByTestId("open-approvals"));
+    expect(screen.getByTestId("approvals")).toHaveAttribute("data-state", "pin");
+  });
+
+  it("bežný zamestnanec ani server bez migrácie tlačidlo neukážu, razenie funguje", async () => {
+    api.approvalInfo.mockResolvedValue(info({ approver: false }));
+    await tapped();
+    expect(api.approvalInfo).toHaveBeenCalled();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+    cleanup();
+    api.approvalInfo.mockResolvedValue(functionMissing());
+    await tapped();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+    expect(screen.getByRole("button", { name: "Príchod" })).toBeEnabled();
+  });
+
+  it("vedúcemu bez PIN-u ponúkne nastavenie PIN-u aj pri vypnutom prihlásení PIN-om", async () => {
+    api.approvalInfo.mockResolvedValue(info({ hasPin: false }));
+    await tapped();
+    expect(await screen.findByRole("button", { name: /Nastaviť PIN/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+  });
+
+  it("iná karta počas schvaľovania obrazovku hneď prevezme", async () => {
+    const otherFp = (await cardFingerprint(CARD_KEY, OTHER_UID))!;
+    api.sync.mockImplementation(async () =>
+      ok(
+        syncOf({
+          cards: [
+            { fp: FP, sapId: SAP },
+            { fp: otherFp, sapId: "9000002" },
+          ],
+        }),
+      ),
+    );
+    api.approvalInfo.mockImplementation(async (_k: string, fp: string) =>
+      info({ approver: fp === FP }),
+    );
+    const bridge = await tapped();
+    fireEvent.click(await screen.findByTestId("open-approvals"));
+    await bridge.send({ type: "removed" });
+    await tapCard(bridge, OTHER_UID);
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent("9000002");
+    expect(screen.queryByTestId("approvals")).toBeNull();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+  });
+});
+
+describe("KioskScreen: prihlásenie mobilom (migrácia 0038)", () => {
+  const LOGIN = "11111111-1111-4111-8111-111111111111";
+  const PHONE_ID = "22222222-2222-4222-8222-222222222222";
+  const withPhone = () =>
+    api.sync.mockImplementation(async () => ok(syncOf({ phoneLogin: true, pinLogin: true })));
+  const openPhone = async () => {
+    const bridge = await renderKiosk();
+    await connectReader(bridge);
+    fireEvent.click(await screen.findByRole("button", { name: "Prihlásiť mobilom" }));
+    return bridge;
+  };
+  beforeEach(() => {
+    api.phoneStart.mockReset();
+    api.phonePoll.mockReset();
+    api.phoneStart.mockResolvedValue(ok({ result: "ok", id: PHONE_ID, code: "012345", ttl: 60 }));
+    api.phonePoll.mockResolvedValue(ok({ result: "waiting" }));
+  });
+
+  it("tlačidlo je len keď ho organizácia zapla a stojí pred PIN-om", async () => {
+    await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    expect(screen.queryByRole("button", { name: "Prihlásiť mobilom" })).toBeNull();
+    cleanup();
+
+    withPhone();
+    await renderKiosk();
+    const phone = await screen.findByRole("button", { name: "Prihlásiť mobilom" });
+    const pin = screen.getByRole("button", { name: "Zabudnutá karta" });
+    expect(phone.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("kód, potvrdenie v mobile, razenie vstupenkou; bez ťuknutia sa nerazí", async () => {
+    withPhone();
+    api.phonePoll
+      .mockResolvedValueOnce(ok({ result: "waiting" }))
+      .mockResolvedValue(
+        ok({ result: "ok", loginId: LOGIN, sapId: SAP, lastPunch: null, expiresAt: null }),
+      );
+    api.loginPunch.mockResolvedValue(ok({ result: "ok", sapId: SAP }));
+    await openPhone();
+    expect(await screen.findByTestId("phone-code")).toHaveTextContent("012 345");
+    expect(screen.getByRole("img", { name: "QR kód na prihlásenie" })).toBeInTheDocument();
+
+    expect(await screen.findByTestId("known-sap", {}, { timeout: 4000 })).toHaveTextContent(SAP);
+    expect(api.phonePoll.mock.calls[0]!.slice(1, 2)).toEqual([PHONE_ID]);
+    expect(api.loginPunch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    expect(await screen.findByText("Zaevidované.")).toBeInTheDocument();
+    expect(api.loginPunch.mock.calls[0]![1]).toMatchObject({ loginId: LOGIN });
+    expect(api.punch).not.toHaveBeenCalled();
+    expect(api.phoneStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("priložená karta má prednosť a neskorá odpoveď mobilu sa zahodí", async () => {
+    withPhone();
+    let answer: (v: unknown) => void = () => undefined;
+    api.phonePoll.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const bridge = await openPhone();
+    await screen.findByTestId("phone-code");
+    await waitFor(() => expect(api.phonePoll).toHaveBeenCalled(), { timeout: 4000 });
+
+    await tapCard(bridge);
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent(SAP);
+    await act(async () =>
+      answer(
+        ok({ result: "ok", loginId: LOGIN, sapId: "9000002", lastPunch: null, expiresAt: null }),
+      ),
+    );
+    expect(screen.getByTestId("known-sap")).toHaveTextContent(SAP);
+  });
+
+  it("vypršaný kód: hlásenie a nový kód na požiadanie", async () => {
+    withPhone();
+    api.phonePoll.mockResolvedValueOnce(ok({ result: "expired" }));
+    await openPhone();
+    expect(await screen.findByText("Kód vypršal.", {}, { timeout: 4000 })).toBeInTheDocument();
+    api.phoneStart.mockResolvedValue(ok({ result: "ok", id: PHONE_ID, code: "654321", ttl: 60 }));
+    fireEvent.click(screen.getByRole("button", { name: "Nový kód" }));
+    expect(await screen.findByTestId("phone-code")).toHaveTextContent("654 321");
+  });
+
+  it("server neodpovie na žiadosť o kód: ostáva karta, Zrušiť vráti úvod", async () => {
+    withPhone();
+    api.phoneStart.mockResolvedValue(down());
+    await openPhone();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Server je nedostupný/);
+    fireEvent.click(screen.getByRole("button", { name: "Zrušiť" }));
+    expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
   });
 });

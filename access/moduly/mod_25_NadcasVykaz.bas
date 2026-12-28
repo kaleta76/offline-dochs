@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_25_NadcasVykaz"
-'@Verzia 1.0.2
+'@Verzia 1.0.3
 Option Compare Database
 Option Explicit
 
@@ -16,20 +16,22 @@ Option Explicit
 
 Private Const NAZOV_ZOSTAVY As String = "rptNadcasVykaz"
 Private Const SEK_HLAVA As Long = 5            ' záhlavie skupiny (osoba)
-Private Const SEK_PATA As Long = 6             ' päta skupiny (osoba)
+Private Const SEK_STR2 As Long = 6             ' päta skupiny (osoba): strana 2, vždy na novom liste
+Private Const SEK_PATA As Long = 8             ' päta vnútornej skupiny (mesiac osoby): súčty a podpisy
 
 ' stĺpce: x a šírky v twipoch (spolu 15650, A4 na šírku s okrajmi 1 cm)
 Private Const S_CAS As Long = 1200
 Private Const S_HOD As Long = 600
 Private Const S_POH As Long = 650
 ' výšky: 31 dní, súčty a podpisy sa musia zmestiť na jednu stranu (A4 na šírku má medzi okrajmi 10772 twipov)
-Private Const V_STLPCE As Long = 1050          ' kde v hlavičke začínajú záhlavia stĺpcov
-Private Const V_HLAVA As Long = 1900
-Private Const V_RIADOK As Long = 205
-Private Const V_SUCET As Long = 220
-Private Const V_STRANA2 As Long = 2370         ' zlom strany v päte osoby
+Private Const V_STLPCE As Long = 1000          ' kde v hlavičke začínajú záhlavia stĺpcov
+Private Const V_HLAVA As Long = 1850
+Private Const V_RIADOK As Long = 195
+Private Const V_SUCET As Long = 210
+Private Const V_PODPISY As Long = 1660         ' kde v súčtoch začínajú podpisy
 
 Private mX As Long
+Private mRast As Boolean                      ' riadky dní môžu rásť (dlhý dôvod alebo viac časov v jednom dni)
 
 Private Sub Popis(ByVal strRpt As String, ByVal lSek As Long, ByVal lX As Long, ByVal lY As Long, ByVal lW As Long, ByVal lH As Long, ByVal strText As String, _
                   Optional ByVal lVelkost As Long = 8, Optional ByVal bTucne As Boolean = False, Optional ByVal bRam As Boolean = False, Optional ByVal lZarov As Long = 1)
@@ -52,7 +54,7 @@ Private Sub Pole(ByVal strRpt As String, ByVal lSek As Long, ByVal lX As Long, B
     ctl.FontBold = bTucne
     ctl.TextAlign = lZarov
     ctl.BorderStyle = 1
-    If lSek = acDetail And lVelkost < 8 Then ctl.CanGrow = True   ' rastú len časy a dôvod
+    If lSek = acDetail Then ctl.CanGrow = mRast
 End Sub
 
 ' Dvojica čas od - do a počet hodín: záhlavie, riadok dňa, súčty. strS = súčet z riadkov, strF = použité na fond, strZ = zostatok, strN = náhradné voľno, strC = celé hodiny.
@@ -63,7 +65,7 @@ Private Sub Dvojica(ByVal strRpt As String, ByVal strNazov As String, ByVal strS
     Call Popis(strRpt, SEK_HLAVA, mX, V_STLPCE + 620, S_CAS, 230, "od - do", 7, False, True, 2)
     Call Popis(strRpt, SEK_HLAVA, mX + S_CAS, V_STLPCE + 620, S_HOD, 230, "hod.", 7, False, True, 2)
     Call Pole(strRpt, acDetail, mX, 0, S_CAS, V_RIADOK, strCas, 7)
-    Call Pole(strRpt, acDetail, mX + S_CAS, 0, S_HOD, V_RIADOK, strHod)
+    Call Pole(strRpt, acDetail, mX + S_CAS, 0, S_HOD, V_RIADOK, strHod, 7)
     i = 0
     For Each v In Array(strS, strF, strZ, strN, strC)
         If Len(CStr(v)) > 0 Then Call Pole(strRpt, SEK_PATA, mX, 50 + i * V_SUCET, S_CAS + S_HOD, V_SUCET, CStr(v), IIf(i = 4, 9, 8), (i = 4), 3)
@@ -79,11 +81,12 @@ End Function
 
 Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     On Error GoTo Chyba
-    Dim rpt As Report, strR As String, obj As AccessObject, ctl As Control, i As Long, lY As Long, strE As String, v As Variant, a() As String
+    Dim rpt As Report, strR As String, obj As AccessObject, i As Long, lY As Long, strE As String, v As Variant, a() As String
     For Each obj In CurrentProject.AllReports
         If obj.Name = NAZOV_ZOSTAVY Then DoCmd.DeleteObject acReport, NAZOV_ZOSTAVY: Exit For
     Next obj
 
+    mRast = DCount("*", "NadcasVykaz", "Len(Nz(Dovod,''))>24 Or Len(Nz(Cas1,''))>13 Or Len(Nz(Cas2,''))>13 Or Len(Nz(CasNoc,''))>13 Or Len(Nz(CasSobNed,''))>13 Or Len(Nz(CasSviatok,''))>13") > 0
     Set rpt = CreateReport
     strR = rpt.Name
     rpt.RecordSource = "SELECT V.*, M.ChybaFondMin, M.Nadcas1Min, M.Nadcas2Min, M.Fond1Min, M.Fond2Min, M.NV1Hod, M.NV2Hod, M.Preplatit1Hod, M.Preplatit2Hod, " & _
@@ -102,20 +105,24 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Err.Clear
     On Error GoTo Chyba
 
+    ' Strana 2 má vlastnú pätu so zlomom pred sekciou. Zlom strany vnútri päty robil prázdny list, keď padol tesne pod okraj strany (skúška 2.21.1).
     Call CreateGroupLevel(strR, "OsobneCislo", True, True)
+    Call CreateGroupLevel(strR, "Mesiac", False, True)
     Call CreateGroupLevel(strR, "Datum", False, False)
     rpt.Section(acPageHeader).Height = 0
     rpt.Section(acPageFooter).Height = 0
     rpt.Section(SEK_HLAVA).Height = V_HLAVA
     rpt.Section(acDetail).Height = V_RIADOK
-    rpt.Section(acDetail).CanGrow = True
-    For Each v In Array(acDetail, SEK_HLAVA, SEK_PATA)      ' bez striedania sivej: každá druhá hlavička a päta by bola sivá
+    rpt.Section(acDetail).CanGrow = mRast
+    For Each v In Array(acDetail, SEK_HLAVA, SEK_PATA, SEK_STR2)      ' bez striedania sivej: každá druhá hlavička a päta by bola sivá
         rpt.Section(v).BackColor = RGB(255, 255, 255)
         rpt.Section(v).AlternateBackColor = RGB(255, 255, 255)
     Next v
-    rpt.Section(SEK_PATA).Height = 9120
-    rpt.Section(SEK_PATA).KeepTogether = False
-    rpt.Section(SEK_PATA).ForceNewPage = 2      ' ďalšia osoba na novom liste
+    rpt.Section(SEK_PATA).Height = V_PODPISY + 540
+    rpt.Section(SEK_PATA).KeepTogether = True   ' keď sa nezmestí, prejde na ďalší list celá
+    rpt.Section(SEK_STR2).Height = 6600
+    rpt.Section(SEK_STR2).KeepTogether = True
+    rpt.Section(SEK_STR2).ForceNewPage = 3      ' pred stranou 2 aj za ňou (ďalšia osoba na novom liste)
 
     ' --- hlavička ---
     Call Popis(strR, SEK_HLAVA, 0, 0, 9000, 320, mod_24_Nadcas.NcNastavenie("Utvar"), 10, True)
@@ -129,7 +136,7 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
 
     ' --- stĺpce ---
     Call Popis(strR, SEK_HLAVA, 0, V_STLPCE, 900, 850, "Deň", 8, True, True, 2)
-    Call Pole(strR, acDetail, 0, 0, 900, V_RIADOK, "DenText", 8, False, 1)
+    Call Pole(strR, acDetail, 0, 0, 900, V_RIADOK, "DenText", 7, False, 1)
     mX = 900
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("Stlpec1"), mod_24_Nadcas.NcNastavenie("Sadzba1"), "Cas1", "Hod1", _
                  "=NcHM([Nadcas1Min])", "=NcHM([Fond1Min])", "=NcSucet([Nadcas1Min],[Fond1Min])", "=[NV1Hod]", "=[Preplatit1Hod]")
@@ -160,25 +167,24 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
         Call Popis(strR, SEK_PATA, 0, 50 + i * V_SUCET, 900, V_SUCET, CStr(v), 8, (i = 4), True)
         i = i + 1
     Next v
-    Call Popis(strR, SEK_PATA, 0, 1200, 7000, 240, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
-    Call Pole(strR, SEK_PATA, 7050, 1190, 900, 240, "=NcHM([ChybaFondMin])", 8, True)
-    Call Popis(strR, SEK_PATA, 0, 1450, 15600, 220, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
+    Call Popis(strR, SEK_PATA, 0, 1140, 7000, 230, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
+    Call Pole(strR, SEK_PATA, 7050, 1130, 900, 230, "=NcHM([ChybaFondMin])", 8, True)
+    Call Popis(strR, SEK_PATA, 0, 1380, 15600, 210, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
     For i = 1 To 3
-        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 1780, 4900, 270, mod_24_Nadcas.NcNastavenie("Podpis" & i) & ": ______________________________", 9)
-        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 2070, 4900, 270, "Dátum: ____________", 9)
+        Call Popis(strR, SEK_PATA, (i - 1) * 5200, V_PODPISY, 4900, 260, mod_24_Nadcas.NcNastavenie("Podpis" & i) & ": ______________________________", 9)
+        Call Popis(strR, SEK_PATA, (i - 1) * 5200, V_PODPISY + 270, 4900, 260, "Dátum: ____________", 9)
     Next i
 
     ' --- strana 2 ---
-    Set ctl = CreateReportControl(strR, acPageBreak, SEK_PATA, "", "", 0, V_STRANA2)
-    Call Popis(strR, SEK_PATA, 0, V_STRANA2 + 150, 15600, 400, mod_24_Nadcas.NcNastavenie("Strana2Nadpis"), 13, True)
-    Call Pole(strR, SEK_PATA, 0, 2970, 15600, 320, "=[OsobneCislo] & ""  "" & [MenoZam] & ""  " & Format$(iMes, "00") & "/" & iRok & """", 10, False, 1)
-    Call Popis(strR, SEK_PATA, 0, 3420, 15600, 2400, mod_24_Nadcas.NcNastavenie("Strana2Text"), 10)
-    lY = 5920
+    Call Popis(strR, SEK_STR2, 0, 0, 15600, 400, mod_24_Nadcas.NcNastavenie("Strana2Nadpis"), 13, True)
+    Call Pole(strR, SEK_STR2, 0, 450, 15600, 320, "=[OsobneCislo] & ""  "" & [MenoZam] & ""  " & Format$(iMes, "00") & "/" & iRok & """", 10, False, 1)
+    Call Popis(strR, SEK_STR2, 0, 900, 15600, 2400, mod_24_Nadcas.NcNastavenie("Strana2Text"), 10)
+    lY = 3400
     a = Split(Replace(mod_24_Nadcas.NcNastavenie("Strana2Polia"), vbCrLf, vbLf), vbLf)
     For i = 0 To UBound(a)
-        If Len(Trim$(a(i))) > 0 And lY <= 8770 Then
-            Call Popis(strR, SEK_PATA, 0, lY, 6000, 300, Trim$(a(i)), 10)
-            Call Popis(strR, SEK_PATA, 6100, lY, 6000, 300, "________________________________", 10)
+        If Len(Trim$(a(i))) > 0 And lY <= 6250 Then
+            Call Popis(strR, SEK_STR2, 0, lY, 6000, 300, Trim$(a(i)), 10)
+            Call Popis(strR, SEK_STR2, 6100, lY, 6000, 300, "________________________________", 10)
             lY = lY + 360
         End If
     Next i

@@ -1,5 +1,10 @@
 # Dochádzka – zmeny
 
+## Balík 2.21.2
+- **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.3): pri výpise všetkých dní bola za prvou stranou prázdna (skúška 2.21.1, 9 strán namiesto 6). Strana 2 má teraz vlastnú sekciu so zlomom pred ňou, takže prázdna strana nevznikne. Ak sa súčty a podpisy pre dlhé texty nezmestia, prejdú na ďalší list celé.
+- Inštalátor 2.21.1 prešiel skúškou vo Windows: `DoCmd.Save` nový modul pri aktualizácii neuloží („You can't carry out this action at the present time.“), náhradný spôsob ho uloží.
+- **Neoverené v skutočnom Accesse**: nové rozloženie výkazu. Skúška: „Výkaz vypíše každý deň“ = 1, máj, tlačiť všetky troch zamestnancov = 6 strán; s hodnotou 0 tiež 6.
+
 ## Balík 2.21.1
 Opravy zo skúšky 2.21.0 vo Windows (28. 12. 2026). Výpočty, tabuľky ani uzávierka sa nemenia.
 - **Inštalátor, neuložené moduly.** Pri aktualizácii staršej databázy Access neuložil nové moduly (5 pri prechode z 2.19.2), pri ukončení čakal na okno „Save As“ a bez odpovede ich zahodil. Inštalátor pritom hlásil „Databáza uložená“. Teraz uloženie každého modulu overí, chybu Accessu zapíše do protokolu a skúsi náhradný spôsob (`LoadFromText`). Ak sa modul neuloží ani tak, skončí s kódom 6 a databázu vráti zo zálohy. Prečo `DoCmd.Save` zlyhal, nie je známe; text chyby ukáže protokol.

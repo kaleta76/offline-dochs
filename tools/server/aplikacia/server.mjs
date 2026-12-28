@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -99,13 +99,14 @@ export function createAppServer({ clientDir, handler }) {
   }
 
   async function serveApp(req, res, url) {
-    const length = Number(req.headers["content-length"] ?? 0);
-    if (length > MAX_BODY) {
+    const tooBig = () => {
+      if (res.headersSent) return void res.destroy();
       res
-        .writeHead(413, { "content-type": "text/plain; charset=utf-8" })
+        .writeHead(413, { "content-type": "text/plain; charset=utf-8", connection: "close" })
         .end("Prilis velka poziadavka");
-      return;
-    }
+    };
+    const length = Number(req.headers["content-length"] ?? 0);
+    if (length > MAX_BODY) return tooBig();
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers))
       if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
@@ -114,13 +115,36 @@ export function createAppServer({ clientDir, handler }) {
     res.on("close", () => {
       if (!res.writableFinished) abort.abort();
     });
+    // Telo posielane po castiach nema content-length: velkost sa pocita aj pri citani.
+    let size = 0;
+    let over = false;
+    const body = hasBody
+      ? req.pipe(
+          new Transform({
+            transform(chunk, _enc, done) {
+              size += chunk.length;
+              if (size <= MAX_BODY) return done(null, chunk);
+              over = true;
+              done(new Error("Prilis velka poziadavka"));
+            },
+          }),
+        )
+      : null;
+    body?.on("error", () => undefined);
     const request = new Request(url, {
       method: req.method,
       headers,
       signal: abort.signal,
-      ...(hasBody ? { body: Readable.toWeb(req), duplex: "half" } : {}),
+      ...(body ? { body: Readable.toWeb(body), duplex: "half" } : {}),
     });
-    const response = await handler(request);
+    let response;
+    try {
+      response = await handler(request);
+    } catch (error) {
+      if (over) return tooBig();
+      throw error;
+    }
+    if (over) return tooBig();
     const out = [];
     response.headers.forEach((value, key) => {
       if (key !== "set-cookie") out.push([key, value]);

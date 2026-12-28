@@ -20,6 +20,7 @@ import {
   snapshotFromSync,
   type KioskSnapshot,
 } from "./kiosk-device";
+import { markServerTime } from "./kiosk-clock";
 import { startKioskSync } from "./kiosk-queue";
 import { newestTerminalConfig, parseTerminalConfig, type TerminalConfig } from "./terminal-actions";
 
@@ -180,6 +181,7 @@ export function useKioskDevice(): KioskDeviceControls {
       if (stopped.current) return;
       if (keyRef.current !== key) return schedule(0);
       if (!sync.ok) return fail();
+      markServerTime(sync.value.serverTime);
       const snapshot = snapshotFromSync(sync.value);
       if (!snapshot) {
         failures.current += 1;

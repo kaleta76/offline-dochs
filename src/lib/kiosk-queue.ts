@@ -193,6 +193,8 @@ export interface KioskSyncReport {
   deferred: number;
   /** Čakajúce razenia, ktoré ostali vo fronte. */
   remaining: number;
+  /** Server odmietol razenie kvôli karte (`unknown_card`, `card_not_valid`): lokálny zoznam kariet je zastaraný. */
+  cardRejected?: true;
 }
 
 export type KioskPunchSender = (
@@ -272,6 +274,7 @@ async function runSync(
         } satisfies KioskQueuedPunch),
       );
       report.parked += 1;
+      if (result === "unknown_card" || result === "card_not_valid") report.cardRejected = true;
     } else {
       // Neznámy výsledok: nikdy ho nepovažuj za úspech ani za trvalé odmietnutie.
       report.failed = { kind: "bad_response", message: "Neznámy výsledok razenia.", code: null };
@@ -403,6 +406,7 @@ interface Runtime {
   random: () => number;
   schedule: (fn: () => unknown, ms: number) => unknown;
   cancel: (handle: unknown) => void;
+  onCardRejected?: (() => void) | undefined;
 }
 let runtime: Runtime | null = null;
 let timer: unknown = null;
@@ -435,6 +439,7 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
     publish({ syncing: false });
   }
   await refreshStatus();
+  if (report.cardRejected && runtime === rt) rt.onCardRejected?.();
   if (report.failed) {
     // Beh sa mohol počas odosielania zastaviť (stránka sa zatvorila, kiosk bol zrušený): nič ďalšie sa neplánuje.
     if (runtime !== rt) return report;
@@ -458,6 +463,8 @@ export interface StartKioskSyncOptions {
   /** Plánovač opakovania (predvolene setTimeout); testy ho nahrádzajú, lebo IndexedDB nezničí falošné časovače. */
   schedule?: (fn: () => unknown, ms: number) => unknown;
   cancel?: (handle: unknown) => void;
+  /** Volá sa, keď server odmietol razenie kvôli karte; kiosk vtedy hneď obnoví zoznam kariet. */
+  onCardRejected?: () => void;
 }
 
 /**
@@ -475,6 +482,7 @@ export function startKioskSync(
     random: options.random ?? Math.random,
     schedule: options.schedule ?? ((fn, ms) => setTimeout(fn, ms)),
     cancel: options.cancel ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>)),
+    onCardRejected: options.onCardRejected,
   };
   const onOnline = () => void triggerKioskSync(true);
   if (typeof window !== "undefined") window.addEventListener("online", onOnline);

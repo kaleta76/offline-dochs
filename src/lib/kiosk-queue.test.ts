@@ -227,6 +227,25 @@ describe("startKioskSync runtime", () => {
     scheduled.length = 0;
   });
 
+  it("reports a card rejection so the kiosk can reload its card list at once", async () => {
+    await add();
+    const onCardRejected = vi.fn();
+    const send = vi.fn<KioskPunchSender>(async () => outcome("card_not_valid"));
+    const stop = startKioskSync(() => KEY, { ...options(send), onCardRejected });
+    await vi.waitFor(() => expect(onCardRejected).toHaveBeenCalledTimes(1));
+    stop();
+  });
+
+  it("does not report other rejections as a card problem", async () => {
+    await add();
+    const onCardRejected = vi.fn();
+    const send = vi.fn<KioskPunchSender>(async () => outcome("closed_month"));
+    const stop = startKioskSync(() => KEY, { ...options(send), onCardRejected });
+    await vi.waitFor(() => expect(getKioskQueueStatus()).toMatchObject({ parked: 1 }));
+    expect(onCardRejected).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("retries with growing delay after a failure and resets after success", async () => {
     await add();
     let up = false;

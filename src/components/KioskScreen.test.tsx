@@ -408,6 +408,19 @@ describe("KioskScreen: karta a razenie", () => {
     await waitFor(async () => expect(await listKioskQueue()).toHaveLength(0));
   });
 
+  it("keď server odmietne kartu, zoznam kariet sa stiahne hneď, nie až pri ďalšom pravidelnom overení", async () => {
+    api.punch.mockResolvedValue(ok({ result: "card_not_valid", sapId: SAP }));
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    const before = api.sync.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Príchod" }));
+    await waitFor(() => expect(api.sync.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it("pri nedostupnom serveri sa razenie uloží vo fronte a obrazovka to povie", async () => {
     const bridge = await renderKiosk();
     await screen.findByText("Priložte kartu");

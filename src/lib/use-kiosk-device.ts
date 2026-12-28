@@ -80,6 +80,8 @@ export function useKioskDevice(): KioskDeviceControls {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef(false);
   const stopped = useRef(false);
+  /** Počas bežiaceho overenia server odmietol kartu: po jeho skončení sa zoznam kariet stiahne ešte raz. */
+  const cardsStale = useRef(false);
 
   const clearTimer = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -206,6 +208,10 @@ export function useKioskDevice(): KioskDeviceControls {
       void refreshConfig(key);
     } finally {
       running.current = false;
+      if (cardsStale.current) {
+        cardsStale.current = false;
+        schedule(0);
+      }
     }
   }, [fail, refreshConfig, schedule]);
 
@@ -285,11 +291,17 @@ export function useKioskDevice(): KioskDeviceControls {
     }
   }, []);
 
+  // Server odmietol razenie pre kartu: zoznam kariet sa obnoví hneď, nie až o REFRESH_MS.
+  const refreshCards = useCallback(() => {
+    if (running.current) cardsStale.current = true;
+    else void checkRef.current();
+  }, []);
+
   const revoked = state.phase === "revoked";
   useEffect(() => {
     if (!state.key || revoked) return;
-    return startKioskSync(() => keyRef.current);
-  }, [state.key, revoked]);
+    return startKioskSync(() => keyRef.current, { onCardRejected: refreshCards });
+  }, [state.key, revoked, refreshCards]);
 
   return useMemo(() => ({ ...state, repair }), [state, repair]);
 }

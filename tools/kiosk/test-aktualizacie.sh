@@ -5,7 +5,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 S="$HERE/aktualizacie.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export LAB_AKT_KOREN="$T/k" T LAB_AKT_KROK=0.1
+export LAB_AKT_KOREN="$T/k" T LAB_AKT_KROK=0.1 LAB_AKT_CAKAJ=0.01
 K="$T/k"; V="$T/volania"; APT="$K/etc/apt/apt.conf.d/99lab-kiosk-aktualizacie"; ST="$K/var/lib/lab-kiosk-aktualizacie"
 mkdir -p "$T/bin" "$K/proc" "$K/run" "$K/sys/class/net/eth0/device" "$K/sys/class/net/eth0/statistics" "$K/sys/class/net/lo/statistics"
 echo "172800.5 1" >"$K/proc/uptime"; echo 30000000 >"$K/sys/class/net/eth0/statistics/rx_bytes"; echo 10000000 >"$K/sys/class/net/eth0/statistics/tx_bytes"
@@ -34,6 +34,8 @@ cat >"$T/bin/apt-get" <<'X'
 echo "apt-get $* kiosk=$([ -e "$T/bezi" ] && echo bezi || echo stoji)" >>"$T/volania"
 [ -e "$T/apt-caka" ] && sleep 3
 [ ! -e "$T/apt-zlyha" ] || exit 100
+# výpadok siete: prvých N sťahovaní zlyhá
+if [[ " $* " == *" --download-only "* ]] && [ -s "$T/vypadky" ]; then n=$(cat "$T/vypadky"); if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$T/vypadky"; exit 100; fi; fi
 # počítadlo rastie, potom sa karta odpojí (počítadlo od nuly) a rastie ďalej: spolu 20 + 5 MB pri "update", nič pri ďalších
 N="$LAB_AKT_KOREN/sys/class/net/eth0/statistics"
 case " $* " in *" update "*)
@@ -53,11 +55,15 @@ spusti --riadene; ok "riadené: časovače vypnuté, snap pozastavený" '[ $kod 
 spusti --riadene; ok "opakovane: zoznam časovačov ostane" '[ $kod = 0 ] && [ "$(wc -l <"$ST/casovace")" = 2 ]'
 spusti --stav; ok "stav: riadené a výzva na prvú aktualizáciu" 'grep -q "Režim: riadené" "$T/out" && grep -q "POZOR: spustite --aktualizuj" "$T/out"'
 touch "$K/run/reboot-required"; spusti --aktualizuj
-ok "aktualizácia: kiosk počas nej stojí a potom beží" '[ $kod = 0 ] && [ -e "$T/bezi" ] && ! grep "^apt-get" "$V" | grep -q "kiosk=bezi" && grep -qx "snap refresh" "$V" && [ "$(tail -n 2 "$V" | head -n 1)" = "snap refresh --hold" ]'
+ok "aktualizácia: kiosk počas nej stojí a potom beží" '[ $kod = 0 ] && [ -e "$T/bezi" ] && [ "$(grep "^apt-get" "$V" | grep -v "update\|--download-only" | grep -c "kiosk=bezi")" = 0 ] && grep -q -- "--download-only.*kiosk=bezi" "$V" && grep -qx "snap refresh" "$V" && [ "$(tail -n 2 "$V" | head -n 1)" = "snap refresh --hold" ]'
 ok "nové jadro sa nevynechá" 'grep "upgrade" "$V" | grep -q -- "--with-new-pkgs"'
 ok "aktualizácia: spotreba aj po vynulovaní počítadla, reštart a dátum" 'grep -q "prenesené dáta: 25 MB" "$T/out" && grep -q "treba reštart" "$T/out" && [[ "$(cat "$ST/posledna")" =~ ^[0-9]+$ ]]'
 cp "$ST/posledna" "$T/dat"; touch "$T/apt-zlyha"; spusti --aktualizuj
 ok "chyba apt: kiosk znova beží, dátum sa nezmení, kód 1" '[ $kod = 1 ] && [ -e "$T/bezi" ] && cmp -s "$ST/posledna" "$T/dat" && ! grep -qx "snap refresh" "$V"'; rm "$T/apt-zlyha"
+echo 3 >"$T/vypadky"; spusti --aktualizuj
+ok "tri výpadky siete: sťahovanie sa zopakuje a dobehne" '[ $kod = 0 ] && [ "$(grep -c -- "--download-only" "$V")" = 4 ] && [ -e "$T/bezi" ]'
+cp "$ST/posledna" "$T/dat"; echo 99 >"$T/vypadky"; spusti --aktualizuj
+ok "trvalý výpadok: kiosk sa vôbec nezastaví, nič sa neinštaluje" '[ $kod = 1 ] && ! grep -q "systemctl stop" "$V" && [ "$(grep "^apt-get" "$V" | grep -v "update\|--download-only" | wc -l)" = 0 ] && grep -q "nič sa nenainštalovalo" "$T/out" && cmp -s "$ST/posledna" "$T/dat"'; rm "$T/vypadky"
 rm "$T/bezi"; spusti --aktualizuj; ok "zastavený kiosk sa nespustí" '[ $kod = 0 ] && [ ! -e "$T/bezi" ]'; touch "$T/bezi"
 # spojenie spadne uprostred: aktualizácia dobehne; druhé spustenie sa medzitým odmietne
 touch "$T/apt-caka"; rm -f "$ST/posledna"; bash "$S" --aktualizuj >"$T/out2" 2>&1 & p=$!; sleep 1

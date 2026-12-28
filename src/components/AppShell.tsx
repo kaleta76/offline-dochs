@@ -10,6 +10,7 @@ import { signOutForInactivity, signedInAtOf, useIdleSignOut } from "@/lib/idle-t
 import { backendHost, isNetworkError } from "@/lib/connection";
 import { useHasTeam } from "@/lib/team-access";
 import { usePhoneLoginOffered } from "@/lib/phone-login";
+import { approvalCountText, useApprovalCount } from "@/lib/approval-count";
 
 export function AppShell() {
   const { roles, profile, session, organization, meError, refetchMe } = useAuth();
@@ -24,6 +25,8 @@ export function AppShell() {
   const isMgr = isRoleMgr || hasTeam.data === true;
   // „Kiosk“ (prihlásenie mobilom, migrácia 0038) sa ukáže len tomu, komu ho databáza ponúkne.
   const phoneLogin = usePhoneLoginOffered(session?.user.id, online);
+  // Koľko žiadostí čaká na prihláseného (migrácia 0043); 0 = značka sa neukáže.
+  const toDecide = useApprovalCount(session?.user.id, isMgr && online);
   const pending = items.length;
   const showSyncNotice = pending > 0 && (syncFailed || !online);
 
@@ -119,8 +122,24 @@ export function AppShell() {
                 className="flex flex-1 flex-col items-center gap-0.5 whitespace-nowrap rounded-sm px-0.5 py-1.5 text-[11px] font-semibold sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm text-secondary-foreground/75 hover:bg-sidebar-accent hover:text-secondary-foreground"
                 activeProps={{ className: "bg-primary !text-primary-foreground hover:bg-primary" }}
               >
-                <n.icon className="h-4 w-4" />
+                {n.to === "/tim" && toDecide > 0 ? (
+                  <span className="relative sm:flex sm:items-center sm:gap-1">
+                    <n.icon className="h-4 w-4" />
+                    <span
+                      className="num absolute -top-1.5 left-2.5 min-w-4 sm:static rounded-full border border-secondary bg-destructive px-1 text-center text-[10px] font-bold leading-[14px] text-destructive-foreground"
+                      title={approvalCountText(toDecide)}
+                      aria-hidden="true"
+                    >
+                      {toDecide > 99 ? "99+" : toDecide}
+                    </span>
+                  </span>
+                ) : (
+                  <n.icon className="h-4 w-4" />
+                )}
                 {n.label}
+                {n.to === "/tim" && toDecide > 0 && (
+                  <span className="sr-only">({approvalCountText(toDecide)})</span>
+                )}
               </Link>
             ))}
           </nav>

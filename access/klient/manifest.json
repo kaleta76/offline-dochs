@@ -1,14 +1,14 @@
 {
-  "balik": "1.0.8",
-  "vytvorene": "2026-12-28 23:13:19",
+  "balik": "1.0.9",
+  "vytvorene": "2026-12-29 00:33:18",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
     "kl_00_Spolocne": {
       "subor": "moduly/kl_00_Spolocne.bas",
-      "verzia": "1.0.8",
-      "sha256": "c86b1d4c52584be2b55cbc92164dc234df1fe0dc119f02e1386c91c2bdeedb42",
-      "obsah_sha256": "8a5860761ed06464e66ca853dddb0d68611e26f1bdbe67de15796ea3789b2f0e"
+      "verzia": "1.0.9",
+      "sha256": "c4269624ea9faf0b37dfb28c5bb583dff6c81dfaee30f404d498afef477c6060",
+      "obsah_sha256": "9fada0a9b688d44653a30b8e58f479425bbc1d67d402fb7b12f9b033635e43b6"
     },
     "kl_01_Identita": {
       "subor": "moduly/kl_01_Identita.bas",
@@ -24,9 +24,9 @@
     },
     "kl_03_Fronta": {
       "subor": "moduly/kl_03_Fronta.bas",
-      "verzia": "1.0.0",
-      "sha256": "713226c44e1fbed7754b967779df58f667ac218322b90dd0e1ee23c818f41f2f",
-      "obsah_sha256": "d7b7e0adfe92969420e45e85f1f756183041355fc342fce6487e2c4d6995294e"
+      "verzia": "1.0.1",
+      "sha256": "2c6a74f597c8aa223fa1b6dfa137365639bfa5c7ea3c6c1c29b13f519e98262a",
+      "obsah_sha256": "998826b8486025034a818202137e62b50f170843bf6f543f3c487b51e23317c3"
     },
     "kl_04_Konfig": {
       "subor": "moduly/kl_04_Konfig.bas",

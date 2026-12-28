@@ -11,7 +11,7 @@ rem   S argumentom (napr. C:\dochadzka-test) sa klient berie z <argument>\klient
 rem   POZOR: argument sa zapise do zaklad.txt TRVALO, takze odkaz (bez argumentu) potom mieri na naposledy pouzity zaklad.
 rem   Po skuske vrat zaklad spustenim Vytvor-Odkaz.cmd zo servera (alebo zapisom povodnej cesty do zaklad.txt).
 rem   Postup: 1. urci zaklad, 2. zapise cestu zakladu do zaklad.txt (UTF-8), 3. ak je na serveri nova
-rem   verzia, skopiruje ju najprv pod docasnym nazvom a az potom vymeni, 4. prida lokalny priecinok medzi
+rem   verzia, skopiruje ju najprv pod docasnym nazvom, overi SHA-256 podla verzia.txt a az potom vymeni, 4. prida lokalny priecinok medzi
 rem   doveryhodne umiestnenia Accessu (HKCU), 5. otvori klienta priamo cez MSACCESS.EXE (cestu najde v registri
 rem   Office\<verzia>\Access\InstallRoot; ak sa nenajde, otvori ho asociaciou suboru ako predtym). Cesta zakladu
 rem   nesmie obsahovat znaky & ^ ! (bezne sa v cestach nevyskytuju); zatvorky v ceste su dovolene.
@@ -82,23 +82,36 @@ fc /b "%SRC%\verzia.txt" "%LOK%\verzia.txt" >nul 2>&1
 if errorlevel 1 goto :Kopiruj
 goto :Doveryhodne
 
+rem verzia.txt sa berie PRED klientom: ak sa klient na serveri medzitym vymeni, odtlacok nesedi a skusi sa to pri dalsom spusteni
 :Kopiruj
-del /q "%LOK%\%ACC%.new" >nul 2>&1
+del /q "%LOK%\%ACC%.new" "%LOK%\verzia.new" >nul 2>&1
+copy /y "%SRC%\verzia.txt" "%LOK%\verzia.new" >nul 2>&1
 copy /y "%SRC%\%ACC%" "%LOK%\%ACC%.new" >nul 2>&1
-if not errorlevel 1 goto :Vymen
+if not errorlevel 1 goto :Over
 call :Log "kopirovanie klienta zlyhalo, ostava stara verzia"
 del /q "%LOK%\%ACC%.new" >nul 2>&1
+goto :Doveryhodne
+
+:Over
+call :Odtlacok
+if not defined SHA call :Log "verzia.txt nema sha256, kopia sa neoverila"
+if not defined SHA goto :Vymen
+if not defined HASH call :Log "certutil nevratil odtlacok, kopia sa neoverila"
+if not defined HASH goto :Vymen
+if /i "%HASH%"=="%SHA%" goto :Vymen
+call :Log "skopirovany klient ma iny odtlacok nez verzia.txt, ostava stara verzia"
+del /q "%LOK%\%ACC%.new" "%LOK%\verzia.new" >nul 2>&1
 goto :Doveryhodne
 
 :Vymen
 move /y "%LOK%\%ACC%.new" "%LOK%\%ACC%" >nul 2>&1
 if not errorlevel 1 goto :Vymenene
 call :Log "vymena klienta zlyhala (subor je otvoreny), ostava stara verzia"
-del /q "%LOK%\%ACC%.new" >nul 2>&1
+del /q "%LOK%\%ACC%.new" "%LOK%\verzia.new" >nul 2>&1
 goto :Doveryhodne
 
 :Vymenene
-copy /y "%SRC%\verzia.txt" "%LOK%\verzia.txt" >nul 2>&1
+if exist "%LOK%\verzia.new" move /y "%LOK%\verzia.new" "%LOK%\verzia.txt" >nul 2>&1
 call :Log "klient aktualizovany"
 
 rem --- 4. doveryhodne umiestnenie pre Access (bez prav spravcu, len HKCU) --------------------
@@ -184,6 +197,22 @@ reg add "%KLUC%" /v Path /t REG_SZ /d "%LOK%\\" /f >nul 2>&1
 reg add "%KLUC%" /v AllowSubfolders /t REG_DWORD /d 1 /f >nul 2>&1
 reg add "%KLUC%" /v Description /t REG_SZ /d "Dochadzka klient" /f >nul 2>&1
 call :Log "doveryhodne umiestnenie pridane (Office %1)"
+exit /b 0
+
+rem SHA = odtlacok zo zapisu verzia.new, HASH = skutocny odtlacok skopirovaneho klienta (prazdny, ak ho certutil nevie zistit)
+:Odtlacok
+set "SHA="
+set "HASH="
+if not exist "%LOK%\verzia.new" exit /b 0
+for /f "usebackq tokens=1,2 delims==" %%A in ("%LOK%\verzia.new") do if /i "%%A"=="sha256" set "SHA=%%B"
+for /f "skip=1 delims=" %%H in ('certutil -hashfile "%LOK%\%ACC%.new" SHA256 2^>nul') do if not defined HASH set "HASH=%%H"
+if not defined HASH exit /b 0
+rem starsi Windows pise dvojice oddelene medzerou
+set "HASH=%HASH: =%"
+echo(%HASH%| findstr /r /i "^[0-9a-f]*$" >nul 2>&1
+if errorlevel 1 set "HASH="
+if not defined HASH exit /b 0
+if "%HASH:~63,1%"=="" set "HASH="
 exit /b 0
 
 :Log

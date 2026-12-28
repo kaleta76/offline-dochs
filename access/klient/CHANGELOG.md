@@ -1,5 +1,13 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.0.9
+
+- **Fronta** (`kl_03_Fronta` 1.0.1): razenie, ktoré má na serveri nedopísaný súbor z predošlého pokusu, už nezdrží ostatné. Samo čaká, kým HR nedopísaný súbor pri príjme nepresunie.
+- **Spúšťač** (`Spusti-Dochadzku.cmd`): skopírovaný klient sa vymení, až keď jeho SHA-256 sedí s `verzia.txt`. Inak ostane stará verzia a skúsi sa to pri ďalšom spustení. Ak počítač odtlačok zistiť nevie, správa sa ako predtým a zapíše to do `spustac.log`.
+- **Nový spúšťač sa na počítače nedostane sám.** Na každom treba raz spustiť `Vytvor-Odkaz.cmd` zo servera. Dovtedy funguje starý spúšťač bez kontroly.
+- **Zostavovač**: keď Access neskončí alebo sa databáza nedá zatvoriť, skončí s kódom 9, nič nepublikuje a nezapíše `verzia.txt`. Zapisuje aj návratový kód Accessu.
+- **Neoverené vo Windows a v Accesse.** Skúška: aktualizácia z 1.0.8, zámerne zmenený `sha256` vo `verzia.txt` (musí ostať stará verzia), nedopísaný súbor v prijem a dve ďalšie razenia.
+
 ## Balík 1.0.8
 
 - Zoznam „Dnes“ má najnovšie razenie hore (`kl_06_Okno` 1.0.4). Predtým bolo pri viac než šiestich razeniach posledné vidno až po posunutí. Razenie, súbor razenia ani konfigurácia sa nemenia.

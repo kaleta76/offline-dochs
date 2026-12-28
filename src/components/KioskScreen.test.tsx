@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   forgot: vi.fn(),
   month: vi.fn(),
   terminalConfig: vi.fn(),
+  approvalInfo: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
@@ -35,6 +36,7 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskForgotRequest: api.forgot,
   kioskMonth: api.month,
   kioskTerminalConfig: api.terminalConfig,
+  kioskApprovalInfo: api.approvalInfo,
 }));
 // Verejný kľúč a dodatočné overenie PIN-u sa v tomto súbore nepoužívajú; server sa tu ani nevolá (pozri KioskScreenOfflinePin.test.tsx).
 vi.mock("@/lib/kiosk-offline-pin.functions", () => ({
@@ -201,6 +203,8 @@ beforeEach(async () => {
   api.month.mockResolvedValue(down());
   // Server bez migrácie 0035: funkcia neexistuje, kiosk ostane pri pevnom menu.
   api.terminalConfig.mockResolvedValue(functionMissing());
+  // Server bez migrácie 0037: schvaľovanie na kiosku sa neponúka.
+  api.approvalInfo.mockResolvedValue(functionMissing());
 });
 
 afterEach(() => {
@@ -1063,5 +1067,68 @@ describe("KioskScreen: nastavenie PIN-u po priložení karty", () => {
 
     await tapKnown(false, false);
     expect(screen.queryByRole("button", { name: /Nastaviť PIN/ })).toBeNull();
+  });
+});
+
+describe("KioskScreen: schvaľovanie na kiosku (migrácia 0037)", () => {
+  const info = (over = {}) => ok({ approver: true, hasPin: true, pending: 3, ...over });
+  async function tapped() {
+    const bridge = await renderKiosk();
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    await act(async () => undefined);
+    return bridge;
+  }
+
+  it("vedúci s PIN-om vidí tlačidlo s počtom a otvorí zadanie PIN-u", async () => {
+    api.approvalInfo.mockResolvedValue(info());
+    await tapped();
+    expect(await screen.findByTestId("open-approvals")).toHaveTextContent("Schvaľovanie (3)");
+    fireEvent.click(screen.getByTestId("open-approvals"));
+    expect(screen.getByTestId("approvals")).toHaveAttribute("data-state", "pin");
+  });
+
+  it("bežný zamestnanec ani server bez migrácie tlačidlo neukážu, razenie funguje", async () => {
+    api.approvalInfo.mockResolvedValue(info({ approver: false }));
+    await tapped();
+    expect(api.approvalInfo).toHaveBeenCalled();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+    cleanup();
+    api.approvalInfo.mockResolvedValue(functionMissing());
+    await tapped();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+    expect(screen.getByRole("button", { name: "Príchod" })).toBeEnabled();
+  });
+
+  it("vedúcemu bez PIN-u ponúkne nastavenie PIN-u aj pri vypnutom prihlásení PIN-om", async () => {
+    api.approvalInfo.mockResolvedValue(info({ hasPin: false }));
+    await tapped();
+    expect(await screen.findByRole("button", { name: /Nastaviť PIN/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
+  });
+
+  it("iná karta počas schvaľovania obrazovku hneď prevezme", async () => {
+    const otherFp = (await cardFingerprint(CARD_KEY, OTHER_UID))!;
+    api.sync.mockImplementation(async () =>
+      ok(
+        syncOf({
+          cards: [
+            { fp: FP, sapId: SAP },
+            { fp: otherFp, sapId: "9000002" },
+          ],
+        }),
+      ),
+    );
+    api.approvalInfo.mockImplementation(async (_k: string, fp: string) =>
+      info({ approver: fp === FP }),
+    );
+    const bridge = await tapped();
+    fireEvent.click(await screen.findByTestId("open-approvals"));
+    await bridge.send({ type: "removed" });
+    await tapCard(bridge, OTHER_UID);
+    expect(await screen.findByTestId("known-sap")).toHaveTextContent("9000002");
+    expect(screen.queryByTestId("approvals")).toBeNull();
+    expect(screen.queryByTestId("open-approvals")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_04_Konfig"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -10,6 +10,7 @@ Option Explicit
 '          DOCHSKLIENT;1
 '          vytvorene=RRRR-MM-DDTHH:MM:SS
 '          odchod_bez_dovodu=OBED|ODCHOD
+'          nadcas=KOD                             (nepovinné, od HR 2.22.1: kód razenia Nadčas)
 '          tlacidlo=poradie;KOD;text;ikona        (0 až n riadkov)
 '          #END
 '        Zdroj: server -> lokálna kópia (konfiguracia\klient_konfig.txt, pri nedostupnom serveri) -> predvolené (žiadne tlačidlá
@@ -23,6 +24,8 @@ Option Explicit
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - RozoberKonfig(text, kody, texty, odchod, vytvorene, preskocene) : ČISTÁ: vráti počet tlačidiel alebo -1 (nie je konfigurácia).
+' - NadcasZKonfigu(text)                      : ČISTÁ: kód Nadčasu z riadka nadcas=KOD ("" = neuvedený alebo neplatný).
+' - KodNadcasu()                              : Kód Nadčasu z načítanej konfigurácie.
 ' - PredvolenyNazovKodu(kod)                  : ČISTÁ: slovenský názov kódu razenia, ak ho konfigurácia neuvádza.
 ' - NacitajKonfig()                           : Načíta konfiguráciu (server, kópia, predvolené); vráti zdroj.
 ' - PocetTlacidiel(), KodTlacidla(i), TextTlacidla(i) : Tlačidlá prerušení (i od 0).
@@ -43,6 +46,7 @@ Private mTexty() As String
 Private mPocet As Long
 Private mOdchod As String
 Private mVytvorene As String
+Private mNadcas As String
 Private mZdroj As String
 
 '===============================================================================
@@ -144,6 +148,22 @@ Public Function RozoberKonfig(ByVal strText As String, ByRef kody() As String, B
     RozoberKonfig = nT
 End Function
 
+' Kód razenia Nadčas z textu konfigurácie, ktorú už prijala RozoberKonfig (pri viacerých riadkoch platí posledný platný).
+Public Function NadcasZKonfigu(ByVal strText As String) As String
+    Dim riadky() As String, i As Long, r As String, p As Long, strHodn As String
+    riadky = kl_00_Spolocne.RozdelRiadky(strText)
+    For i = 0 To UBound(riadky)
+        r = Trim$(riadky(i))
+        p = InStr(1, r, "=", vbBinaryCompare)
+        If p > 0 Then
+            If StrComp(Trim$(Left$(r, p - 1)), "nadcas", vbBinaryCompare) = 0 Then
+                strHodn = Trim$(Mid$(r, p + 1))
+                If kl_02_Protokol.PlatnyKod(strHodn) And StrComp(strHodn, "WORK", vbBinaryCompare) <> 0 Then NadcasZKonfigu = strHodn
+            End If
+        End If
+    Next i
+End Function
+
 Public Function PredvolenyNazovKodu(ByVal strKod As String) As String
     Select Case UCase$(strKod)
         Case "WORK"
@@ -197,6 +217,7 @@ Private Function SkusSubor(ByVal strCesta As String, ByVal strZdroj As String, B
     mPocet = n
     mOdchod = strOdchod
     mVytvorene = strVytvorene
+    mNadcas = NadcasZKonfigu(kl_00_Spolocne.Utf8NaText(strBajty))
     mZdroj = strZdroj
     SkusSubor = True
 End Function
@@ -222,6 +243,7 @@ Public Function NacitajKonfig() As String
     mPocet = 0
     mOdchod = "OBED"
     mVytvorene = ""
+    mNadcas = ""
     mZdroj = KONFIG_PREDVOLENE
 Hotovo:
     If mZdroj <> strPredtym Or mVytvorene <> strVytvPredtym Then Call kl_00_Spolocne.ZapisLog("INFO", "Konfigurácia: zdroj " & mZdroj & ", tlačidiel prerušení " & mPocet & IIf(Len(mVytvorene) > 0, ", vytvorená " & mVytvorene, "") & ".")
@@ -259,6 +281,10 @@ Public Function NazovKodu(ByVal strKod As String) As String
         End If
     Next i
     NazovKodu = PredvolenyNazovKodu(strKod)
+End Function
+
+Public Function KodNadcasu() As String
+    KodNadcasu = mNadcas
 End Function
 
 Public Function OdchodBezDovodu() As String

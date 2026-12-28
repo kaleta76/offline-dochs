@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_ZamKarta"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -22,8 +22,8 @@ Option Explicit
 
 Private Const FRM_KARTA As String = "frmZamestnanec"
 Private Const FRM_PRIR As String = "frmZamPriradenie"
-Private Const VERZIA_KARTY As String = "1.1"
-Private Const VERZIA_PRIR As String = "1.0"
+Private Const VERZIA_KARTY As String = "1.2"
+Private Const VERZIA_PRIR As String = "1.1"
 Private Const KLUC_VER_KARTY As String = "ZamKartaFormVerzia"
 Private Const KLUC_VER_PRIR As String = "ZamPriradenieFormVerzia"
 Private Const FRM_KONZOLA As String = "frmHlavnaKonzola"

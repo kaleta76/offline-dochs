@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_24_Nadcas"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -792,7 +792,7 @@ Public Function Upozornenia(ByRef db As DAO.Database, ByVal strOC As String, ByV
         lDen = Day(CDate(rs!Datum))
         If p(lDen).ID = 0 And p(lDen - 1).ID = 0 Then
             n = n + 1
-            s = s & "  označený nadčas bez príkazu: " & lDen & ". " & iMes & ". (" & NcHM(rs!NadcasMin) & "), počíta sa ako bežná práca" & vbCrLf
+            s = s & "  označený nadčas bez príkazu: " & lDen & ". " & iMes & ". (" & NcHM(rs!NadcasMin) & "), platia bežné pravidlá (čas mimo okna práce sa nepočíta)" & vbCrLf
         End If
         rs.MoveNext
     Loop

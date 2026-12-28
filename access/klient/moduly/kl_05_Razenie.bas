@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_05_Razenie"
-'@Verzia 1.0.2
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -21,7 +21,8 @@ Option Explicit
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - StavDna(razenia)                          : ČISTÁ: ZIADNE | PRACA;hh:mm | MIMO;hh:mm | PRERUSENIE;KOD;hh:mm.
-' - PopisStavu(stav, nazovPrerusenia)         : ČISTÁ: text stavu pre okno.
+' - PopisStavu(stav, nazovPrerusenia, nadcas) : ČISTÁ: text stavu pre okno.
+' - JePrerusenie(stav, kodNadcasu)            : ČISTÁ: stav je prerušenie (nadčas je práca, nie prerušenie).
 ' - OtazkaPredRazenim(razenia, kod, smer, utcTeraz) : ČISTÁ: "" | OPAKOVANE | BEZ_PRICHODU.
 ' - PlatnyPosun(minuty), PovoleneRazenie(kod, smer), NazovRazenia(kod, smer, nazovKodu) : ČISTÉ.
 ' - KoniecBlokovania(blokovaneDo, teraz)     : ČISTÁ: koniec ochrany pred dvojklikom; 0, ak sa hodiny posunuli dozadu (ochrana neplatí).
@@ -98,7 +99,7 @@ Public Function StavDna(ByVal strRazenia As String) As String
     End If
 End Function
 
-Public Function PopisStavu(ByVal strStav As String, Optional ByVal strNazovPrerusenia As String = "") As String
+Public Function PopisStavu(ByVal strStav As String, Optional ByVal strNazovPrerusenia As String = "", Optional ByVal bNadcas As Boolean = False) As String
     Dim p() As String
     PopisStavu = "Dnes ešte bez razenia"
     If Len(strStav) = 0 Then Exit Function
@@ -108,8 +109,17 @@ Public Function PopisStavu(ByVal strStav As String, Optional ByVal strNazovPreru
     ElseIf StrComp(p(0), STAV_MIMO, vbBinaryCompare) = 0 And UBound(p) = 1 Then
         PopisStavu = "Mimo práce od " & p(1)
     ElseIf StrComp(p(0), STAV_PRERUSENIE, vbBinaryCompare) = 0 And UBound(p) = 2 Then
-        PopisStavu = "Prerušenie: " & IIf(Len(strNazovPrerusenia) > 0, strNazovPrerusenia, p(1)) & " od " & p(2)
+        PopisStavu = IIf(bNadcas, "", "Prerušenie: ") & IIf(Len(strNazovPrerusenia) > 0, strNazovPrerusenia, p(1)) & " od " & p(2)
     End If
+End Function
+
+Public Function JePrerusenie(ByVal strStav As String, ByVal strKodNadcasu As String) As Boolean
+    Dim p() As String
+    If Len(strStav) = 0 Then Exit Function
+    p = Split(strStav, ";")
+    If UBound(p) <> 2 Then Exit Function
+    If StrComp(p(0), STAV_PRERUSENIE, vbBinaryCompare) <> 0 Then Exit Function
+    JePrerusenie = (Len(strKodNadcasu) = 0 Or StrComp(p(1), strKodNadcasu, vbBinaryCompare) <> 0)
 End Function
 
 Public Function OtazkaPredRazenim(ByVal strRazenia As String, ByVal strKod As String, ByVal strSmer As String, ByVal strUtcTeraz As String) As String
@@ -243,7 +253,7 @@ Public Function StavDnaTeraz() As String
     strStav = StavDna(DnesneRazeniaText(Date))
     p = Split(strStav, ";")
     If p(0) = STAV_PRERUSENIE And UBound(p) = 2 Then
-        StavDnaTeraz = PopisStavu(strStav, kl_04_Konfig.NazovKodu(p(1)))
+        StavDnaTeraz = PopisStavu(strStav, kl_04_Konfig.NazovKodu(p(1)), Not JePrerusenie(strStav, kl_04_Konfig.KodNadcasu()))
     Else
         StavDnaTeraz = PopisStavu(strStav)
     End If
@@ -251,7 +261,7 @@ End Function
 
 ' Podľa stavu dňa je zamestnanec v prerušení (tlačidlo Príchod sa vtedy volá "Návrat do práce").
 Public Function JeVPreruseni() As Boolean
-    JeVPreruseni = (Left$(StavDna(DnesneRazeniaText(Date)), Len(STAV_PRERUSENIE) + 1) = STAV_PRERUSENIE & ";")
+    JeVPreruseni = JePrerusenie(StavDna(DnesneRazeniaText(Date)), kl_04_Konfig.KodNadcasu())
 End Function
 
 '===============================================================================

@@ -315,6 +315,24 @@ class StavDna(unittest.TestCase):
                 self.assertEqual(kp.stav_dna(_razenia(razenia)), stav)
                 self.assertEqual(kp.popis_stavu(stav, nazov), popis)
 
+    def test_nadcas(self):
+        """Od HR 2.22.1 je v konfigurácii nadcas=KOD: stav "Nadčas od", tlačidlo ostáva Príchod; bez riadka ako predtým."""
+        konfig = "DOCHSKLIENT;1\r\nnadcas=PRER3\r\ntlacidlo=1;PRER3;Nadčas;clock\r\n#END\r\n"
+        self.assertEqual(kp.rozober_konfig(konfig)["preskocene"], [])
+        kod = kp.nadcas_z_konfigu(konfig)
+        self.assertEqual(kod, "PRER3")
+        for zly in ("DOCHSKLIENT;1\n#END\n", "nadcas=WORK\nnadcas=zly kod\n", "nadcas=\n"):
+            self.assertEqual(kp.nadcas_z_konfigu(zly), "", zly)
+        stav = "PRERUSENIE;PRER3;16:00"
+        self.assertFalse(kp.je_prerusenie(stav, kod))
+        self.assertTrue(kp.je_prerusenie(stav, ""))
+        self.assertTrue(kp.je_prerusenie("PRERUSENIE;DOCTOR;09:00", kod))
+        self.assertEqual(kp.popis_stavu(stav, "Nadčas", not kp.je_prerusenie(stav, kod)), "Nadčas od 16:00")
+        self.assertIn('"nadcas"', citaj_modul("kl_04_Konfig.bas"))
+        self.assertIn('IIf(bNadcas, "", "Prerušenie: ")', self.razenie)
+        with open(os.path.join(MODULY, "..", "..", "moduly", "mod_22_KlientRazenia.bas"), encoding="utf-8") as f:
+            self.assertIn('"nadcas=" & strKod', f.read())
+
     def test_otazky(self):
         v = volania(self.samotest, "OverOtazku")
         self.assertEqual({x[5] for x in v}, {"", "OPAKOVANE", "BEZ_PRICHODU"})

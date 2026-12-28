@@ -348,7 +348,24 @@ def stav_dna(razenia):
     return "PRERUSENIE;" + p[2] + ";" + hm
 
 
-def popis_stavu(stav, nazov_prerusenia=""):
+def nadcas_z_konfigu(obsah):
+    """Kód razenia Nadčas z riadka nadcas=KOD (kl_04_Konfig.NadcasZKonfigu); neuvedený, neplatný alebo WORK = ""."""
+    kod = ""
+    for r in obsah.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        kluc, rovna, hodnota = r.partition("=")
+        hodnota = hodnota.strip(" ")
+        if rovna and kluc.strip(" ") == "nadcas" and RE_KOD.match(hodnota) and hodnota != "WORK":
+            kod = hodnota
+    return kod
+
+
+def je_prerusenie(stav, kod_nadcasu=""):
+    """Stav dňa je prerušenie; nadčas je práca, nie prerušenie (kl_05_Razenie.JePrerusenie)."""
+    casti = stav.split(";")
+    return casti[0] == "PRERUSENIE" and len(casti) == 3 and (kod_nadcasu == "" or casti[1] != kod_nadcasu)
+
+
+def popis_stavu(stav, nazov_prerusenia="", nadcas=False):
     """Text stavu dňa pre okno (kl_05_Razenie.PopisStavu)."""
     casti = stav.split(";")
     if casti[0] == "PRACA" and len(casti) == 2:
@@ -356,7 +373,7 @@ def popis_stavu(stav, nazov_prerusenia=""):
     if casti[0] == "MIMO" and len(casti) == 2:
         return "Mimo práce od " + casti[1]
     if casti[0] == "PRERUSENIE" and len(casti) == 3:
-        return "Prerušenie: " + (nazov_prerusenia or casti[1]) + " od " + casti[2]
+        return ("" if nadcas else "Prerušenie: ") + (nazov_prerusenia or casti[1]) + " od " + casti[2]
     return "Dnes ešte bez razenia"
 
 

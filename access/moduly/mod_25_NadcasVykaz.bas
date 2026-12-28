@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_25_NadcasVykaz"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -189,7 +189,8 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     lY = IIf(mKonto, V_SUCET, 0)
     Call Popis(strR, SEK_PATA, 0, 1140 + lY, 7000, 230, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
     Call Pole(strR, SEK_PATA, 7050, 1130 + lY, 900, 230, "=NcHM([ChybaFondMin])", 8, True)
-    Call Popis(strR, SEK_PATA, 0, 1380 + lY, 15600, 210, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
+    Call Popis(strR, SEK_PATA, 0, 1380 + lY, 15600, 210, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna)." & _
+        IIf(mKonto, " Nevyčerpané voľno sa prepláca na minúty.", ""), 7)
     If mKonto Then
         Set ctl = CreateReportControl(strR, acTextBox, SEK_PATA, "", "", 0, 1600 + lY, 15600, 210)
         ctl.ControlSource = "=IIf(Len(Nz([Rozpis],''))>0,'Nevyčerpané voľno (Nevyč. v.) ' & [Rozpis],'')"

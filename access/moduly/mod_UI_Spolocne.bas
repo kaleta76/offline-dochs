@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Spolocne"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -482,9 +482,10 @@ End Function
 '-------------------------------------------------------------------------------
 Public Function NormalizujFormular(ByVal frm As Form) As String
     Dim ctl As Control, colDel As Collection, v As Variant, strFrm As String
-    Dim lPopisky As Long, lZmenene As Long, lPocet As Long
+    Dim lPopisky As Long, lZmenene As Long, lPocet As Long, lSirka As Long
     On Error Resume Next
     strFrm = frm.Name
+    lSirka = frm.Width
     Set colDel = New Collection
     For Each ctl In frm.Controls
         Select Case ctl.ControlType
@@ -503,6 +504,9 @@ Public Function NormalizujFormular(ByVal frm As Form) As String
         If PrisposobOvladac(strFrm, ctl) Then lZmenene = lZmenene + 1
         Err.Clear
     Next ctl
+    ' meranie dlhých popisov (ZmerajRiadok) formulár roztiahne na šírku celého textu v jednom riadku; okno by potom presahovalo obrazovku
+    If lSirka > 0 And frm.Width > lSirka Then frm.Width = lSirka
+    Err.Clear
     NormalizujFormular = frm.Name & ": prvkov " & lPocet & ", odstránených popiskov " & lPopisky & ", zmenšené písmo " & lZmenene
 End Function
 

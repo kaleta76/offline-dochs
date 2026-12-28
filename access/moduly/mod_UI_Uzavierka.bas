@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -25,7 +25,7 @@ Option Explicit
 ' ==============================================================================
 
 Private Const FRM_UZ As String = "frmUzavierka"
-Private Const VERZIA_UZ As String = "1.0"
+Private Const VERZIA_UZ As String = "1.1"
 Private Const KLUC_VER_UZ As String = "UzavierkaFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Uzávierka mesiaca"

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Sviatky"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -19,7 +19,7 @@ Option Explicit
 ' ==============================================================================
 
 Private Const FRM_SV As String = "frmSviatky"
-Private Const VERZIA_SV As String = "1.0"
+Private Const VERZIA_SV As String = "1.1"
 Private Const KLUC_VER_SV As String = "SviatkyFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Sviatky"
@@ -34,8 +34,8 @@ Private Sub VytvorOkno()
 
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 100, 9800, 400, "Sviatky - voľné dni a príplatok po rokoch", 13, True, FARBA_NADPIS)
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 540, 9800, 700, _
-        "Voľný deň má denný fond 0. Príplatok znamená, že za nariadenú prácu v ten deň patrí príplatok za sviatok, aj keď deň voľný nie je. " & _
-        "Bez úpravy platí zákon č. 241/1993 Z. z.; úprava platí len pre zvolený rok a doplnenie konfigurácie ani import ju neprepíšu.", 9, False, RGB(60, 60, 60))
+        "Voľný deň má denný fond 0. Príplatok patrí za nariadenú prácu v ten deň, aj keď deň nie je voľný. " & _
+        "Bez úpravy platí zákon č. 241/1993 Z. z.; úprava platí len pre zvolený rok.", 9, False, RGB(60, 60, 60))
 
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 1340, 700, 300, "Rok:", 10, True)
     Call mod_UI_Spolocne.DlgVyber(strTmp, "cboSvRok", 1050, 1300, 1300, "", "=Sv_ObnovUI()")

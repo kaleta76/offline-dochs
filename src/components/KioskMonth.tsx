@@ -289,6 +289,7 @@ export function KioskMonth({
             {view.unverifiedCount > 0 && (
               <p>Razenia z neschváleného zariadenia: {view.unverifiedCount}. Potvrdí ich vedúci.</p>
             )}
+            <p>Razenia zapísané mimo kiosku a aplikácie sa tu nezobrazia.</p>
           </div>
 
           {load.raw.pendingCorrections.length > 0 && (

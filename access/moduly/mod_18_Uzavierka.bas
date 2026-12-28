@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_18_Uzavierka"
-'@Verzia 1.0.1
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -452,6 +452,16 @@ Public Function SpocitajSucty(ByRef db As DAO.Database, ByVal strOC As String, B
         Call HashRs(rs, "S", Array("OdpracovaneDni", "OdpracovaneMin", "StavMesiacaMin", "MesacnyFondMin", "MesacnyFondDni"))
         rs.Close
     End If
+    ' nariadený nadčas: mesiac bez neho nemá v týchto tabuľkách riadky, takže kontrolné kódy starších uzávierok sa nemenia
+    If mod_00_Common.TabulkaExistujeDB(db, "NadcasDni") And mod_00_Common.TabulkaExistujeDB(db, "NadcasMesiac") Then
+        Set rs = db.OpenRecordset("SELECT * FROM NadcasDni WHERE " & strKrit & " ORDER BY Datum, Poradie;", dbOpenSnapshot)
+        Call HashRs(rs, "N", Array("Datum", "Druh", "ZaciatokMin", "KoniecMin", "Minuty", "NocMin", "SobNedMin", "SviatokMin"))
+        rs.Close
+        Set rs = db.OpenRecordset("SELECT * FROM NadcasMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & _
+                                  " AND Rok = " & iRok & " AND Mesiac = " & iMes & ";", dbOpenSnapshot)
+        Call HashRs(rs, "M", Array("ChybaFondMin", "Fond1Min", "Fond2Min", "NV1Hod", "NV2Hod", "Preplatit1Hod", "Preplatit2Hod", "NocHod", "SobNedHod", "SviatokHod", "NVSviatokHod"))
+        rs.Close
+    End If
     sVyp = HashVysledok()
 
     ' 3. parametre
@@ -591,6 +601,8 @@ Public Function Uzavri(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As 
         Uzavri = "Mesiac nemá vypočítané dni - najprv zobrazte tlačovú zostavu."
         Exit Function
     End If
+    Uzavri = mod_24_Nadcas.ChybaPredUzavretim(db, strOC, iRok, iMes)
+    If Len(Uzavri) > 0 Then Exit Function
 
     strSuc = SpocitajSucty(db, strOC, iRok, iMes, sRaz, sVyp, sPar, strSn)
     If strSuc = "CHYBA" Then Uzavri = "Kontrolné súčty sa nepodarilo vypočítať (pozrite protokol).": Exit Function

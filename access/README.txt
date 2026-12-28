@@ -55,7 +55,8 @@ IMPORT ZO STARSEJ VERZIE DATOVEHO MODELU
   - Zdroj sa iba cita. Stlpce sa parují podla nazvu (nove ostanu prazdne, zrusene sa ignoruju). Riadky sa iba DOPLNAJU
     (existujuce sa nemenia a nemazu). Cele kopirovanie bezi v jednej transakcii - pri chybe sa vrati spat.
   - Prenasa sa: NastaveniaSystemu, Zamestnanci, DochadzkaImport (razenia), TypyUdalosti, CiselnikPreruseni, KodyRazeni,
-    CiselnikPravidielAnomalii, Sviatky, Kalendare, KalendarDni, PracovneFondy(+Dni), ParametrePreruseni, Sablony*, ZamestnanciFondy.
+    CiselnikPravidielAnomalii, Sviatky, Kalendare, KalendarDni, PracovneFondy(+Dni), ParametrePreruseni, Sablony*, ZamestnanciFondy,
+    NadcasPrikazy, NadcasMesiac, NadcasNastavenia.
   - Neprenasa sa (prepocita sa): DochadzkaDni, DochadzkaIntervaly, DochadzkaMesiacSumar, anomalie; logy a prihlasenia.
 
 RIESENIE PROBLEMOV

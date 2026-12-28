@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_00_Spolocne"
-'@Verzia 1.0.5
+'@Verzia 1.0.6
 Option Compare Database
 Option Explicit
 

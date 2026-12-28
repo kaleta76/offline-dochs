@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.4.0
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
@@ -317,7 +317,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Dim dDen As Date, lFond As Long, nav As TNavrh, e As TUdalost, r As TVysledokDna
     Dim dicEx As Object, dicNew As Object, strKey As String, v As Variant, strStav As String
     Dim rsOpr As DAO.Recordset, rsAn As DAO.Recordset, bStop As Boolean, strZav As String
-    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long
+    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna
 
     ' uzavretý (podpísaný) mesiac sa nemení: bez analýzy, bez zmeny opráv a anomálií
     If mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMes) Then Exit Sub
@@ -336,6 +336,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
         Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, iRok, iMes, k)
         Call mod_08_UdalostiDna.NastaveniaZamestnanca(db, strOC, iRok, iMes, lF0, lSabl, lK0)
         Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, iRok, iMes, lRez)
+        Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, iRok, iMes, pr)
         i = 1
         Do While i <= n
             i1 = mod_08_UdalostiDna.HranicaDna(u, n, i)
@@ -343,6 +344,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
             If Not mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, dDen) Then
                 ' režim výpočtu platný v tento deň (0 = základné nastavenia); od neho závisí aj režim opráv, ich cieľ a prípady
                 Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
+                Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
                 lRezim = RezimAutoOpravy()
                 lFond = k.Fond(Day(dDen))
                 ' kópia udalostí dňa
@@ -408,6 +410,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
         Loop
     End If
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     rsOpr.Close: rsAn.Close
 
     ' opravy, ktoré už nie sú potrebné (doplnilo sa skutočné razenie / zmenili sa dáta)
@@ -420,6 +423,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Exit Sub
 Chyba:
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     Call mod_00_Common.ZapisLog("mod_09_AutoOprava.AnalyzujMesiacZamestnanca", "ERROR", Err.Description, "OC=" & strOC & " " & iMes & "/" & iRok)
 End Sub
 

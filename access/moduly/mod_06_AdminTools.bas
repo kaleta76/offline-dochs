@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_06_AdminTools"
-'@Verzia 2.6.1
+'@Verzia 2.7.0
 Option Compare Database
 Option Explicit
 
@@ -682,10 +682,15 @@ Public Sub VymazVsetkyPomocneTabulky()
                    "AND U7.Rok = Year(DochadzkaDni.Datum) AND U7.Mesiac = Month(DochadzkaDni.Datum));", dbFailOnError
         db.Execute "DELETE FROM DochadzkaMesiacSumar WHERE NOT EXISTS (SELECT 1 FROM DochadzkaUzavierka AS U7 WHERE U7.Stav = 'UZAVRETY' AND U7.OsobneCislo = DochadzkaMesiacSumar.OsobneCislo " & _
                    "AND U7.Rok = DochadzkaMesiacSumar.Rok AND U7.Mesiac = DochadzkaMesiacSumar.Mesiac);", dbFailOnError
+        If mod_00_Common.TabulkaExistujeDB(db, "NadcasDni") Then
+            db.Execute "DELETE FROM NadcasDni WHERE NOT EXISTS (SELECT 1 FROM DochadzkaUzavierka AS U7 WHERE U7.Stav = 'UZAVRETY' AND U7.OsobneCislo = NadcasDni.OsobneCislo " & _
+                       "AND U7.Rok = Year(NadcasDni.Datum) AND U7.Mesiac = Month(NadcasDni.Datum));", dbFailOnError
+        End If
     Else
         db.Execute "DELETE FROM DochadzkaIntervaly;", dbFailOnError
         db.Execute "DELETE FROM DochadzkaDni;", dbFailOnError
         db.Execute "DELETE FROM DochadzkaMesiacSumar;", dbFailOnError
+        If mod_00_Common.TabulkaExistujeDB(db, "NadcasDni") Then db.Execute "DELETE FROM NadcasDni;", dbFailOnError
     End If
     Set db = Nothing
     Exit Sub

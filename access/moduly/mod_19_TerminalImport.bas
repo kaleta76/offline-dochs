@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.6.0
+'@Verzia 1.7.0
 Option Compare Database
 Option Explicit
 
@@ -1839,7 +1839,7 @@ End Function
 Private Function OdstranBezOtazky(ByRef db As DAO.Database) As String
     Dim v As Variant, rep As String, n As Long, bZostali As Boolean
     On Error GoTo Chyba
-    For Each v In Array("DochadzkaImport", "DochadzkaDni", "DochadzkaIntervaly", "DochadzkaMesiacSumar", "DochadzkaAnomalie", "DochadzkaAutoOpravy", "TerminalInbox", "TerminalZneplatnenia", "ZamestnanciFondy", "Zamestnanci")
+    For Each v In Array("DochadzkaImport", "DochadzkaDni", "DochadzkaIntervaly", "DochadzkaMesiacSumar", "DochadzkaAnomalie", "DochadzkaAutoOpravy", "TerminalInbox", "TerminalZneplatnenia", "ZamestnanciFondy", "NadcasPrikazy", "NadcasDni", "NadcasMesiac", "NadcasVykaz", "Zamestnanci")
         If mod_00_Common.TabulkaExistujeDB(db, CStr(v)) Then
             If mod_00_Common.PoleExistujeDB(db, CStr(v), "OsobneCislo") Then
                 db.Execute "DELETE FROM " & CStr(v) & " WHERE OsobneCislo LIKE '90000??'", dbFailOnError

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_14_ImportModelu"
-'@Verzia 1.2.0
+'@Verzia 1.3.0
 Option Compare Database
 Option Explicit
 
@@ -118,7 +118,7 @@ Private Function KopirujTabulku(ByRef db As DAO.Database, ByVal strTab As String
     ' uzavreté (podpísané) mesiace: nastavenia (fondy, pravidlá, priradenia, kalendáre) sa neprebierajú a razenia uzavretých mesiacov tiež nie
     If mod_18_Uzavierka.ExistujeUzavrety() Then
         Select Case strTab
-            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky"
+            Case "PracovneFondy", "PracovneFondyDni", "ParametrePreruseni", "ZamestnanciFondy", "Kalendare", "KalendarDni", "Sviatky", "NadcasPrikazy", "NadcasMesiac"
                 KopirujTabulku = "preskočené (existujú uzavreté mesiace - nastavenia sa nemenia)"
                 Exit Function
         End Select
@@ -261,6 +261,7 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
                  "ParametrePreruseni|Sablona,Rok,Mesiac,CisloPreruseni", _
                  "SablonyDochadzky|Cislo,Rok,Mesiac", "SablonyNadcasov|Cislo,Rok,Mesiac", "SablonyPraceVNoci|Cislo,Rok,Mesiac", _
                  "Zamestnanci|OsobneCislo", "ZamestnanciFondy|OsobneCislo,Rok,Mesiac", _
+                 "NadcasPrikazy|OsobneCislo,DatumOd,DatumDo", "NadcasMesiac|OsobneCislo,Rok,Mesiac", "NadcasNastavenia|Kluc", _
                  "DochadzkaImport|OsobneCislo,Datum,Cas,KodPrerusenia,CisPam")
 
     ' Prepojenie potrebných tabuliek (pred transakciou - zmena štruktúry)

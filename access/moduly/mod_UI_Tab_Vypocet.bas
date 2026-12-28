@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Vypocet"
-'@Verzia 2.9.0
+'@Verzia 2.10.0
 Option Compare Database
 Option Explicit
 
@@ -107,6 +107,21 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.Caption = "UZÁVIERKA MESIACA (potvrdenie podpísanej zostavy, otvorenie, kontrola)"
     btn.FontBold = True: btn.FontSize = 10: btn.ForeColor = RGB(120, 30, 30)
     btn.OnClick = "=Uz_OtvorOknoUI()"
+
+    ' --- 5. SEKCIA: NARIADENÝ NADČAS (príkazy, vyrovnanie mesiaca, výkaz) ---
+    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 8500, 9500, 280)
+    ctl.Caption = "Nariadený nadčas - príkazy, chýbajúci fond, náhradné voľno a mesačný výkaz (pred uzávierkou)"
+    ctl.FontBold = True: ctl.FontSize = 10: ctl.ForeColor = RGB(15, 30, 90)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 8850, 4600, 500)
+    btn.Name = "btnNadcasPrikazy"
+    btn.Caption = "Príkazy na nadčas..."
+    btn.FontBold = True: btn.ForeColor = RGB(15, 30, 90)
+    btn.OnClick = "=Np_OtvorUI()"
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 5400, 8850, 4600, 500)
+    btn.Name = "btnNadcasMesiac"
+    btn.Caption = "Nadčasy mesiaca a výkaz..."
+    btn.FontBold = True: btn.ForeColor = RGB(15, 30, 90)
+    btn.OnClick = "=Nm_OtvorUI()"
 
     Exit Sub
 ChybaHandler:

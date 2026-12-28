@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_24_Nadcas"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Database
 Option Explicit
 
@@ -783,7 +783,7 @@ End Function
 
 ' Čo má HR skontrolovať (označený nadčas bez príkazu, príkaz bez nadčasu a príplatku). Text bez mien, n = počet položiek.
 Public Function Upozornenia(ByRef db As DAO.Database, ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long, ByRef n As Long) As String
-    Dim p() As TPrikazDna, rs As DAO.Recordset, s As String, dOd As Date, dDo As Date, lDen As Long
+    Dim p() As TPrikazDna, rs As DAO.Recordset, s As String, strDni As String, strPrikazy As String, dOd As Date, dDo As Date, lDen As Long
     n = 0
     If Not mod_00_Common.TabulkaExistujeDB(db, TBL_PRIKAZY) Or Not mod_00_Common.TabulkaExistujeDB(db, "DochadzkaDni") Then Exit Function
     Call PrikazyMesiaca(db, strOC, iRok, iMes, p)
@@ -792,7 +792,7 @@ Public Function Upozornenia(ByRef db As DAO.Database, ByVal strOC As String, ByV
         lDen = Day(CDate(rs!Datum))
         If p(lDen).ID = 0 And p(lDen - 1).ID = 0 Then
             n = n + 1
-            s = s & "  označený nadčas bez príkazu: " & lDen & ". " & iMes & ". (" & NcHM(rs!NadcasMin) & "), platia bežné pravidlá (čas mimo okna práce sa nepočíta)" & vbCrLf
+            strDni = strDni & IIf(Len(strDni) > 0, ", ", "") & lDen & ". " & iMes & ". (" & NcHM(rs!NadcasMin) & ")"
         End If
         rs.MoveNext
     Loop
@@ -804,11 +804,14 @@ Public Function Upozornenia(ByRef db As DAO.Database, ByVal strOC As String, ByV
     Do While Not rs.EOF
         If DCount("*", TBL_DNI, KritMesiaca(strOC, iRok, iMes) & " AND PrikazID = " & CLng(rs!ID)) = 0 Then
             n = n + 1
-            s = s & "  príkaz od " & Format$(CDate(rs!DatumOd), "d\. m\. yyyy") & " bez nadčasu a príplatku (zamestnanec ho neoznačil, alebo čas doplnil fond)" & vbCrLf
+            strPrikazy = strPrikazy & IIf(Len(strPrikazy) > 0, ", ", "") & "od " & Format$(CDate(rs!DatumOd), "d\. m\. yyyy")
         End If
         rs.MoveNext
     Loop
     rs.Close
+    ' vysvetlenie je pri každom druhu len raz, aby sa zoznam dní zmestil do okna Nadčasy mesiaca
+    If Len(strDni) > 0 Then s = "  označený nadčas bez príkazu: " & strDni & " - platia bežné pravidlá, čas mimo okna práce sa nepočíta" & vbCrLf
+    If Len(strPrikazy) > 0 Then s = s & "  príkaz bez nadčasu a príplatku: " & strPrikazy & " - zamestnanec ho neoznačil, alebo čas doplnil fond" & vbCrLf
     Upozornenia = s
 End Function
 

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Sablony"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Database
 Option Explicit
 
@@ -28,7 +28,7 @@ Option Explicit
 Private Const FRM_FOND As String = "frmFondKarta"
 Private Const FRM_PRAV As String = "frmPravidlaKarta"
 Private Const VERZIA_FOND As String = "1.2"
-Private Const VERZIA_PRAV As String = "1.2"
+Private Const VERZIA_PRAV As String = "1.3"
 Private Const KLUC_VER_FOND As String = "FondKartaFormVerzia"
 Private Const KLUC_VER_PRAV As String = "PravidlaKartaFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
@@ -599,7 +599,7 @@ Private Sub VytvorPravidlaKartu()
     Const P As Long = 420      ' posun poloziek pod riadkami Zamestnanec a Platné od (oproti verzii 1.0)
 
     Call mod_UI_Spolocne.DlgZmazFormular(FRM_PRAV)
-    Set frm = mod_UI_Spolocne.DlgNovyFormular("Pravidlá prerušení", 10400, 9920, strTmp, "=Pk_PoZatvoreniUI()")
+    Set frm = mod_UI_Spolocne.DlgNovyFormular("Pravidlá prerušení", 10400, 9340, strTmp, "=Pk_PoZatvoreniUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 100, 9800, 400, "Pravidlá prerušení (kontrola času prerušení)", 13, True, FARBA_NADPIS)
 
@@ -636,43 +636,43 @@ Private Sub VytvorPravidlaKartu()
     Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkDo", 5200, 2400 + P, 900)
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 6250, 2440 + P, 4000, 300, "(h:mm; prázdne = bez obmedzenia)", 8, False, RGB(100, 100, 100))
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2860 + P, 3300, 300, "Najdlhšie trvanie (min):")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMax", 3700, 2820 + P, 900)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 2860 + P, 5400, 300, "(prázdne = bez obmedzenia)", 8, False, RGB(100, 100, 100))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2820 + P, 3300, 300, "Najdlhšie trvanie (min):")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMax", 3700, 2780 + P, 900)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 2820 + P, 5400, 300, "(prázdne = bez obmedzenia)", 8, False, RGB(100, 100, 100))
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3280 + P, 3300, 300, "Odpracovať pred začiatkom (min):")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMinO", 3700, 3240 + P, 900)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 3280 + P, 5400, 300, "(napr. 180 = obed najskôr po 3 hodinách práce)", 8, False, RGB(100, 100, 100))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3200 + P, 3300, 300, "Odpracovať pred začiatkom (min):")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMinO", 3700, 3160 + P, 900)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 3200 + P, 5400, 300, "(napr. 180 = obed najskôr po 3 hodinách práce)", 8, False, RGB(100, 100, 100))
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3700 + P, 3300, 300, "Najkratšie trvanie (min):")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMinT", 3700, 3660 + P, 900)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 3700 + P, 5400, 300, "(prázdne = bez obmedzenia)", 8, False, RGB(100, 100, 100))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3580 + P, 3300, 300, "Najkratšie trvanie (min):")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtPkMinT", 3700, 3540 + P, 900)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4800, 3580 + P, 5400, 300, "(prázdne = bez obmedzenia)", 8, False, RGB(100, 100, 100))
 
-    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkPkRozne", 300, 4180 + P, "=Pk_PrepniUI()")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 650, 4170 + P, 9500, 300, "Rôzny povolený čas a trvanie pre každý deň v týždni (inak platí hore uvedené pre všetky dni)")
+    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkPkRozne", 300, 4060 + P, "=Pk_PrepniUI()")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 650, 4050 + P, 9500, 300, "Rôzny povolený čas a trvanie pre každý deň v týždni (inak platí hore uvedené pre všetky dni)")
 
-    Call StitokStlpca(strTmp, 300, 4600 + P, 1550, "Deň")
-    Call StitokStlpca(strTmp, 1900, 4600 + P, 1450, "Povolený od")
-    Call StitokStlpca(strTmp, 3400, 4600 + P, 1450, "Povolený do")
-    Call StitokStlpca(strTmp, 4900, 4600 + P, 1650, "Najdlhšie (min)")
+    Call StitokStlpca(strTmp, 300, 4480 + P, 1550, "Deň")
+    Call StitokStlpca(strTmp, 1900, 4480 + P, 1450, "Povolený od")
+    Call StitokStlpca(strTmp, 3400, 4480 + P, 1450, "Povolený do")
+    Call StitokStlpca(strTmp, 4900, 4480 + P, 1650, "Najdlhšie (min)")
     For n = 1 To 7
-        lY = 4920 + P + (n - 1) * 360
+        lY = 4800 + P + (n - 1) * 340
         Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, lY + 20, 1550, 300, DenNazov(n))
         Call mod_UI_Spolocne.DlgPole(strTmp, "txtPk" & n & "Od", 1900, lY, 1450)
         Call mod_UI_Spolocne.DlgPole(strTmp, "txtPk" & n & "Do", 3400, lY, 1450)
         Call mod_UI_Spolocne.DlgPole(strTmp, "txtPk" & n & "Max", 4900, lY, 1650)
     Next n
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 7540 + P, 9900, 800, _
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 7280 + P, 9900, 700, _
         "Príklad - obed: povolený čas 11:00 až 13:30, najdlhšie 30 min, odpracovať pred začiatkom 180 min. Ak zamestnanec odíde na obed " & _
         "o 10:40 alebo sa vráti o 13:50, v zozname anomálií (karta Kontrola, editor dňa) pribudne upozornenie. Výpočet sa tým nemení. " & _
         "Pravidlo platí od zvoleného mesiaca, kým ho nezmeníte (nekopíruje sa po mesiacoch). Celú kontrolu vypnete nastavením " & _
         "KontrolaPravidielPreruseni = 0.", 8, False, RGB(90, 90, 90))
 
-    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnPkUloz", 300, 8420 + P, 3600, "&Uložiť od zvoleného mesiaca", "=Pk_UlozUI()", True)
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnPkZavri", 8500, 8420 + P, 1800, "&Zavrieť", "=Pk_ZavriUI()")
+    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnPkUloz", 300, 8010 + P, 3600, "&Uložiť od zvoleného mesiaca", "=Pk_UlozUI()", True)
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnPkZavri", 8500, 8010 + P, 1800, "&Zavrieť", "=Pk_ZavriUI()")
     ctl.Cancel = True
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblPkStav", 300, 8880 + P, 9900, 500, "", 9, False, RGB(0, 100, 0))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblPkStav", 300, 8450 + P, 9900, 420, "", 9, False, RGB(0, 100, 0))
 
     strDiag = mod_UI_Spolocne.DlgUlozFormular(frm, strTmp, FRM_PRAV)
     Call mod_00_Common.SetNastavenie(KLUC_VER_PRAV, VERZIA_PRAV, "Verzia okna pravidiel prerušení (frmPravidlaKarta)")

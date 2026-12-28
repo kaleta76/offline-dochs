@@ -1,0 +1,1 @@
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM t.stav42 s JOIN pg_proc p ON p.oid::regprocedure::text = s.k WHERE s.def IS DISTINCT FROM CASE WHEN p.prokind = 'f' THEN pg_get_functiondef(p.oid) END), 'po návrate sú funkcie ako pred 0042');

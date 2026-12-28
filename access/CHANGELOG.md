@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.22.1
+Opravy okien a textov zo skúšky nadčasov 28. 12. 2026. Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Okná širšie než obrazovka** (Nadčasy mesiaca, Príkazy, Sviatky; tlačidlo Zavrieť a krížik boli mimo). Meranie dlhých popisov okno roztiahlo na šírku textu; `mod_UI_Spolocne` 1.2.1 po meraní šírku vráti. Znova sa vytvoria aj okná Pracovné fondy, Pravidlá prerušení, Uzávierka, Karta zamestnanca a Hromadné priradenie.
+- **Sviatky**: popis je kratší, posledný riadok už nezakrýva „Rok:“.
+- **Nadčasy mesiaca**: širšie okno, stĺpec Upozornenie má namiesto 2000 šírku 3500 twipov.
+- **Texty**: pri označenom nadčase bez príkazu sa píše, že platia bežné pravidlá a čas mimo okna práce sa nepočíta. Výkaz pri zapnutom konte voľna uvádza, že nevyčerpané voľno sa prepláca na minúty.
+- **Konfigurácia klienta** má nový riadok `nadcas=KOD` (kód prerušenia č. 3) pre klienta 1.0.7; starší klient ho ignoruje. Po inštalácii treba konfiguráciu klienta uložiť znova.
+- **Neoverené v skutočnom Accesse**: šírka a vzhľad všetkých uvedených okien.
+
 ## Balík 2.22.0
 Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuje aj opravu výkazu z 2.21.2.
 - **Zapína sa nastavením** „Konto voľna od mesiaca“ (karta 5, Nastavenia nadčasov), predvolene prázdne. Kým je prázdne, konto sa nevedie, nič neblokuje a výkaz sa nemení. Začať môže až po poslednom uzavretom mesiaci; po uzavretí prvého mesiaca sa začiatok nedá zmeniť.

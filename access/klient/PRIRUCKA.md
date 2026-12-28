@@ -6,7 +6,7 @@ Razíte v programe **Dochádzka** (odkaz na ploche). Otvorí sa okno; stačí kl
 
 - **Príchod** pri príchode do práce.
 - **Odchod** pri odchode z práce. Odchod počas dňa sa berie ako obed alebo ako odchod z práce (text pod tlačidlom Odchod hovorí ako).
-- **Tlačidlá prerušení** (Lekár, Služobne a ďalšie) kliknite, keď odchádzate na prerušenie. Po návrate kliknite **Návrat do práce** (to isté tlačidlo ako Príchod).
+- **Tlačidlá prerušení** (Lekár, Služobne a ďalšie) kliknite, keď odchádzate na prerušenie. Po návrate kliknite **Návrat do práce** (to isté tlačidlo ako Príchod). Po tlačidle Nadčas okno píše „Nadčas od …“ a tlačidlo ostáva Príchod.
 - Po kliknutí sa tlačidlá na 5 sekúnd zablokujú, aby sa razenie nezapísalo dvakrát.
 - Ak program ukáže otázku („Rovnaké razenie ste zapísali pred chvíľou“ alebo „V tomto klientovi dnes nemáte zapísaný príchod“), odpovedzte **Áno**, len ak chcete razenie naozaj zapísať.
 

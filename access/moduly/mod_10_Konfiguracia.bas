@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_10_Konfiguracia"
-'@Verzia 1.5.0
+'@Verzia 1.5.1
 Option Compare Database
 Option Explicit
 
@@ -63,7 +63,7 @@ End Function
 
 ' Predvolené tlačidlá a príznaky pre terminál (zatiaľ podľa doterajších tlačidiel terminálu; neskôr podľa dotazníka):
 ' Cislo|Tlacidlo(1/0)|Text|Poradie|Ikona|Ziadost(1/0)|Schvalenie(1/0)|CelyDen(1/0)|Nezapocitat(1/0)|KodTerminala
-' Dovolenka a nemoc nemajú tlačidlo: zadávajú sa na celý deň ako žiadosť so schválením vedúcim. "Nezapočítať" sa nenastavuje
+' Dovolenka a nemoc nemajú tlačidlo: zadávajú sa na celý deň. Dovolenku schvaľuje vedúci, nemoc platí hneď a vedúci ju berie na vedomie. "Nezapočítať" sa nenastavuje
 ' (je to rozhodnutie o výpočte, nie predvoľba).
 Private Function PredvolenePriznakyDef() As Variant
     PredvolenePriznakyDef = Array( _
@@ -73,7 +73,7 @@ Private Function PredvolenePriznakyDef() As Variant
         "13|1|Súkromné|4|private|0|0|0|0|PRIV", _
         "4|1|Služobné vzdialenie|5|errand|0|0|0|0|ERRAND", _
         "8|0||0||1|1|1|0|", _
-        "11|0||0||1|1|1|0|")
+        "11|0||0||1|0|1|0|")
 End Function
 
 ' Pevné štátne sviatky SR: Den|Mesiac|Nazov. Či je deň v danom roku voľný a s príplatkom, určuje mod_23_Sviatky.

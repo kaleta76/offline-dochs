@@ -1,0 +1,363 @@
+Attribute VB_Name = "mod_27_UdajePreAplikaciu"
+'@Verzia 1.0.0
+Option Compare Database
+Option Explicit
+
+'===============================================================================
+' MODUL: mod_27_UdajePreAplikaciu
+' POPIS: Súbor dochs_closures.json pre aplikáciu na razenie (kontrakt 1.7.0, smer Access -> terminál):
+'          - uzávierky mesiacov: stav, súčty, čísla po dňoch a zoznam razení z terminála, ktoré Access zarátal,
+'          - neprítomnosti na celé dni (prerušenia s príznakom Len celý deň, napr. dovolenka a nemoc), ktoré vznikli alebo sa
+'            zmenili v Accesse. Čo prišlo z aplikácie a HR to nezmenila, sa neposiela, aby sa nič nezapočítalo dvakrát.
+'        Súbor obsahuje všetko od zvoleného mesiaca a len zamestnancov, ktorí už razili cez aplikáciu alebo kiosk. Zamestnanec
+'        je len osobné číslo (číslo SAP). Druh neprítomnosti je údaj o zdraví: súbor sa po nahratí má zmazať.
+'        Čísla uzavretého mesiaca sa neprepočítavajú, berú sa z tabuliek výpočtu; mesiac, ktorý sa od uzavretia zmenil
+'        (mod_18_Uzavierka.OverIntegritu), sa do súboru nedá a vypíše sa v správe.
+' ZOZNAM PROCEDÚR A FUNKCIÍ:
+' ------------------------------------------------------------------------------
+' - ExportujUdaje(priecinok, rok, mes) : Zapíše dochs_closures.json; vráti cestu alebo "" (dôvod je v SpravaUdajov).
+' - GenerujUdajeJSON(rok, mes)         : Zostaví text súboru; pri chybe "" (nikdy čiastočný).
+' - SpravaUdajov()                     : Čo súbor obsahuje a čo sa vynechalo.
+' - MinutyCelodennych(...)             : Započítané minúty celodenných druhov dňa z intervalov (najviac denný fond).
+'===============================================================================
+
+Private Const MAX_MESIACOV As Long = 24
+
+Private mSprava As String
+
+Public Function SpravaUdajov() As String
+    SpravaUdajov = mSprava
+End Function
+
+Private Sub Vynechane(ByVal strText As String)
+    mSprava = mSprava & "Vynechané: " & strText & vbCrLf
+End Sub
+
+Private Function MesText(ByVal lYM As Long) As String
+    MesText = Format$((lYM - 1) \ 12, "0000") & "-" & Format$((lYM - 1) Mod 12 + 1, "00")
+End Function
+
+Private Function CasText(ByVal d As Date) As String
+    CasText = Format$(d, "yyyy\-mm\-dd") & "T" & Format$(d, "hh\:nn\:ss")
+End Function
+
+' Tvar uuid (razenia z klienta v Accesse majú predponu KL- a terminál ich nepozná).
+Private Function JeUuid(ByVal s As String) As Boolean
+    Dim i As Long, c As String
+    If Len(s) <> 36 Then Exit Function
+    For i = 1 To 36
+        c = LCase$(Mid$(s, i, 1))
+        If i = 9 Or i = 14 Or i = 19 Or i = 24 Then
+            If c <> "-" Then Exit Function
+        ElseIf InStr("0123456789abcdef", c) = 0 Then
+            Exit Function
+        End If
+    Next i
+    JeUuid = True
+End Function
+
+'-------------------------------------------------------------------------------
+' Započítané minúty jedného celodenného druhu z intervalov dňa. bJe = interval tohto druhu v dni je (aj keď sa nezapočítava).
+' Spolu s už započítanými minútami (lUz) nikdy viac než denný fond.
+'-------------------------------------------------------------------------------
+Public Function MinutyCelodennych(ByRef r As TVysledokDna, ByVal lCislo As Long, ByVal lFond As Long, ByVal lUz As Long, ByRef bJe As Boolean) As Long
+    Dim i As Long, t As Long
+    bJe = False
+    For i = 1 To r.nIv
+        If r.Iv(i).Cislo = lCislo Then
+            bJe = True
+            t = t + mod_08_UdalostiDna.TrvanieIntervalu(lCislo, r.Iv(i).Zac, r.Iv(i).Kon, lFond)
+        End If
+    Next i
+    If t > lFond - lUz Then t = lFond - lUz
+    If t < 0 Then t = 0
+    MinutyCelodennych = t
+End Function
+
+'-------------------------------------------------------------------------------
+' Zoznam čísel prerušení s príznakom Len celý deň ("8,11"); prázdny, ak žiadne nie je.
+'-------------------------------------------------------------------------------
+Private Function CelodenneCisla(ByRef db As DAO.Database) As String
+    Dim rs As DAO.Recordset, s As String
+    If Not mod_00_Common.PoleExistujeDB(db, "CiselnikPreruseni", "LenCelyDen") Then Exit Function
+    Set rs = db.OpenRecordset("SELECT Cislo FROM CiselnikPreruseni WHERE LenCelyDen = True AND Cislo >= 2 AND Cislo <> 7 ORDER BY Cislo;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        s = s & IIf(Len(s) > 0, ",", "") & CLng(rs!Cislo)
+        rs.MoveNext
+    Loop
+    rs.Close
+    CelodenneCisla = s
+End Function
+
+'-------------------------------------------------------------------------------
+' Zamestnanci, ktorých aplikácia pozná (majú aspoň jedno prijaté razenie z terminála): osobné číslo Accessu -> číslo v aplikácii.
+' Kto v aplikácii nie je, toho údaje sa do súboru nedostanú. Dve osoby s rovnakým číslom v aplikácii sa vynechajú obe.
+'-------------------------------------------------------------------------------
+Private Function OsobyAplikacie(ByRef db As DAO.Database) As Object
+    Dim rs As DAO.Recordset, dic As Object, dicMapa As Object, dicPN As Object, strOC As String, strPN As String
+    Set dic = CreateObject("Scripting.Dictionary")
+    Set dicPN = CreateObject("Scripting.Dictionary")
+    Set dicMapa = mod_20_KonfiguraciaExport.MapaOsobDoTerminalu(db)
+    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo FROM TerminalInbox WHERE OsobneCislo Is Not Null AND (ExterneID Is Null OR Left(ExterneID, 3) <> 'KL-');", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(rs!OsobneCislo))
+        If dicMapa.Exists(strOC) Then strPN = CStr(dicMapa(strOC)) Else strPN = strOC
+        If Not mod_20_KonfiguraciaExport.PlatneOC(strPN) Then
+            If Len(strOC) > 0 Then Call Vynechane("zamestnanec " & strOC & " (osobné číslo smie mať len písmená a číslice, najviac 20 znakov)")
+        ElseIf dicPN.Exists(strPN) Then
+            Call Vynechane("zamestnanci " & CStr(dicPN(strPN)) & " a " & strOC & " majú v aplikácii rovnaké číslo")
+            If dic.Exists(CStr(dicPN(strPN))) Then dic.Remove CStr(dicPN(strPN))
+        ElseIf Not dic.Exists(strOC) Then
+            dicPN(strPN) = strOC
+            dic(strOC) = strPN
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    Set OsobyAplikacie = dic
+End Function
+
+Private Function KritMesiaca(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long) As String
+    KritMesiaca = "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes, 1)) & _
+                  " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes + 1, 1))
+End Function
+
+'-------------------------------------------------------------------------------
+' Súčty a dni uzavretého mesiaca. Vráti "" (a dôvod v strChyba), ak výpočet chýba.
+'-------------------------------------------------------------------------------
+Private Function DniUzavretehoMesiaca(ByRef db As DAO.Database, ByVal strKrit As String, ByRef strChyba As String) As String
+    Dim rs As DAO.Recordset, s As String, w As Long, f As Long, b As Long, lW As Long, lF As Long, lB As Long
+    Set rs = db.OpenRecordset("SELECT Datum, DennyFondMin, OdpracovaneMin, SaldoMin FROM DochadzkaDni WHERE " & strKrit & " ORDER BY Datum;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        w = CLng(Nz(rs!OdpracovaneMin, 0))
+        f = CLng(Nz(rs!DennyFondMin, 0))
+        b = CLng(Nz(rs!SaldoMin, 0))
+        If w < 0 Then strChyba = "deň " & Day(CDate(rs!Datum)) & " má záporný odpracovaný čas"
+        If w <> 0 Or f <> 0 Or b <> 0 Then
+            lW = lW + w: lF = lF + f: lB = lB + b
+            s = s & IIf(Len(s) > 0, ", ", "") & "{ ""day"": " & Day(CDate(rs!Datum)) & ", ""worked_min"": " & w & ", ""expected_min"": " & f & ", ""balance_min"": " & b & " }"
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    If Len(s) = 0 And Len(strChyba) = 0 Then strChyba = "mesiac nemá vypočítané dni"
+    If Len(strChyba) > 0 Then Exit Function
+    DniUzavretehoMesiaca = """totals"": { ""worked_min"": " & lW & ", ""expected_min"": " & lF & ", ""balance_min"": " & lB & " }," & vbCrLf & _
+                           "      ""days"": [" & s & "]"
+End Function
+
+'-------------------------------------------------------------------------------
+' external_id razení z terminála, ktoré Access v mesiaci zarátal (platné riadky dochádzky).
+'-------------------------------------------------------------------------------
+Private Function ZarataneRazenia(ByRef db As DAO.Database, ByVal strKrit As String, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, s As String, x As String, dic As Object
+    Set dic = CreateObject("Scripting.Dictionary")
+    Set rs = db.OpenRecordset("SELECT ExterneID FROM DochadzkaImport WHERE " & strKrit & " AND " & mod_00_Common.SqlPlatne() & _
+                              " AND ExterneID Is Not Null ORDER BY Datum, Cas, ID;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        x = LCase$(Trim$(CStr(rs!ExterneID)))
+        If JeUuid(x) And Not dic.Exists(x) Then
+            dic(x) = True
+            s = s & IIf(Len(s) > 0, ", ", "") & """" & x & """"
+            n = n + 1
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    ZarataneRazenia = s
+End Function
+
+'-------------------------------------------------------------------------------
+' Pole closures: aktuálny stav uzávierok od mesiaca lOd. Mesiac, ktorý nikdy uzavretý nebol, sa neuvádza.
+'-------------------------------------------------------------------------------
+Private Function SekciaUzavierky(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal lOd As Long, ByRef n As Long, ByRef nRaz As Long, ByRef nOtv As Long) As String
+    Dim rs As DAO.Recordset, s As String, strOC As String, iRok As Long, iMes As Long, lPoc As Long, bUz As Boolean
+    Dim strKrit As String, strDni As String, strRaz As String, strChyba As String, nR As Long, vKedy As Variant, z As String
+    If Not mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUzavierka") Then Exit Function
+    Set rs = db.OpenRecordset("SELECT * FROM DochadzkaUzavierka WHERE (Rok * 12 + Mesiac) >= " & lOd & " ORDER BY OsobneCislo, Rok, Mesiac;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(Nz(rs!OsobneCislo, "")))
+        iRok = CLng(Nz(rs!Rok, 0))
+        iMes = CLng(Nz(rs!Mesiac, 0))
+        lPoc = CLng(Nz(rs!PocetOtvoreni, 0))
+        bUz = (CStr(Nz(rs!Stav, "")) = mod_18_Uzavierka.UZ_UZAVRETY)
+        If dicOsoby.Exists(strOC) And (bUz Or lPoc > 0) Then
+            strChyba = "": z = ""
+            If bUz Then vKedy = rs!UzavrelDna Else vKedy = rs!OtvorenyDna
+            If bUz Then
+                strChyba = mod_18_Uzavierka.OverIntegritu(strOC, iRok, iMes)
+                strKrit = KritMesiaca(strOC, iRok, iMes)
+                nR = 0
+                If Len(strChyba) = 0 Then strDni = DniUzavretehoMesiaca(db, strKrit, strChyba)
+                If Len(strChyba) = 0 Then
+                    strRaz = ZarataneRazenia(db, strKrit, nR)
+                    ' uzavretie je nepárna zmena stavu (1, 3, ...), otvorenie párna (2, 4, ...)
+                    z = """state"": ""CLOSED"", ""state_seq"": " & (2 * lPoc + 1) & ", ""changed_at"": """ & CasText(CDate(Nz(vKedy, Now))) & """," & vbCrLf & _
+                        "      ""report_code"": """ & CStr(Nz(rs!Sucet, "-")) & """," & vbCrLf & "      " & strDni & "," & vbCrLf & _
+                        "      ""counted_punches"": [" & strRaz & "]"
+                End If
+            Else
+                z = """state"": ""REOPENED"", ""state_seq"": " & (2 * lPoc) & ", ""changed_at"": """ & CasText(CDate(Nz(vKedy, Now))) & """"
+            End If
+            If Len(strChyba) > 0 Then
+                Call Vynechane("uzavretý mesiac " & iMes & "/" & iRok & " zamestnanca " & strOC & ": " & strChyba)
+            Else
+                s = s & IIf(n > 0, "," & vbCrLf, "") & "    { ""personnel_number"": """ & CStr(dicOsoby(strOC)) & """, ""year"": " & iRok & ", ""month"": " & iMes & "," & vbCrLf & "      " & z & " }"
+                n = n + 1
+                If bUz Then nRaz = nRaz + nR Else nOtv = nOtv + 1
+            End If
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaUzavierky = s
+End Function
+
+'-------------------------------------------------------------------------------
+' Pole absences.days: dni od mesiaca lOd do lDo, v ktorých celodenný druh vznikol v Accesse (editor, import zo starého systému),
+' alebo HR celodenné razenie z aplikácie zneplatnila či nahradila. Minúty sú z rovnakého výpočtu ako výkaz.
+'-------------------------------------------------------------------------------
+Private Function SekciaNepritomnosti(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal strCisla As String, ByVal lOd As Long, ByVal lDo As Long, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, s As String, strOC As String, dDen As Date, strMes As String, strKl As String, strCel As String
+    Dim u() As TUdalost, nU As Long, i As Long, i1 As Long, k As TKontextMesiaca, lRez() As Long, r As TVysledokDna
+    Dim v As Variant, lMin As Long, lUz As Long, lFond As Long, bJe As Boolean, bOtv As Boolean, z As String
+    strCel = "(CisloPreruseni IN (" & strCisla & ") OR ((CisloPreruseni Is Null OR CisloPreruseni = 0) AND KodPrerusenia IN " & _
+             "(SELECT K.KodRazenia FROM KodyRazeni AS K WHERE K.CisloPreruseni IN (" & strCisla & "))))"
+    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo, Datum FROM DochadzkaImport WHERE OsobneCislo Is Not Null" & _
+        " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial((lOd - 1) \ 12, (lOd - 1) Mod 12 + 1, 1)) & _
+        " AND Datum < " & mod_00_Common.SqlDatum(DateSerial((lDo - 1) \ 12, (lDo - 1) Mod 12 + 2, 1)) & " AND " & strCel & _
+        " AND ((" & mod_00_Common.SqlPlatne() & " AND (ZdrojZapisu Is Null OR ZdrojZapisu <> 'TERMINAL'))" & _
+        " OR (ZdrojZapisu = 'TERMINAL' AND Platnost = False AND (DovodNeplatnosti Is Null OR DovodNeplatnosti <> 'ZNEPLATNENE_V_TERMINALI')))" & _
+        " ORDER BY OsobneCislo, Datum;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(rs!OsobneCislo))
+        dDen = CDate(rs!Datum)
+        If dicOsoby.Exists(strOC) Then
+            strKl = strOC & "|" & Format$(dDen, "yyyymm")
+            If strKl <> strMes Then
+                strMes = strKl
+                ' opravy (aj započítanie celodenného razenia bez návratu) musia byť aktuálne; uzavretý mesiac sa nemení
+                Call mod_09_AutoOprava.AnalyzujMesiacZamestnanca(db, strOC, Year(dDen), Month(dDen))
+                nU = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, DateSerial(Year(dDen), Month(dDen), 1), DateSerial(Year(dDen), Month(dDen) + 1, 1), u)
+                Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, Year(dDen), Month(dDen), k)
+                Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, Year(dDen), Month(dDen), lRez)
+            End If
+            lFond = k.Fond(Day(dDen))
+            If lFond > 0 Then
+                r.nIv = 0: r.nAn = 0: r.PrerOtvorene = False
+                For i = 1 To nU
+                    If u(i).Datum = dDen Then
+                        i1 = mod_08_UdalostiDna.HranicaDna(u, nU, i)
+                        Call mod_08_UdalostiDna.SpracujDen(u, i, i1, r)
+                        Exit For
+                    End If
+                Next i
+                bOtv = False
+                If r.PrerOtvorene Then bOtv = (InStr("," & strCisla & ",", "," & r.PrerCislo & ",") > 0)
+                If bOtv Then
+                    Call Vynechane("neprítomnosť " & Format$(dDen, "d\.m\.yyyy") & " zamestnanca " & strOC & " nemá koniec (doriešte ju na karte 3 alebo v editore)")
+                Else
+                    Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
+                    z = "": lUz = 0
+                    For Each v In Split(strCisla, ",")
+                        lMin = MinutyCelodennych(r, CLng(v), lFond, lUz, bJe)
+                        If bJe Then
+                            lUz = lUz + lMin
+                            z = z & IIf(Len(z) > 0, ", ", "") & "{ ""interruption"": " & CLng(v) & ", ""minutes"": " & lMin & " }"
+                        End If
+                    Next v
+                    Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+                    s = s & IIf(n > 0, "," & vbCrLf, "") & "      { ""personnel_number"": """ & CStr(dicOsoby(strOC)) & """, ""date"": """ & Format$(dDen, "yyyy\-mm\-dd") & """, ""items"": [" & z & "] }"
+                    n = n + 1
+                End If
+            End If
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaNepritomnosti = s
+End Function
+
+'-------------------------------------------------------------------------------
+' Zostaví celý súbor od mesiaca iRok/iMes. Pri chybe vráti "" (dôvod v SpravaUdajov), nikdy čiastočný súbor.
+'-------------------------------------------------------------------------------
+Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As String
+    Dim db As DAO.Database, strOrg As String, dicOsoby As Object, lOd As Long, lDo As Long, vMax As Variant, strCisla As String
+    Dim sUz As String, sNep As String, nUz As Long, nRaz As Long, nOtv As Long, nNep As Long, s As String, d As Date
+    On Error GoTo Chyba
+    mSprava = ""
+    Set db = CurrentDb
+    strOrg = LCase$(Trim$(mod_00_Common.GetNastavenie("TerminalOrganizationId", "")))
+    If Not JeUuid(strOrg) Then
+        mSprava = "Najprv naimportujte aspoň jeden súbor razení z aplikácie (karta 7). Podľa neho sa zistí, pre ktorú organizáciu súbor je."
+        Exit Function
+    End If
+    Call mod_12_TerminalPriprava.ZabezpecTabulky(db)
+    Call mod_08_UdalostiDna.ObnovParametre
+    Set dicOsoby = OsobyAplikacie(db)
+    lOd = iRok * 12 + iMes
+
+    sUz = SekciaUzavierky(db, dicOsoby, lOd, nUz, nRaz, nOtv)
+
+    ' neprítomnosti: od zvoleného mesiaca po posledný mesiac s údajmi (aj budúce dni), najmenej po aktuálny mesiac
+    lDo = Year(Date) * 12 + Month(Date)
+    vMax = DMax("Datum", "DochadzkaImport", "OsobneCislo Is Not Null")
+    If Not IsNull(vMax) Then
+        If Year(CDate(vMax)) * 12 + Month(CDate(vMax)) > lDo Then lDo = Year(CDate(vMax)) * 12 + Month(CDate(vMax))
+    End If
+    If lDo < lOd Then lDo = lOd
+    If lDo > lOd + MAX_MESIACOV - 1 Then
+        lDo = lOd + MAX_MESIACOV - 1
+        mSprava = mSprava & "Neprítomnosti sú len po mesiac " & MesText(lDo) & " (najviac " & MAX_MESIACOV & " mesiacov naraz)." & vbCrLf
+    End If
+    strCisla = CelodenneCisla(db)
+    If Len(strCisla) > 0 Then
+        sNep = SekciaNepritomnosti(db, dicOsoby, strCisla, lOd, lDo, nNep)
+    Else
+        mSprava = mSprava & "Žiadne prerušenie nemá príznak Len celý deň (karta 5), neprítomnosti v súbore nie sú." & vbCrLf
+    End If
+
+    d = Now
+    s = "{" & vbCrLf & "  ""schema_version"": 1," & vbCrLf & _
+        "  ""closures_version"": """ & Format$(d, "yyyy\.mm\.dd\.hhnn") & """," & vbCrLf & _
+        "  ""generated_at"": """ & CasText(d) & """," & vbCrLf & _
+        "  ""organization_id"": """ & strOrg & """," & vbCrLf & _
+        "  ""closures"": [" & vbCrLf & sUz & vbCrLf & "  ]," & vbCrLf
+    If Len(strCisla) > 0 Then
+        s = s & "  ""absences"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDo) & """," & vbCrLf & _
+            "    ""days"": [" & vbCrLf & sNep & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
+    End If
+    s = s & "  ""counts"": { ""closures"": " & nUz & ", ""counted_punches"": " & nRaz & IIf(Len(strCisla) > 0, ", ""absence_days"": " & nNep, "") & " }" & vbCrLf & "}"
+
+    mSprava = "Od mesiaca " & iMes & "/" & iRok & ", zamestnancov v aplikácii: " & dicOsoby.Count & vbCrLf & _
+              "Uzavreté mesiace: " & (nUz - nOtv) & ", znova otvorené: " & nOtv & vbCrLf & _
+              "Dni neprítomností zadaných alebo zmenených v HR: " & nNep & vbCrLf & mSprava
+    GenerujUdajeJSON = s
+    Exit Function
+Chyba:
+    mSprava = "Údaje pre aplikáciu sa nepodarilo zostaviť: " & Err.Description
+    Call mod_00_Common.ZapisLog("mod_27_UdajePreAplikaciu.GenerujUdajeJSON", "ERROR", Err.Description)
+    On Error Resume Next
+    Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    GenerujUdajeJSON = ""
+End Function
+
+'-------------------------------------------------------------------------------
+' Zapíše súbor dochs_closures.json do priečinka. Vráti cestu, pri chybe "" (dôvod v SpravaUdajov).
+'-------------------------------------------------------------------------------
+Public Function ExportujUdaje(ByVal strPriecinok As String, ByVal iRok As Long, ByVal iMes As Long) As String
+    Dim strJson As String, strCesta As String
+    On Error GoTo Chyba
+    If Len(strPriecinok) = 0 Then strPriecinok = CurrentProject.Path
+    If Right$(strPriecinok, 1) <> "\" Then strPriecinok = strPriecinok & "\"
+    strJson = GenerujUdajeJSON(iRok, iMes)
+    If Len(strJson) = 0 Then Exit Function
+    strCesta = strPriecinok & "dochs_closures.json"
+    Call mod_00_Common.UlozUTF8Sustor(strCesta, strJson)
+    Call mod_00_Common.ZapisLog("mod_27_UdajePreAplikaciu", "INFO", "Vytvorený súbor údajov pre aplikáciu od mesiaca " & iMes & "/" & iRok)
+    ExportujUdaje = strCesta
+    Exit Function
+Chyba:
+    mSprava = "Súbor sa nepodarilo zapísať: " & Err.Description
+    Call mod_00_Common.ZapisLog("mod_27_UdajePreAplikaciu.ExportujUdaje", "ERROR", Err.Description)
+End Function

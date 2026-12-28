@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_02_Protokol"
-'@Verzia 1.0.0
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -27,7 +27,6 @@ Public Const HLAVICKA_RZN As String = "DOCHSRZN;1"
 Public Const KONIEC_RZN As String = "#END"
 Public Const PRIPONA_RZN As String = ".rzn"
 Public Const MAX_BAJTOV_RZN As Long = 2048
-Public Const KODY_RZN As String = "|WORK|DOCTOR|TRIP|FAMILY|LEAVE|SICK|PRIV|ERRAND|"
 
 Public Type TRazenie
     Id As String              ' GUID veľkými písmenami
@@ -96,9 +95,22 @@ Public Function PlatnyPocitac(ByVal s As String) As Boolean
     PlatnyPocitac = PlatnyText(s, 1, 63, "._-")
 End Function
 
+' Tvar kódu: veľké písmená, číslice a podčiarkovník, začína písmenom, 1 až 20 znakov. Zoznam kódov určuje HR konfiguráciou tlačidiel,
+' klient ho nepozná napevno; či kód platí, rozhodne príjem v HR (TerminalMapaKodov).
 Public Function PlatnyKod(ByVal s As String) As Boolean
-    If Not PlatnyText(s, 1, 20, "") Then Exit Function
-    PlatnyKod = (InStr(1, KODY_RZN, "|" & s & "|", vbBinaryCompare) > 0)
+    Dim i As Long, c As Long
+    If Len(s) < 1 Or Len(s) > 20 Then Exit Function
+    For i = 1 To Len(s)
+        c = AscW(Mid$(s, i, 1))
+        If c >= 65 And c <= 90 Then
+            ' veľké písmeno je povolené všade
+        ElseIf i > 1 And ((c >= 48 And c <= 57) Or c = 95) Then
+            ' číslica a podčiarkovník nie na začiatku
+        Else
+            Exit Function
+        End If
+    Next i
+    PlatnyKod = True
 End Function
 
 ' Názov kľúča: malé písmená a podčiarkovník, 1 až 20 znakov.
@@ -285,7 +297,7 @@ Public Function RozoberRazenie(ByVal strText As String, ByVal strNazov As String
     If Not PlatneOc(CStr(dic("oc"))) Then RozoberRazenie = "oc má byť 1 až 20 písmen alebo číslic": Exit Function
     If Not PlatnyLogin(CStr(dic("login"))) Then RozoberRazenie = "login má neplatné znaky alebo dĺžku": Exit Function
     If Not PlatnyPocitac(CStr(dic("pc"))) Then RozoberRazenie = "pc má neplatné znaky alebo dĺžku": Exit Function
-    If Not PlatnyKod(CStr(dic("kod"))) Then RozoberRazenie = "kód '" & CStr(dic("kod")) & "' nie je zo zoznamu WORK, DOCTOR, TRIP, FAMILY, LEAVE, SICK, PRIV, ERRAND": Exit Function
+    If Not PlatnyKod(CStr(dic("kod"))) Then RozoberRazenie = "kód nemá platný tvar (1 až 20 veľkých písmen, číslic alebo podčiarkovníkov)": Exit Function
     If StrComp(CStr(dic("smer")), "IN", vbBinaryCompare) <> 0 And StrComp(CStr(dic("smer")), "OUT", vbBinaryCompare) <> 0 Then RozoberRazenie = "smer musí byť IN alebo OUT": Exit Function
     If StrComp(CStr(dic("odlozene")), "0", vbBinaryCompare) <> 0 And StrComp(CStr(dic("odlozene")), "1", vbBinaryCompare) <> 0 Then RozoberRazenie = "odlozene musí byť 0 alebo 1": Exit Function
     If Not JeVerzia(CStr(dic("klient"))) Then RozoberRazenie = "klient má neplatnú verziu": Exit Function

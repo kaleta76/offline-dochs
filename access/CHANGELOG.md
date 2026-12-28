@@ -1,5 +1,25 @@
 # Dochádzka – zmeny
 
+## Balík 2.19.0
+Hybridná prevádzka: jeden zamestnanec môže v ten istý deň raziť na kiosku (termináli) aj v klientovi na svojom počítači. Rozhodnutia majiteľky z 28. 12. 2026.
+- **Párovanie celého dňa zo všetkých zdrojov** (`mod_19_TerminalImport` 1.5.0, `mod_12_TerminalPriprava` 1.4.0). Doteraz sa význam razení (obed, odchod, návrat) určoval len v rámci jednej dávky. Deň s príchodom na kiosku a odchodmi v klientovi mal preto dva príchody a dva odchody bez obeda a odpočítal sa ešte aj automatický obed: chýbalo 30 minút bez hlásenia. Teraz sa po každom príjme dotknuté dni spárujú znova zo všetkých platných razení (`PreparujDni`). Rieši to aj opravu schválenú po importe, neskoro doručené razenie a zneplatnené razenie, ktoré predtým zmenilo význam odchodu.
+  - Časy razení sa nemenia, len kód razenia, prerušenie a smer (`UzivatelZmeny = 'PAROVANIE'`). Report vypíše zmenené dni; dotknuté mesiace treba prepočítať.
+  - **Nemení sa** uzavretý mesiac ani deň, ktorý HR ručne upravila alebo má razenia z iného zdroja (DBF). Také dni report vypíše na kontrolu.
+  - Dni prijaté staršou verziou sa samy nespárujú. Pre neuzavretý mesiac spustite v okne priamych príkazov `?mod_19_TerminalImport.PreparujMesiac(2026, 12)` a mesiac prepočítajte. Párovanie použije nastavenie „Odchod bez dôvodu“ a mapu kódov platné v čase spustenia.
+- **Odložené razenia z klienta** (`mod_22_KlientRazenia` 1.1.0): údaj `odlozene=1` tvrdí len klient a súbor sa dá napísať aj ručne. Razenie, ktoré prišlo na server neskôr, než dovoľuje `KlientMaxOdchylkaMin`, sa započíta, ale ako **neoverené** s dôvodom. Predtým sa do 3 dní prijalo ako overené a bez zmienky.
+- **Kontrola pred uzávierkou** (`mod_UI_Uzavierka` 1.1.0): okno uzávierky pred uzavretím vypíše neoverené razenia, razenia, ktoré sa nedostali do dochádzky, a neprevzaté súbory klientov, a vyžaduje potvrdenie. Zoznam sa uloží vedľa databázy ako `kontrola_pred_uzavierkou_RRRRMM.txt` (osobné čísla, bez mien) a potvrdenie sa zapíše do protokolu.
+- **Kódy tlačidiel**: príjem z klienta prijme každý kód, ktorý je v `TerminalMapaKodov` (napr. `LUNCH`, `NEPLATENE_2`), nie len pevný zoznam ôsmich. Pole `KlientRazenia.Kod` má 20 znakov.
+- Odmietnuté razenie už nemá v `KlientRazenia` vyplnené `Overenie` (nález N7).
+- **Poradie nasadenia: najprv HR 2.19.0, potom klient 1.0.4.** Starší príjem by nové kódy z klienta odmietol. Klient 1.0.3 s HR 2.19.0 funguje ďalej.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py` 0 nálezov, `tools/test_parovanie_dna.py` (pravidlá párovania prepísané do Pythonu, zmiešané dni v ľubovoľnom poradí príjmu).
+- **Neoverené v skutočnom Accesse**: nič z VBA sa nespúšťalo. Skúška na kópii databázy:
+  1. Zamestnancovi importujte z terminálu Príchod 7:00 a 12:00 a z klienta Odchod 11:30 a 15:30. Deň má Príchod, Obed 11:30 až 12:00, Odchod a 8:00 práce (fond 7:30, automatický obed 30 min). Report hlási „Párovanie celého dňa“. Na inom dni zopakujte v opačnom poradí príjmu, výsledok je rovnaký.
+  2. Na ďalšom takom dni najprv ručne upravte razenie v editore a potom prijmite druhý zdroj: ručná úprava ostane a report deň vypíše pod „SKONTROLUJTE“.
+  3. Príchod 7:00, Odchod 15:30, Príchod 15:31; posledný zneplatnite. Po importe zneplatnení má deň odchod 15:30.
+  4. Súbor `.rzn` so včerajším časom a `odlozene=1`: „neoverených 1“ s dôvodom „odložené razenie, na server prišlo o … min neskôr“.
+  5. Uzávierka mesiaca so skúšobnými razeniami: zoznam sa ukáže, „Nie“ mesiac neuzavrie.
+  6. V uzavretom mesiaci sa razenie nevloží a `PreparujMesiac` nič nezmení.
+
 ## Balík 2.18.1
 Oprava reportu príjmu razení z klientov po skúške balíka 2.18.0 v skutočnom Accesse (14. 11. 2026). Výpočet, párovanie ani zápis razení sa nemenia.
 - **`mod_22_KlientRazenia` 1.0.1**: upozornenie „vlastníka sa nepodarilo zistiť“ sa už nepočíta pre súbory odmietnuté skôr, než sa vlastník vôbec zisťuje (zlý tvar, duplicita, účet). Pri behu nanečisto zoznam odmietnutých už netvrdí, že súbory ostali v `chybne`, ale že ostali v `prijem` a naostro pôjdu do `chybne`.

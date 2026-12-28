@@ -2,7 +2,7 @@
 
 Spôsob, ako zamestnanci razia príchody, odchody a prerušenia **priamo z Accessu na svojom pracovnom počítači**, bez webového terminálu a bez akéhokoľvek servera mimo organizácie. Je určený pre prostredie, kde sa smie používať len Access a Excel (pokyn č. 19/2015, pozri `docs/` v súkromných poznámkach a odpoveď SOC z 12. 11. 2026): všetko beží v infraštruktúre organizácie.
 
-> **Stav:** návrh, **strana HR** (príjem a prevod razení v Accesse, balík 2.18.x) a **klient** `DochadzkaKlient.accdb` (okno s tlačidlami, zostavovač a spúšťač, balík klienta 1.0.2 v [`access/klient/`](../access/klient/README.md)). Kód VBA, zostavovač ani spúšťač sa nedajú spustiť mimo Accessu; klient sa 20. 11. 2026 čiastočne vyskúšal v Accesse na súkromnom počítači (zostavenie, razenia, výpadok servera, chybové správy), zvyšok je **neoverený v skutočnom Accesse** (príjem razení z klienta v HR Accesse, čistý profil, odkaz, Active Directory, práva na serveri); skúška na kópii databázy je pri strane HR v `access/CHANGELOG.md` (balík 2.18.0) a pri klientovi v `access/klient/CHANGELOG.md`. Prehľad vlastného mesiaca v klientovi (etapa 3) ešte nie je.
+> **Stav:** strana HR (balík 2.19.0) a klient `DochadzkaKlient.accdb` (balík 1.0.4, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne; zmeny 2.19.0 a 1.0.4 sú zatiaľ **neoverené v skutočnom Accesse**, rovnako firemná sieť. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
 
 ## Rozhodnutia (12. 11. 2026)
 
@@ -37,10 +37,10 @@ Základ (napr. `\\server\dochadzka`) je v nastavení `KlientPriecinok`.
 |---|---|---|
 | `prijem\` | **vytvárať súbory** (zápis nového súboru), nie čítať cudzie, nie meniť, nie mazať | všetko |
 | `konfiguracia\` | len čítať | zápis (Access HR tam ukladá `klient_konfig.txt`) |
-| `klient\` | len čítať | zápis (správca sem vkladá `DochadzkaKlient.accdb`, `verzia.txt`, `Spusti-Dochadzku.cmd`, `Vytvor-Odkaz.cmd`) |
+| `klient\` | len čítať | **zápis len správca siete**, HR čítať (odtiaľ sa program spúšťa na všetkých počítačoch; správca sem vkladá `DochadzkaKlient.accdb`, `verzia.txt`, `Spusti-Dochadzku.cmd`, `Vytvor-Odkaz.cmd`) |
 | `spracovane\`, `chybne\` | žiadny prístup | všetko |
 
-Typické nastavenie práv je „odkladacia schránka“ (drop box): skupina zamestnancov má na `prijem\` právo *Vytvárať súbory / zapisovať údaje* len pre tento priečinok a nič pre existujúce súbory; vlastníkom nového súboru je ten, kto ho vytvoril. **Neoverené v tomto prostredí**: správca siete má nastavenie vyskúšať na jednom účte (vytvoriť súbor áno, otvoriť, zmeniť, zmazať cudzí nie).
+Typické nastavenie práv je „odkladacia schránka“ (drop box): skupina zamestnancov má na `prijem\` právo *Vytvárať súbory / zapisovať údaje* len pre tento priečinok a nič pre existujúce súbory; vlastníkom nového súboru je ten, kto ho vytvoril. Právo na samotnom **zdieľaní** má byť pre zamestnancov najviac „Zmena“, nie plný prístup: vlastník súboru by si inak vedel upraviť jeho práva a razenie po odoslaní prepísať. Správca siete má nastavenie vyskúšať na jednom účte (vytvoriť súbor áno; otvoriť, zmeniť a zmazať vlastný ani cudzí nie).
 
 ### Súbor razenia `.rzn` (protokol v1)
 
@@ -67,7 +67,7 @@ klient=1.0.0
 | `oc` | osobné číslo (text, 1 až 20 znakov). |
 | `login` | prihlasovacie meno do Windows (`sAMAccountName`), bez domény. |
 | `pc` | názov počítača (`COMPUTERNAME`). |
-| `kod`, `smer` | rovnaké ako v termináli: `WORK`/`DOCTOR`/`TRIP`/`FAMILY`/`LEAVE`/`SICK`/`PRIV`/`ERRAND` a `IN`/`OUT`. Príchod = `WORK` `IN`, odchod = `WORK` `OUT`, začiatok prerušenia = `X` `OUT`, jeho koniec = `WORK` `IN` (alebo `X` `IN`). |
+| `kod`, `smer` | `IN`/`OUT` a kód ako v termináli: `WORK`, `DOCTOR`, `LUNCH`, … alebo vlastný kód HR (veľké písmená, číslice, `_`, najviac 20 znakov); musí byť v `TerminalMapaKodov`. Príchod = `WORK` `IN`, odchod = `WORK` `OUT`, začiatok prerušenia = `X` `OUT`, jeho koniec = `WORK` `IN` (alebo `X` `IN`). |
 | `cas` | miestny čas razenia na počítači (RRRR-MM-DDTHH:MM:SS). |
 | `utc` | ten istý okamih v UTC; rozhoduje pri poradí razení pri zmene času. |
 | `odlozene` | `1`, ak sa razenie zapísalo do súboru až dodatočne (sieť nebola k dispozícii a čakalo v klientovi). |
@@ -77,10 +77,11 @@ klient=1.0.0
 
 1. **Tvar súboru** (hlavička, riadok `#END`, povinné kľúče, platný čas, kód a smer, `id` zhodné s názvom). Zlý súbor ide do `chybne\` s dôvodom.
 2. **Účet a osobné číslo**: `login` musí v tabuľke Zamestnanci (`LoginAD`) patriť zamestnancovi s osobným číslom `oc`. Nastavenie `KlientKontrolaUctu`: `PRISNE` (predvolené; nezhoda = odmietnuté), `UPOZORNIT` (importuje sa ako neoverené), `VYPNUTE`.
-3. **Vlastník súboru** v sieti musí byť ten istý účet ako `login` (zistí sa zo Windows). Tým sa pozná razenie „za iného“ aj vtedy, keď niekto upraví klienta. Nastavenie `KlientKontrolaVlastnika`: `UPOZORNIT` (predvolené; nezhoda = importuje sa ako **neoverené**), `PRISNE`, `VYPNUTE`. Správcovské účty môžu mať vlastníka „Administrators“, preto nie je predvolené `PRISNE`.
-4. **Čas**: razenie nesmie byť v budúcnosti a rozdiel medzi `cas` a časom vytvorenia súboru na serveri nesmie presiahnuť `KlientMaxOdchylkaMin` (predvolene 10 minút); pri `odlozene=1` sa toleruje `KlientMaxOdlozenieDni` (predvolene 3). Inak je razenie **neoverené**.
-5. **Dnešné razenia čakajú.** Párovanie príchodu, obeda a odchodu potrebuje celý deň (odchod uprostred dňa je obed, posledný odchod je koniec). Preto sa razenia dnešného dňa prevezmú až na ďalší deň (nastavenie `KlientAjDnesne` = 1 to zmení; potom môže byť obed pred návratom považovaný za odchod).
-6. **Zdvojenie**: `id` sa ukladá ako `KL-<id>` do `TerminalInbox.ExterneID`; súbor, ktorý už bol prijatý, sa len presunie.
+3. **Vlastník súboru** v sieti musí byť ten istý účet ako `login` (zistí sa zo Windows). Tým sa pozná razenie „za iného“ aj vtedy, keď niekto upraví klienta. Nastavenie `KlientKontrolaVlastnika`: `UPOZORNIT` (predvolené; nezhoda = importuje sa ako **neoverené**), `PRISNE`, `VYPNUTE`. V prevádzke použite `PRISNE`, keď je overené, že server ukazuje vlastníka správne. Správcovské účty môžu mať vlastníka „Administrators“, preto nie je predvolené `PRISNE`.
+4. **Čas**: razenie nesmie byť v budúcnosti a rozdiel medzi `cas` a časom vytvorenia súboru na serveri nesmie presiahnuť `KlientMaxOdchylkaMin` (predvolene 10 minút); inak je razenie **neoverené**. Platí to aj pre `odlozene=1` (razenie čakalo v klientovi): započíta sa, ale HR ho potvrdí pred uzávierkou; pri viac než `KlientMaxOdlozenieDni` (predvolene 3) dňoch to dôvod uvedie.
+5. **Dnešné razenia čakajú.** Párovanie príchodu, obeda a odchodu potrebuje celý deň (odchod uprostred dňa je obed, posledný odchod je koniec). Preto sa razenia dnešného dňa prevezmú až na ďalší deň (nastavenie `KlientAjDnesne` = 1 to zmení; rozrobený deň sa po ďalšom príjme spáruje znova).
+6. **Viac zdrojov v jeden deň**: po každom príjme sa celý deň spáruje znova spolu s razeniami z terminálu a kiosku (okrem uzavretých mesiacov a ručne upravených dní, tie sú v reporte). Zamestnanec preto môže raziť na kiosku aj v klientovi.
+7. **Zdvojenie**: `id` sa ukladá ako `KL-<id>` do `TerminalInbox.ExterneID`; súbor, ktorý už bol prijatý, sa len presunie.
 
 **Neoverené** razenia sa počítajú ako ostatné (`TerminalInbox.Overenie = unverified`), len sú označené rovnako ako neoverené razenia z terminála. Dôvod je v tabuľke `KlientRazenia` (stĺpec `Poznamka`).
 

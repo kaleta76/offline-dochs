@@ -272,7 +272,19 @@ class Konfiguracia(unittest.TestCase):
         self.assertIn('Public Const HLAVICKA_KONFIGU As String = "%s"' % kp.HLAVICKA_KONFIGU, self.konfig)
         self.assertIn("Public Const MAX_TLACIDIEL As Long = %d" % kp.MAX_TLACIDIEL, self.konfig)
         self.assertIn("Public Const MAX_TEXT_TLACIDLA As Long = %d" % kp.MAX_TEXT_TLACIDLA, self.konfig)
-        self.assertIn('Private Const KODY_TLACIDIEL As String = "|%s|"' % "|".join(kp.KODY_TLACIDIEL), self.konfig)
+        self.assertIn('Not kl_02_Protokol.PlatnyKod(strKod) Or StrComp(strKod, "WORK", vbBinaryCompare) = 0', self.konfig)
+
+    def test_tvar_kodu_je_rovnaky_v_hr_aj_v_klientovi(self):
+        """PlatnyKod (klient) a JeTvarKodu (HR) majú rovnaké telo; pevný zoznam kódov už nikde nie je."""
+        def telo(text, meno):
+            m = re.search(r"Public Function %s\(ByVal s As String\) As Boolean\n(.*?)End Function" % meno, text.replace("\r\n", "\n"), re.S)
+            self.assertIsNotNone(m, meno)
+            return m.group(1).replace(meno, "FUNKCIA")
+        with open(os.path.join(MODULY, "..", "..", "moduly", "mod_19_TerminalImport.bas"), encoding="utf-8") as f:
+            hr = f.read()
+        self.assertEqual(telo(citaj_modul("kl_02_Protokol.bas"), "PlatnyKod"), telo(hr, "JeTvarKodu"))
+        for modul in ("kl_02_Protokol.bas", "kl_04_Konfig.bas"):
+            self.assertNotIn("|DOCTOR|", citaj_modul(modul))
 
     def test_konfig_zo_strany_hr(self):
         """Tvar, ktorý píše mod_22_KlientRazenia.GenerujKonfiguraciuKlienta (BOM, CRLF, poradie 1..n, prázdna ikona)."""

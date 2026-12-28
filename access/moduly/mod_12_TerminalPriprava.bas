@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.3.0
+'@Verzia 1.4.0
 Option Compare Database
 Option Explicit
 
@@ -30,6 +30,8 @@ Private mInboxPolia As Boolean
 ' - PrijmiRazenie(...)                         : Príjem jedného razenia do inboxu (aj s príznakom overenia zariadenia a ID zariadenia).
 ' - AktualizujOverenie(externeID, overenie)    : Zmení príznak overenia už prijatého razenia (vedúci ho potvrdil v termináli).
 ' - SpracujInbox()                             : Prenos NOVE -> DochadzkaImport; vráti textový report.
+'                                                Od 1.4.0 sa dotknuté dni spárujú znova zo všetkých zdrojov (mod_19_TerminalImport.PreparujDni).
+' - KontrolaPredUzavierkou(rok, mes, zoznam, n) : Čo má HR skontrolovať pred uzavretím mesiaca (neoverené, front, dni s dvomi zdrojmi).
 ' - GenerujKonfiguraciuJSON(rok)               : JSON konfigurácia (kódy, pravidlá, sviatky) bez osobných údajov.
 ' - VytvorVerziuKonfiguracie(autor, json)      : Uloží novú verziu konfigurácie (v2; hotový JSON možno odovzdať); vráti jej číslo (0 = bez zmeny).
 ' - ExportujKonfiguraciuDoSuboru(priecinok)    : Uloží aktuálnu konfiguráciu s plánom do dochs_config.json; "" pri chybe.
@@ -136,8 +138,10 @@ Public Function SpracujInbox() As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rsIn As DAO.Recordset, rsOut As DAO.Recordset, rsK As DAO.Recordset
     Dim nOK As Long, nDup As Long, nChyb As Long, nUz As Long, strOC As String, strErr As String, dCas As Date, lCislo As Long, strSmer As String
+    Dim dicDni As Object, strPar As String
 
     Set db = CurrentDb
+    Set dicDni = CreateObject("Scripting.Dictionary")
     Call ZabezpecTabulky(db)
     Call mod_01_SystemInit.MigrujDatovyModel(db)
 
@@ -192,6 +196,7 @@ Public Function SpracujInbox() As String
             rsOut.Update
             rsIn.Edit: rsIn!Stav = "SPRACOVANE": rsIn!DatumSpracovania = Now: rsIn!Chyba = Null: rsIn.Update
             nOK = nOK + 1
+            dicDni(strOC & "|" & Format$(dCas, "yyyy\-mm\-dd")) = 1
         Else
             rsIn.Edit: rsIn!Stav = "CHYBA": rsIn!Chyba = Left$(strErr, 255): rsIn!DatumSpracovania = Now: rsIn.Update
             nChyb = nChyb + 1
@@ -202,10 +207,89 @@ Dalsi:
     rsIn.Close: rsOut.Close
     SpracujInbox = "Prenesené razenia: " & nOK & ", duplicity: " & nDup & ", chyby: " & nChyb & IIf(nUz > 0, ", do uzavretých mesiacov (nevložené): " & nUz, "")
     Call mod_00_Common.ZapisLog("SpracujInbox", "INFO", SpracujInbox)
+    ' razenia jedného dňa mohli prísť v rôznych dávkach (kiosk, klient v Accesse, neskorá oprava): spárujú sa spolu
+    strPar = mod_19_TerminalImport.PreparujDni(db, dicDni)
+    If Len(strPar) > 0 Then SpracujInbox = SpracujInbox & vbCrLf & strPar
     Exit Function
 Chyba:
     SpracujInbox = "Chyba spracovania inboxu: " & Err.Description
     Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.SpracujInbox", "ERROR", Err.Description)
+End Function
+
+Private Function PocetSql(ByRef db As DAO.Database, ByVal strSQL As String) As Long
+    Dim rs As DAO.Recordset
+    Set rs = db.OpenRecordset(strSQL, dbOpenSnapshot)
+    If Not rs.EOF Then PocetSql = CLng(Nz(rs.Fields(0).Value, 0))
+    rs.Close
+End Function
+
+'-------------------------------------------------------------------------------
+' Čo treba skontrolovať pred uzavretím mesiaca. vZoznam = pole osobných čísel. nPoloziek = počet vecí na kontrolu (0 = nič).
+' Neuzavretie nevynucuje; potvrdenie vyžaduje okno uzávierky (mod_UI_Uzavierka). Text neobsahuje mená.
+'-------------------------------------------------------------------------------
+Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, ByVal vZoznam As Variant, ByRef nPoloziek As Long) As String
+    On Error GoTo Chyba
+    Dim db As DAO.Database, rs As DAO.Recordset, v As Variant, strOC As String, strObd As String, strObdT As String, strOs As String, strT As String
+    Dim n As Long
+    nPoloziek = 0
+    Set db = CurrentDb
+    If Not mod_00_Common.TabulkaExistujeDB(db, "TerminalInbox") Then Exit Function
+    Call ZabezpecTabulky(db)
+    strObd = "CasRazenia >= " & mod_00_Common.SqlDatum(DateSerial(lRok, lMes, 1)) & " AND CasRazenia < " & mod_00_Common.SqlDatum(DateSerial(lRok, lMes + 1, 1))
+    strObdT = Replace(strObd, "CasRazenia", "T.CasRazenia")
+
+    For Each v In vZoznam
+        strOC = CStr(v)
+        strOs = ""
+        Set rs = db.OpenRecordset("SELECT T.CasRazenia, T.ExterneID FROM TerminalInbox AS T INNER JOIN DochadzkaImport AS D ON T.ExterneID = D.ExterneID " & _
+                                  "WHERE T.Overenie = 'unverified' AND T.OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND " & strObdT & " AND " & _
+                                  mod_00_Common.SqlPlatne("D") & " ORDER BY T.CasRazenia;", dbOpenSnapshot)
+        Do While Not rs.EOF
+            nPoloziek = nPoloziek + 1
+            strT = ""
+            If Left$(CStr(Nz(rs!ExterneID, "")), 3) = "KL-" Then
+                strT = "klient"
+                If mod_00_Common.TabulkaExistujeDB(db, "KlientRazenia") Then
+                    strT = strT & ", " & CStr(Nz(DLookup("Poznamka", "KlientRazenia", "Stav = 'PRIJATE' AND ExterneID = " & _
+                           mod_00_Common.SqlText(Mid$(CStr(rs!ExterneID), 4))), ""))
+                End If
+            Else
+                strT = "terminál, neschválené zariadenie"
+            End If
+            strOs = strOs & "  neoverené razenie " & Format$(CDate(rs!CasRazenia), "yyyy\-mm\-dd hh:nn") & " (" & strT & ")" & vbCrLf
+            rs.MoveNext
+        Loop
+        rs.Close
+        n = DCount("*", "TerminalInbox", "Stav IN ('NOVE','CHYBA') AND OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND " & strObd)
+        If n > 0 Then
+            nPoloziek = nPoloziek + n
+            strOs = strOs & "  razenia, ktoré sa nedostali do dochádzky: " & n & " (tabuľka TerminalInbox, stav CHYBA alebo NOVE)" & vbCrLf
+        End If
+        n = PocetSql(db, "SELECT COUNT(*) FROM (SELECT DISTINCT DateValue(CasRazenia) AS Den FROM TerminalInbox WHERE Left(ExterneID, 3) = 'KL-' AND Stav = 'SPRACOVANE' AND OsobneCislo = " & _
+                         mod_00_Common.SqlText(strOC) & " AND " & strObd & ") AS A INNER JOIN (SELECT DISTINCT DateValue(CasRazenia) AS Den FROM TerminalInbox WHERE Left(ExterneID, 3) <> 'KL-' " & _
+                         "AND Stav = 'SPRACOVANE' AND OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND " & strObd & ") AS B ON A.Den = B.Den;")
+        If n > 0 Then
+            ' len informácia: celý deň sa páruje spolu, preto sa nepočíta medzi položky na potvrdenie
+            strOs = strOs & "  dni s razeniami z kiosku/terminálu aj z klienta: " & n & vbCrLf
+        End If
+        If Len(strOs) > 0 Then KontrolaPredUzavierkou = KontrolaPredUzavierkou & strOC & vbCrLf & strOs
+    Next v
+
+    n = PocetSql(db, "SELECT COUNT(*) FROM TerminalInbox AS T LEFT JOIN Zamestnanci AS Z ON T.OsobneCislo = Z.OsobneCislo WHERE T.Stav = 'CHYBA' AND Z.OsobneCislo IS NULL AND " & strObdT & ";")
+    If n > 0 Then
+        nPoloziek = nPoloziek + n
+        KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Razenia s neznámym osobným číslom: " & n & vbCrLf
+    End If
+    n = mod_22_KlientRazenia.PocetCakajucichSuborov(lRok, lMes)
+    If n > 0 Then
+        nPoloziek = nPoloziek + n
+        KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Neprevzaté súbory klientov z tohto mesiaca v priečinku prijem: " & n & " (karta 7, Prijať razenia z klientov)" & vbCrLf
+    End If
+    Exit Function
+Chyba:
+    nPoloziek = nPoloziek + 1
+    KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Kontrola pred uzávierkou sa nedokončila: " & Err.Description & vbCrLf
+    Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.KontrolaPredUzavierkou", "ERROR", Err.Description)
 End Function
 
 Private Function J(ByVal s As String) As String

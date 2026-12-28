@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { loadMonth, hm } from "@/lib/month";
 import { explainDenied } from "@/lib/approval-error";
 import { punchLabeler } from "@/lib/punch-labels";
-import { overtimeCodeOf } from "@/lib/terminal-actions";
+import { fullDayCodes, overtimeCodeOf } from "@/lib/terminal-actions";
+import { AbsenceForEmployee, AbsenceRequests } from "@/components/AbsenceTeam";
 import { useOnline, useTerminalConfig } from "@/lib/use-terminal-actions";
 import { closeMonth, monthResult } from "@/lib/settings-model";
 import { unverifiedSummary } from "@/lib/device-trace";
@@ -46,6 +47,7 @@ function Team() {
   const terminalConfig = useTerminalConfig(uid, profile?.organization_id, useOnline());
   const labelFor = punchLabeler(terminalConfig);
   const overtimeCode = overtimeCodeOf(terminalConfig);
+  const absenceCodes = new Set(["LEAVE", "SICK", ...fullDayCodes(terminalConfig)]);
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const qc = useQueryClient();
@@ -85,7 +87,7 @@ function Team() {
       for (const id of teamIds) {
         const own = (data ?? []).filter((r) => r.user_id === id);
         // schválené plánované razenia (napr. služobná cesta na zajtra) majú čas v budúcnosti a teraz sa nepočítajú
-        byUser.set(id, presenceOf(own.map((r) => ({ code: r.code, direction: r.direction as "IN" | "OUT", time: new Date(r.client_time), voided: !!r.voided_at })), now, overtimeCode));
+        byUser.set(id, presenceOf(own.map((r) => ({ code: r.code, direction: r.direction as "IN" | "OUT", time: new Date(r.client_time), voided: !!r.voided_at })), now, overtimeCode, absenceCodes));
       }
       return byUser;
     },
@@ -209,6 +211,9 @@ function Team() {
         </ul>
         <p className="mt-2 text-xs text-muted-foreground">Zneplatnené razenie ostáva v zázname (nemaže sa), ale nepočíta sa do dochádzky a do Accessu ide v zozname zneplatnených razení.</p>
       </section>
+
+      {uid && <AbsenceRequests uid={uid} isAdmin={isAdmin} labelFor={labelFor} />}
+      {uid && <AbsenceForEmployee people={(team.data ?? []).map(({ p }) => p).filter((p) => p.id !== uid)} />}
 
       {uid && <AutoApprovalPanel uid={uid} isAdmin={isAdmin} />}
 

@@ -18,6 +18,7 @@ import {
   subscribeKioskQueue,
   type KioskQueueItem,
 } from "@/lib/kiosk-queue";
+import { rangeText } from "@/lib/absence";
 import { isUnattendedRejected } from "@/lib/kiosk-rejected";
 import { useKioskIdle } from "@/lib/use-kiosk-idle";
 
@@ -169,7 +170,12 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
       if (res.value === "ok")
         setNotice({
           kind: "ok",
-          text: approve ? "Žiadosť je schválená." : "Žiadosť je zamietnutá.",
+          text:
+            item.kind === "absence_ack"
+              ? "Neprítomnosť je vzatá na vedomie."
+              : approve
+                ? "Žiadosť je schválená."
+                : "Žiadosť je zamietnutá.",
         });
       else error(MSG_RESULT[res.value]);
     });
@@ -187,7 +193,14 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
   const nameOf = (i: KioskApprovalItem) =>
     i.kind === "void"
       ? `Zneplatniť razenie: ${labelFor(i.code, i.direction)}`
-      : `Doplniť razenie: ${labelFor(i.code, i.direction)}`;
+      : i.kind === "correction"
+        ? `Doplniť razenie: ${labelFor(i.code, i.direction)}`
+        : i.kind === "absence_cancel"
+          ? `Zrušiť schválenú neprítomnosť: ${labelFor(i.code, i.direction)}`
+          : i.kind === "absence_ack"
+            ? `Na vedomie: ${labelFor(i.code, i.direction)}`
+            : `Neprítomnosť: ${labelFor(i.code, i.direction)}`;
+  const whenItem = (i: KioskApprovalItem) => (i.days ? rangeText(i.days) : whenOf(i.atTime));
 
   const noticeLine = notice && (
     <p
@@ -239,13 +252,17 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
     return (
       <div className="w-full max-w-2xl space-y-5" data-testid="approvals" data-state="confirm">
         <p className="text-3xl font-black">
-          {approve ? "Schváliť žiadosť?" : "Zamietnuť žiadosť?"}
+          {item.kind === "absence_ack"
+            ? "Vziať na vedomie?"
+            : approve
+              ? "Schváliť žiadosť?"
+              : "Zamietnuť žiadosť?"}
         </p>
         <p className="num text-4xl font-black">{item.sapId ?? "bez čísla"}</p>
         <p className="text-2xl font-bold">
-          {nameOf(item)}, {whenOf(item.atTime)}
+          {nameOf(item)}, {whenItem(item)}
         </p>
-        <p className="break-words text-lg">Dôvod: {item.reason || "neuvedený"}</p>
+        {!item.days && <p className="break-words text-lg">Dôvod: {item.reason || "neuvedený"}</p>}
         <div className="flex flex-wrap justify-center gap-3">
           <Button
             size="lg"
@@ -253,7 +270,11 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
             disabled={busy}
             onClick={() => void decide()}
           >
-            {approve ? "Áno, schváliť" : "Áno, zamietnuť"}
+            {item.kind === "absence_ack"
+              ? "Beriem na vedomie"
+              : approve
+                ? "Áno, schváliť"
+                : "Áno, zamietnuť"}
           </Button>
           <Button
             size="lg"
@@ -293,7 +314,7 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
             >
               <div className="min-w-0">
                 <p className="text-xl font-bold">
-                  <span className="num">{i.sapId ?? "bez čísla"}</span> · {whenOf(i.atTime)}
+                  <span className="num">{i.sapId ?? "bez čísla"}</span> · {whenItem(i)}
                 </p>
                 <p className="text-lg">{nameOf(i)}</p>
                 <p className="truncate text-base text-muted-foreground">{i.reason}</p>
@@ -308,20 +329,22 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
                     touch();
                   }}
                 >
-                  Schváliť
+                  {i.kind === "absence_ack" ? "Na vedomie" : "Schváliť"}
                 </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    setChosen({ item: i, approve: false });
-                    setNotice(null);
-                    touch();
-                  }}
-                >
-                  Zamietnuť
-                </Button>
+                {i.kind !== "absence_ack" && (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setChosen({ item: i, approve: false });
+                      setNotice(null);
+                      touch();
+                    }}
+                  >
+                    Zamietnuť
+                  </Button>
+                )}
               </div>
             </li>
           ))}

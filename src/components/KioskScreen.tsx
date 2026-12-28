@@ -65,7 +65,12 @@ import {
 } from "@/lib/kiosk-queue";
 import { kioskPunchLabeler } from "@/lib/kiosk-month";
 import { isMyRejected, rejectionReason } from "@/lib/kiosk-rejected";
-import { terminalActions, type TerminalAction, type TerminalIcon } from "@/lib/terminal-actions";
+import {
+  fullDayCodes,
+  terminalActions,
+  type TerminalAction,
+  type TerminalIcon,
+} from "@/lib/terminal-actions";
 import {
   SOUND_LABELS,
   cycleSoundLevel,
@@ -355,6 +360,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   // Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035); bez nej pevné menu ako doteraz.
   const actions = useMemo(() => terminalActions(device.terminalConfig), [device.terminalConfig]);
   const labelFor = useMemo(() => kioskPunchLabeler(device.terminalConfig), [device.terminalConfig]);
+  const absenceCodes = useMemo(
+    () => new Set(["LEAVE", "SICK", ...fullDayCodes(device.terminalConfig)]),
+    [device.terminalConfig],
+  );
   const deviceRef = useRef(device);
   useEffect(() => {
     deviceRef.current = device;
@@ -887,6 +896,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         {device.phase === "active" && screen.kind === "month" && device.key && subIdentity && (
           <KioskMonth
             actions={actions}
+            absenceCodes={absenceCodes}
             labelFor={labelFor}
             deviceKey={device.key}
             identity={subIdentity}

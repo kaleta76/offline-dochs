@@ -319,7 +319,7 @@ export function KioskAdmin({ people }: { people: AdminPerson[] }) {
                               onClick={() => {
                                 if (
                                   !window.confirm(
-                                    `Zrušiť kartu zamestnanca ${who}? Staré razenia ostanú, nové s touto kartou sa neprijmú.`,
+                                    `Zrušiť kartu zamestnanca ${who}? Staré razenia ostanú, nové s touto kartou sa neprijmú. Zruší sa aj jeho kiosk PIN; nový si nastaví ďalšou kartou alebo kódom od správcu.`,
                                   )
                                 )
                                   return;

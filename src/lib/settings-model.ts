@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { DayResult, EngineSettings, InterruptionProps, RegimeDef } from "./engine";
+import { hrMonthSchema, type HrMonth } from "./hr-data";
 import { isMissingFunction } from "./rpc-helpers";
 
 type LooseRpc = {
@@ -67,6 +68,7 @@ const forMonthSchema = z.object({
   config: modelSchema,
   max_drift_min: z.number(),
   closure: closureSchema.nullable(),
+  hr: hrMonthSchema.nullish(),
 });
 
 export interface MonthSettings {
@@ -86,6 +88,8 @@ export interface MonthSettings {
     lastRecordHash: string | null;
     result: MonthResult | null;
   } | null;
+  /** Uzávierka a neprítomnosti z HR (migrácia 0040); bez nich nie je. */
+  hr?: HrMonth | null;
 }
 
 export function parseSettingsForMonth(value: unknown): MonthSettings {
@@ -106,6 +110,7 @@ export function parseSettingsForMonth(value: unknown): MonthSettings {
       lastRecordHash: d.closure.last_record_hash,
       result: parseMonthResult(d.closure.result),
     },
+    hr: d.hr ?? null,
   };
 }
 

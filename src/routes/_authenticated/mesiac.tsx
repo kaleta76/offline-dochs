@@ -175,7 +175,14 @@ function MyMonth() {
             mesiaca riešite v Môj tím.
           </p>
         )}
-        {month.data?.closedAt && (
+        {month.data?.hrClosed && (
+          <p className="mb-3 rounded-sm bg-muted px-3 py-2 text-sm font-semibold">
+            Uzavreté v HR. Čísla sú konečné z HR, zmeny hláste HR.
+            {month.data.hrClosed.outsideCount > 0 &&
+              ` Razenia, ktoré HR nezarátalo: ${month.data.hrClosed.outsideCount}.`}
+          </p>
+        )}
+        {month.data?.closedAt && !month.data.hrClosed && (
           <p className="mb-3 rounded-sm bg-muted px-3 py-2 text-sm font-semibold">
             Mesiac je uzavretý manažérom.
           </p>

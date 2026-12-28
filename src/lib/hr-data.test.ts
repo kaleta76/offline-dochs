@@ -1,0 +1,174 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn(), from: vi.fn() } }));
+import { forMonthResponse } from "./__fixtures__/settings-fixtures";
+import { hrItemNames, importHrData, parseHrFile } from "./hr-data";
+import { kioskMonthView } from "./kiosk-month";
+import { buildMonth, type RawPunch } from "./month";
+import { parseSettingsForMonth } from "./settings-model";
+
+// November 2026, vymyslené razenia; streda 4. 11. až piatok 6. 11.
+const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m).toISOString();
+const punch = (
+  id: number,
+  code: string,
+  direction: "IN" | "OUT",
+  t: string,
+  over = {},
+): RawPunch => ({
+  id,
+  code,
+  direction,
+  clientTime: t,
+  driftMinutes: 0,
+  source: "terminal",
+  voided: false,
+  deviceVerification: "verified",
+  ...over,
+});
+const sick = (id: number, d: number) =>
+  punch(id, "SICK", "OUT", at(d, 8), { source: "correction", absence: true });
+const work = (id: number, d: number, to = 16) => [
+  punch(id, "WORK", "IN", at(d, 8)),
+  punch(id + 1, "WORK", "OUT", at(d, to)),
+];
+const month = (hr: unknown, punches: RawPunch[], now = new Date(2026, 10, 30, 23)) =>
+  buildMonth({
+    year: 2026,
+    month: 11,
+    punches,
+    settings: parseSettingsForMonth({ ...forMonthResponse("terminal"), hr }),
+    plan: null,
+    pendingVoid: new Set<number>(),
+    profileFund: 7.5,
+    profile: null,
+    now,
+  });
+const absence = (day: number, items: [number, number][]) => ({
+  closure: null,
+  absences: [
+    {
+      day: `2026-11-0${day}`,
+      items: items.map(([interruption, minutes]) => ({ interruption, minutes })),
+    },
+  ],
+});
+const day = (m: ReturnType<typeof month>, d: number) => m.days[d - 1]!;
+const names = hrItemNames(forMonthResponse("terminal").config);
+/** číslo prerušenia, ktoré má v predvolenom modeli kód PN */
+const SICK = [...Array(40).keys()].find((n) => names(n).code === "SICK")!;
+
+describe("údaje z HR: neprítomnosti", () => {
+  it("starší server bez údajov z HR: výpočet ako doteraz", () => {
+    const { hr: _hr, ...old } = { ...forMonthResponse("terminal"), hr: null };
+    expect(parseSettingsForMonth(old).hr).toBeNull();
+    expect(day(month(undefined, [sick(1, 4)]), 4)).toMatchObject({ creditMin: 450, hr: null });
+  });
+  it("PN zadaná v HR je celý deň aj bez razenia", () => {
+    const d = day(month(absence(4, [[SICK, 450]]), []), 4);
+    expect(d).toMatchObject({
+      creditMin: 450,
+      totalMin: 450,
+      balanceMin: 0,
+      byCode: { SICK: 450 },
+    });
+    expect(d.hr).toEqual([expect.objectContaining({ code: "SICK", minutes: 450 })]);
+  });
+  it("PN z aplikácie aj z HR sa nezapočíta dvakrát", () => {
+    const d = day(month(absence(4, [[SICK, 450]]), [sick(1, 4)]), 4);
+    expect(d.totalMin).toBe(450);
+    expect(d.punches[0]!.replaced).toBe(true);
+  });
+  it("HR neprítomnosť z aplikácie neuznalo: deň je bez nej", () => {
+    const d = day(month(absence(4, []), [sick(1, 4)]), 4);
+    expect(d).toMatchObject({ totalMin: 0, balanceMin: -450, hr: [] });
+  });
+  it("pol dňa z HR a pol dňa práce dajú fond", () => {
+    const d = day(
+      month(absence(4, [[SICK, 225]]), [
+        punch(1, "WORK", "IN", at(4, 8)),
+        punch(2, "WORK", "OUT", at(4, 11, 45)),
+      ]),
+      4,
+    );
+    expect(d).toMatchObject({ workMin: 225, creditMin: 225, totalMin: 450, balanceMin: 0 });
+  });
+  it("celý deň z HR má prednosť pred zabudnutým odchodom", () => {
+    const d = day(month(absence(4, [[SICK, 450]]), [punch(1, "WORK", "IN", at(4, 8))]), 4);
+    expect(d).toMatchObject({ totalMin: 450, open: false });
+  });
+  it("druh, ktorý nemá kód v aplikácii, má číslo a názov", () => {
+    expect(names(4321)).toEqual({ code: "#4321", label: "Prerušenie č. 4321" });
+  });
+  it("budúca neprítomnosť z HR zníži, čo na kiosku ešte zostáva", () => {
+    const view = (hr: unknown) =>
+      kioskMonthView(
+        {
+          year: 2026,
+          monthNumber: 11,
+          punches: [],
+          settings: parseSettingsForMonth({ ...forMonthResponse("terminal"), hr }),
+          plan: null,
+          pendingVoids: [],
+          pendingCorrections: [],
+          dailyFund: 7.5,
+        } as never,
+        new Date(2026, 10, 3, 12),
+      ).summary.leftMin;
+    expect(view(absence(4, [[SICK, 450]]))).toBe(view(null) - 450);
+  });
+});
+
+describe("údaje z HR: uzavretý mesiac", () => {
+  const closure = (over = {}) => ({
+    absences: [],
+    closure: {
+      changed_at: "2026-12-01T07:30:00",
+      report_code: "KOD-1",
+      worked_min: 900,
+      expected_min: 930,
+      balance_min: -30,
+      days: [
+        { day: 4, worked_min: 450, expected_min: 450, balance_min: 0 },
+        { day: 5, worked_min: 450, expected_min: 480, balance_min: -30 },
+      ],
+      outside: [21],
+      ...over,
+    },
+  });
+  it("čísla dní aj súčty sú z HR a orientačné varovania zmiznú", () => {
+    const m = month(closure(), [punch(1, "WORK", "IN", at(4, 8)), ...work(20, 6)]);
+    expect(day(m, 4)).toMatchObject({ totalMin: 450, balanceMin: 0, open: false });
+    expect(day(m, 6)).toMatchObject({ totalMin: 0, expectedMin: 0, balanceMin: 0 });
+    expect(m.totals).toMatchObject({ total: 900, expected: 930, balance: -30 });
+    expect(m).toMatchObject({
+      openDays: 0,
+      closedAt: null,
+      hrClosed: { reportCode: "KOD-1", outsideCount: 1 },
+    });
+    expect(day(m, 6).punches.map((p) => p.outside)).toEqual([false, true]);
+  });
+  it("bez čísel po dňoch (súbor 1.6.0) platia aspoň súčty", () => {
+    const m = month(closure({ days: null }), work(1, 4));
+    expect(m.totals.total).toBe(900);
+    expect(day(m, 4).totalMin).toBeGreaterThan(0);
+  });
+});
+
+describe("prijatie súboru", () => {
+  it("rozpozná cudzí súbor a znesie BOM", () => {
+    expect(parseHrFile("nie json")).toHaveProperty("error");
+    expect(parseHrFile('{"config_version":"x"}')).toHaveProperty("error");
+    expect(parseHrFile('\uFEFF{"closures_version":"x"}')).toHaveProperty("doc");
+  });
+  it("chýbajúca migrácia a neznáma odpoveď sú zrozumiteľné chyby", async () => {
+    const client = (data: unknown, error: { code: string; message: string } | null) => ({
+      rpc: async () => ({ data, error }),
+    });
+    await expect(
+      importHrData({}, true, client(null, { code: "PGRST202", message: "x" })),
+    ).rejects.toThrow("migráciu 0040");
+    await expect(importHrData({}, true, client({ status: "?" }, null))).rejects.toThrow(
+      "Neočakávaná odpoveď",
+    );
+  });
+});

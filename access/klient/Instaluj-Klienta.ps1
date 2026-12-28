@@ -245,6 +245,41 @@ function Set-VbModul {
     $cm.AddFromString($Kod)
 }
 
+function Test-ModulUlozeny {
+    # Je modul naozaj uložený v databáze? Samotná prítomnosť vo VBA projekte nestačí: neuložený modul tam je tiež,
+    # ale Access by si pri ukončení pýtal jeho názov (okno Uložiť ako) a bez odpovede by ho zahodil (skúška 28. 12. 2026).
+    param($Acc, $Projekt, [string]$Nazov)
+    $k = Get-VbKomponent $Projekt $Nazov
+    if ($null -eq $k) { return $false }
+    try { if ([int]$Acc.DCount('*', 'MSysObjects', ("[Type]=-32761 AND [Name]='{0}'" -f $Nazov)) -gt 0) { return $true } } catch { }
+    try {
+        if (-not $k.Saved) { return $false }
+        foreach ($m in $Acc.CurrentProject.AllModules) { if ($m.Name -eq $Nazov) { return $true } }
+    } catch { }
+    return $false
+}
+
+function Save-VbModul {
+    # Uloží modul a výsledok overí. Ak DoCmd.Save nový modul neuloží, vloží sa znova cez LoadFromText (uloží ho rovno a bez okna).
+    # Vráti $true, ak je modul uložený. Text chyby Accessu sa zapíše do protokolu.
+    param($Acc, $Projekt, [string]$Nazov, [string]$Kod, [int]$Stranka = 1250)
+    $chyba = ''
+    try { $Acc.DoCmd.Save(5, $Nazov) } catch { $chyba = $_.Exception.Message }   # acModule = 5
+    if (Test-ModulUlozeny $Acc $Projekt $Nazov) { return $true }
+    Write-Log ('  {0}: DoCmd.Save modul neuložil ({1}), skúšam náhradný spôsob.' -f $Nazov, $(if ($chyba) { $chyba } else { 'bez chybovej správy' }))
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('modul_{0}.txt' -f ([guid]::NewGuid().ToString('N')))
+    try {
+        [System.IO.File]::WriteAllText($tmp, $Kod, [System.Text.Encoding]::GetEncoding($Stranka))
+        $k = Get-VbKomponent $Projekt $Nazov
+        if ($null -ne $k) { $Projekt.VBComponents.Remove($k) }
+        $Acc.LoadFromText(5, $Nazov, $tmp)
+    } catch { Write-Log ('  {0}: náhradné uloženie zlyhalo: {1}' -f $Nazov, $_.Exception.Message) }
+    finally { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+    $ok = Test-ModulUlozeny $Acc $Projekt $Nazov
+    if ($ok) { Write-Log ('  {0}: uložený náhradným spôsobom.' -f $Nazov) }
+    return $ok
+}
+
 function Invoke-KompilaciaVba {
     # Ladenie > Kompilovať projekt (príkaz editora VBA, Id 578). Po úspešnej kompilácii je príkaz neaktívny (Enabled = False).
     param($Acc)
@@ -367,6 +402,7 @@ function Invoke-Zostavenie {
     $accSpusteny = $false
     $pidyAccessPred = @()
     $nechajOtvorene = $false
+    $zahodit = $false          # neuložené moduly: Access ukončiť bez uloženia
     $cestaDb = $null
     try {
         try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -455,12 +491,18 @@ function Invoke-Zostavenie {
             return 1
         }
 
+        $neulozene = @()
         foreach ($m in $moduly) {
             Set-VbModul $vbp $m.Nazov $kody[$m.Nazov]
-            try { $acc.DoCmd.Save(5, $m.Nazov) } catch { }   # acModule = 5
+            if (-not (Save-VbModul $acc $vbp $m.Nazov $kody[$m.Nazov] $kodovaStranka)) { $neulozene += $m.Nazov }
             Write-Log ('  modul {0}  v{1}' -f $m.Nazov, $m.Info.verzia)
         }
-        Write-Log ('Moduly naimportované: {0}.' -f $moduly.Count) 'OK'
+        if ($neulozene.Count -gt 0) {
+            Write-Log ('Moduly sa nepodarilo uložiť do databázy: {0}. Zostavenie sa preruší, rozpracovaný súbor DochadzkaKlient.accdb nepoužívajte.' -f ($neulozene -join ', ')) 'ERR'
+            $zahodit = $true
+            return 8
+        }
+        Write-Log ('Moduly naimportované a uložené: {0}.' -f $moduly.Count) 'OK'
 
         # 5) Kompilácia ---------------------------------------------------------------------
         Write-Log 'Kompilujem VBA projekt (ak sa zobrazí chybové okno, poznačte si text a riadok)...' 'STEP'
@@ -511,8 +553,13 @@ function Invoke-Zostavenie {
             if ($nechajOtvorene) {
                 try { $acc.UserControl = $true } catch { }
             } else {
-                try { $acc.CloseCurrentDatabase() } catch { }
-                try { $acc.Quit(1) } catch { }
+                if ($zahodit) {
+                    # Bez CloseCurrentDatabase: pri neuloženom module by sa otvorilo okno Uložiť ako a Access by čakal.
+                    try { $acc.Quit(2) } catch { }   # acQuitSaveNone = 2
+                } else {
+                    try { $acc.CloseCurrentDatabase() } catch { }
+                    try { $acc.Quit(1) } catch { }
+                }
             }
             try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($acc) } catch { }
             $acc = $null

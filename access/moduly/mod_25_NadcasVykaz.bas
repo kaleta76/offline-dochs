@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_25_NadcasVykaz"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -22,6 +22,12 @@ Private Const SEK_PATA As Long = 6             ' päta skupiny (osoba)
 Private Const S_CAS As Long = 1200
 Private Const S_HOD As Long = 600
 Private Const S_POH As Long = 650
+' výšky: 31 dní, súčty a podpisy sa musia zmestiť na jednu stranu (A4 na šírku má medzi okrajmi 10772 twipov)
+Private Const V_STLPCE As Long = 1050          ' kde v hlavičke začínajú záhlavia stĺpcov
+Private Const V_HLAVA As Long = 1900
+Private Const V_RIADOK As Long = 205
+Private Const V_SUCET As Long = 220
+Private Const V_STRANA2 As Long = 2370         ' zlom strany v päte osoby
 
 Private mX As Long
 
@@ -46,21 +52,21 @@ Private Sub Pole(ByVal strRpt As String, ByVal lSek As Long, ByVal lX As Long, B
     ctl.FontBold = bTucne
     ctl.TextAlign = lZarov
     ctl.BorderStyle = 1
-    If lSek = acDetail Then ctl.CanGrow = True
+    If lSek = acDetail And lVelkost < 8 Then ctl.CanGrow = True   ' rastú len časy a dôvod
 End Sub
 
 ' Dvojica čas od - do a počet hodín: záhlavie, riadok dňa, súčty. strS = súčet z riadkov, strF = použité na fond, strZ = zostatok, strN = náhradné voľno, strC = celé hodiny.
 Private Sub Dvojica(ByVal strRpt As String, ByVal strNazov As String, ByVal strSadzba As String, ByVal strCas As String, ByVal strHod As String, _
                     ByVal strS As String, ByVal strF As String, ByVal strZ As String, ByVal strN As String, ByVal strC As String)
     Dim v As Variant, i As Long
-    Call Popis(strRpt, SEK_HLAVA, mX, 1250, S_CAS + S_HOD, 620, strNazov & vbCrLf & strSadzba & " %", 8, True, True, 2)
-    Call Popis(strRpt, SEK_HLAVA, mX, 1870, S_CAS, 230, "od - do", 7, False, True, 2)
-    Call Popis(strRpt, SEK_HLAVA, mX + S_CAS, 1870, S_HOD, 230, "hod.", 7, False, True, 2)
-    Call Pole(strRpt, acDetail, mX, 0, S_CAS, 230, strCas, 7)
-    Call Pole(strRpt, acDetail, mX + S_CAS, 0, S_HOD, 230, strHod)
+    Call Popis(strRpt, SEK_HLAVA, mX, V_STLPCE, S_CAS + S_HOD, 620, strNazov & vbCrLf & strSadzba & " %", 8, True, True, 2)
+    Call Popis(strRpt, SEK_HLAVA, mX, V_STLPCE + 620, S_CAS, 230, "od - do", 7, False, True, 2)
+    Call Popis(strRpt, SEK_HLAVA, mX + S_CAS, V_STLPCE + 620, S_HOD, 230, "hod.", 7, False, True, 2)
+    Call Pole(strRpt, acDetail, mX, 0, S_CAS, V_RIADOK, strCas, 7)
+    Call Pole(strRpt, acDetail, mX + S_CAS, 0, S_HOD, V_RIADOK, strHod)
     i = 0
     For Each v In Array(strS, strF, strZ, strN, strC)
-        If Len(CStr(v)) > 0 Then Call Pole(strRpt, SEK_PATA, mX, 60 + i * 240, S_CAS + S_HOD, 240, CStr(v), IIf(i = 4, 9, 8), (i = 4), 3)
+        If Len(CStr(v)) > 0 Then Call Pole(strRpt, SEK_PATA, mX, 50 + i * V_SUCET, S_CAS + S_HOD, V_SUCET, CStr(v), IIf(i = 4, 9, 8), (i = 4), 3)
         i = i + 1
     Next v
     mX = mX + S_CAS + S_HOD
@@ -100,11 +106,14 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Call CreateGroupLevel(strR, "Datum", False, False)
     rpt.Section(acPageHeader).Height = 0
     rpt.Section(acPageFooter).Height = 0
-    rpt.Section(SEK_HLAVA).Height = 2100
-    rpt.Section(acDetail).Height = 230
+    rpt.Section(SEK_HLAVA).Height = V_HLAVA
+    rpt.Section(acDetail).Height = V_RIADOK
     rpt.Section(acDetail).CanGrow = True
-    rpt.Section(acDetail).AlternateBackColor = RGB(255, 255, 255)
-    rpt.Section(SEK_PATA).Height = 9500
+    For Each v In Array(acDetail, SEK_HLAVA, SEK_PATA)      ' bez striedania sivej: každá druhá hlavička a päta by bola sivá
+        rpt.Section(v).BackColor = RGB(255, 255, 255)
+        rpt.Section(v).AlternateBackColor = RGB(255, 255, 255)
+    Next v
+    rpt.Section(SEK_PATA).Height = 9120
     rpt.Section(SEK_PATA).KeepTogether = False
     rpt.Section(SEK_PATA).ForceNewPage = 2      ' ďalšia osoba na novom liste
 
@@ -119,21 +128,21 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
     Call Pole(strR, SEK_HLAVA, 11300, 660, 4300, 300, "MenoZam", 10, True, 1)
 
     ' --- stĺpce ---
-    Call Popis(strR, SEK_HLAVA, 0, 1250, 900, 850, "Deň", 8, True, True, 2)
-    Call Pole(strR, acDetail, 0, 0, 900, 230, "DenText", 8, False, 1)
+    Call Popis(strR, SEK_HLAVA, 0, V_STLPCE, 900, 850, "Deň", 8, True, True, 2)
+    Call Pole(strR, acDetail, 0, 0, 900, V_RIADOK, "DenText", 8, False, 1)
     mX = 900
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("Stlpec1"), mod_24_Nadcas.NcNastavenie("Sadzba1"), "Cas1", "Hod1", _
                  "=NcHM([Nadcas1Min])", "=NcHM([Fond1Min])", "=NcSucet([Nadcas1Min],[Fond1Min])", "=[NV1Hod]", "=[Preplatit1Hod]")
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("Stlpec2"), mod_24_Nadcas.NcNastavenie("Sadzba2"), "Cas2", "Hod2", _
                  "=NcHM([Nadcas2Min])", "=NcHM([Fond2Min])", "=NcSucet([Nadcas2Min],[Fond2Min])", "=[NV2Hod]", "=[Preplatit2Hod]")
     For i = 1 To 3                               ' pohotovosť: prázdne stĺpce na ručné doplnenie
-        Call Popis(strR, SEK_HLAVA, mX, 1250, 2 * S_POH, 620, mod_24_Nadcas.NcNastavenie("StlpecPoh" & i), 7, True, True, 2)
-        Call Popis(strR, SEK_HLAVA, mX, 1870, S_POH, 230, "PD", 7, False, True, 2)
-        Call Popis(strR, SEK_HLAVA, mX + S_POH, 1870, S_POH, 230, "S, N", 7, False, True, 2)
-        Call Pole(strR, acDetail, mX, 0, S_POH, 230, "")
-        Call Pole(strR, acDetail, mX + S_POH, 0, S_POH, 230, "")
-        Call Pole(strR, SEK_PATA, mX, 60 + 4 * 240, S_POH, 240, "")
-        Call Pole(strR, SEK_PATA, mX + S_POH, 60 + 4 * 240, S_POH, 240, "")
+        Call Popis(strR, SEK_HLAVA, mX, V_STLPCE, 2 * S_POH, 620, mod_24_Nadcas.NcNastavenie("StlpecPoh" & i), 7, True, True, 2)
+        Call Popis(strR, SEK_HLAVA, mX, V_STLPCE + 620, S_POH, 230, "PD", 7, False, True, 2)
+        Call Popis(strR, SEK_HLAVA, mX + S_POH, V_STLPCE + 620, S_POH, 230, "S, N", 7, False, True, 2)
+        Call Pole(strR, acDetail, mX, 0, S_POH, V_RIADOK, "")
+        Call Pole(strR, acDetail, mX + S_POH, 0, S_POH, V_RIADOK, "")
+        Call Pole(strR, SEK_PATA, mX, 50 + 4 * V_SUCET, S_POH, V_SUCET, "")
+        Call Pole(strR, SEK_PATA, mX + S_POH, 50 + 4 * V_SUCET, S_POH, V_SUCET, "")
         mX = mX + 2 * S_POH
     Next i
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("StlpecNoc"), mod_24_Nadcas.NcNastavenie("SadzbaNoc"), "CasNoc", "HodNoc", _
@@ -142,32 +151,32 @@ Private Sub VytvorZostavu(ByVal iRok As Long, ByVal iMes As Long)
                  "=NcHM([SobNedSpolu])", "=NcSucet([SobNedSpolu],[SobNedMin])", "=NcHM([SobNedMin])", "", "=[SobNedHod]")
     Call Dvojica(strR, mod_24_Nadcas.NcNastavenie("StlpecSviatok"), mod_24_Nadcas.NcNastavenie("SadzbaSviatok"), "CasSviatok", "HodSviatok", _
                  "=NcHM([SviatokSpolu])", "=NcSucet([SviatokSpolu],[SviatokMin])", "=NcHM([SviatokMin])", "=[NVSviatokHod]", "=[SviatokHod]")
-    Call Popis(strR, SEK_HLAVA, mX, 1250, 1850, 850, "Dôvod", 8, True, True, 2)
-    Call Pole(strR, acDetail, mX, 0, 1850, 230, "Dovod", 7, False, 1)
+    Call Popis(strR, SEK_HLAVA, mX, V_STLPCE, 1850, 850, "Dôvod", 8, True, True, 2)
+    Call Pole(strR, acDetail, mX, 0, 1850, V_RIADOK, "Dovod", 7, False, 1)
 
     ' --- súčty ---
     i = 0
     For Each v In Array("Spolu", "Na fond", "Zostáva", "Náhr. v.", "Hodiny")
-        Call Popis(strR, SEK_PATA, 0, 60 + i * 240, 900, 240, CStr(v), 8, (i = 4), True)
+        Call Popis(strR, SEK_PATA, 0, 50 + i * V_SUCET, 900, V_SUCET, CStr(v), 8, (i = 4), True)
         i = i + 1
     Next v
-    Call Popis(strR, SEK_PATA, 0, 1330, 7000, 260, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
-    Call Pole(strR, SEK_PATA, 7050, 1320, 900, 260, "=NcHM([ChybaFondMin])", 8, True)
-    Call Popis(strR, SEK_PATA, 8100, 1330, 7500, 260, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
+    Call Popis(strR, SEK_PATA, 0, 1200, 7000, 240, "Na fond = nadčas použitý na vyrovnanie chýbajúceho mesačného fondu. Chýbajúci fond mesiaca:", 8)
+    Call Pole(strR, SEK_PATA, 7050, 1190, 900, 240, "=NcHM([ChybaFondMin])", 8, True)
+    Call Popis(strR, SEK_PATA, 0, 1450, 15600, 220, "Hodiny = celé hodiny na preplatenie po odpočte fondu a náhradného voľna; v stĺpcoch príplatkov celé hodiny príplatku (za sviatok po odpočte voľna).", 7)
     For i = 1 To 3
-        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 1950, 4900, 300, mod_24_Nadcas.NcNastavenie("Podpis" & i) & ": ______________________________", 9)
-        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 2270, 4900, 300, "Dátum: ____________", 9)
+        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 1780, 4900, 270, mod_24_Nadcas.NcNastavenie("Podpis" & i) & ": ______________________________", 9)
+        Call Popis(strR, SEK_PATA, (i - 1) * 5200, 2070, 4900, 270, "Dátum: ____________", 9)
     Next i
 
     ' --- strana 2 ---
-    Set ctl = CreateReportControl(strR, acPageBreak, SEK_PATA, "", "", 0, 2750)
-    Call Popis(strR, SEK_PATA, 0, 2900, 15600, 400, mod_24_Nadcas.NcNastavenie("Strana2Nadpis"), 13, True)
-    Call Pole(strR, SEK_PATA, 0, 3350, 15600, 320, "=[OsobneCislo] & ""  "" & [MenoZam] & ""  " & Format$(iMes, "00") & "/" & iRok & """", 10, False, 1)
-    Call Popis(strR, SEK_PATA, 0, 3800, 15600, 2400, mod_24_Nadcas.NcNastavenie("Strana2Text"), 10)
-    lY = 6300
+    Set ctl = CreateReportControl(strR, acPageBreak, SEK_PATA, "", "", 0, V_STRANA2)
+    Call Popis(strR, SEK_PATA, 0, V_STRANA2 + 150, 15600, 400, mod_24_Nadcas.NcNastavenie("Strana2Nadpis"), 13, True)
+    Call Pole(strR, SEK_PATA, 0, 2970, 15600, 320, "=[OsobneCislo] & ""  "" & [MenoZam] & ""  " & Format$(iMes, "00") & "/" & iRok & """", 10, False, 1)
+    Call Popis(strR, SEK_PATA, 0, 3420, 15600, 2400, mod_24_Nadcas.NcNastavenie("Strana2Text"), 10)
+    lY = 5920
     a = Split(Replace(mod_24_Nadcas.NcNastavenie("Strana2Polia"), vbCrLf, vbLf), vbLf)
     For i = 0 To UBound(a)
-        If Len(Trim$(a(i))) > 0 And lY <= 9150 Then
+        If Len(Trim$(a(i))) > 0 And lY <= 8770 Then
             Call Popis(strR, SEK_PATA, 0, lY, 6000, 300, Trim$(a(i)), 10)
             Call Popis(strR, SEK_PATA, 6100, lY, 6000, 300, "________________________________", 10)
             lY = lY + 360

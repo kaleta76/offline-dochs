@@ -1,5 +1,15 @@
 # Dochádzka – zmeny
 
+## Balík 2.21.1
+Opravy zo skúšky 2.21.0 vo Windows (28. 12. 2026). Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Inštalátor, neuložené moduly.** Pri aktualizácii staršej databázy Access neuložil nové moduly (5 pri prechode z 2.19.2), pri ukončení čakal na okno „Save As“ a bez odpovede ich zahodil. Inštalátor pritom hlásil „Databáza uložená“. Teraz uloženie každého modulu overí, chybu Accessu zapíše do protokolu a skúsi náhradný spôsob (`LoadFromText`). Ak sa modul neuloží ani tak, skončí s kódom 6 a databázu vráti zo zálohy. Prečo `DoCmd.Save` zlyhal, nie je známe; text chyby ukáže protokol.
+- **Zostavovač klienta** (`klient/Instaluj-Klienta.ps1`) má rovnakú kontrolu, pri neúspechu skončí s kódom 8. Klient samotný sa nemení (ostáva 1.0.6), netreba ho znova rozosielať.
+- **Inštalátor, `-Cesta` s priečinkom** sa odmietne (predtým sa pracovalo o úroveň vyššie). Koreň disku sa už nepridá medzi dôveryhodné umiestnenia.
+- Ak Access po inštalácii stále beží, databáza sa neotvorí a inštalátor upozorní na možné otvorené okno.
+- **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.2): vysvetlivka pod tabuľkou má vlastný riadok a nie je odrezaná; výkaz s 31 dňami, súčtami a podpismi má výšku na jednu stranu (ak sa v niektorom dni text nezalomí); hlavičky a päty nie sú striedavo sivé.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_instalator.ps1` spúšťa oba inštalátory s náhradou Accessu (uloženie funguje, zlyhá, zlyhá aj náhradný spôsob, zlá cesta).
+- **Neoverené v skutočnom Accesse**: náhradné uloženie modulu a vzhľad výkazu. Skúška: aktualizovať kópiu 2.19.2 na 2.21.1, nesmie sa zobraziť okno „Save As“ a protokol má mať „v databáze je všetkých 44 modulov“; vytlačiť výkaz s nastavením „Výkaz vypíše každý deň“ = 1.
+
 ## Balík 2.21.0
 Nariadený nadčas, príplatky a mesačný výkaz. Pravidlá potvrdila majiteľka 28. 12. 2026.
 - **Príkazy na nadčas** (karta 6, `mod_UI_Nadcas` 1.0.1): zamestnanec alebo viac zamestnancov, obdobie, číslo spisu, dôvod, prestávka. Príkaz sa nemaže, len zruší. Bez čísla spisu sa mesiac s nadčasom neuzavrie.

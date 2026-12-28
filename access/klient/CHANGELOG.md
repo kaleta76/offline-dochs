@@ -3,6 +3,7 @@
 ## Balík 1.0.6
 
 - **Doplnené 28. 12. 2026:** hlavička modulu `kl_00_Spolocne` je 1.0.6 (bola 1.0.5) a manifest je upravený. Kód klienta sa nemení, netreba ho znova rozosielať.
+- **Zostavovač, 28. 12. 2026:** overí, že Access každý modul naozaj uložil, inak skončí s kódom 8. Klient sa nemení.
 - Klient sa v okne, v protokole a v súbore razenia hlási správnou verziou. Balík 1.0.5 sa hlásil ako 1.0.4 (`kl_00_Spolocne` 1.0.5). Iné správanie sa nemení.
 - **Neoverené v Accesse.**
 

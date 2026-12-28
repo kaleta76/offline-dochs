@@ -1,6 +1,6 @@
 {
-  "balik": "2.21.0",
-  "vytvorene": "2026-12-28 11:08:38",
+  "balik": "2.21.1",
+  "vytvorene": "2026-12-28 13:36:55",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -165,9 +165,9 @@
     },
     "mod_25_NadcasVykaz": {
       "subor": "moduly/mod_25_NadcasVykaz.bas",
-      "verzia": "1.0.1",
-      "sha256": "f62ce9ec500f6f8ddce063accb2fe13f4d02347d377706341b23ba4a958b143b",
-      "obsah_sha256": "3e9894817c28d3a30d5442862e977fac55288710bc532b4cce251f08e563ef2b"
+      "verzia": "1.0.2",
+      "sha256": "2370a02e5ae162531f959d84c05f7f932e8a15857cde8581d1da827c4b2c2856",
+      "obsah_sha256": "081a62b752f04b9b581983bf2f652ed3f9c70047c482200dabc79b1c8b1aa56d"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",

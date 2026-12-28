@@ -1,5 +1,6 @@
 // Fronta razení kiosku (IndexedDB `dochadzka-kiosk`, obchod `queue`). Pravidlá sú rovnaké ako pri termináli
-// (`offline-queue.ts`, AGENTS.md), len bez účtu: razenie nesie odtlačok karty, nie osobu.
+// (`offline-queue.ts`, AGENTS.md), len bez účtu: razenie nesie odtlačok karty. Osobné číslo ostáva len v kiosku (na server
+// nejde) a slúži na to, aby odmietnuté razenie našlo svojho človeka (kiosk-rejected.ts).
 //   1. Razenie sa zapíše do IndexedDB skôr, než sa ukáže potvrdenie. Ak zápis zlyhá, `enqueueKioskPunch` zlyhá
 //      a obrazovka nesmie potvrdiť nič.
 //   2. Zo fronty sa zmaže až po výsledku servera `ok` alebo `duplicate` (idempotentný `client_uuid`).
@@ -36,6 +37,8 @@ export interface KioskQueuedPunch {
   client_uuid: string;
   /** Odtlačok karty (HMAC-SHA256, 64 malých hex znakov). Nikdy číslo karty. */
   fp: string;
+  /** Osobné číslo držiteľa v čase razenia; len pre kiosk, server ho nedostane. Staršie položky ho nemajú. */
+  sap_id?: string;
   code: string;
   direction: KioskDirection;
   /** Čas razenia podľa hodín zariadenia (ISO 8601, UTC). */
@@ -87,6 +90,7 @@ export class KioskPinQueueFullError extends Error {
 
 export interface EnqueueInput {
   fp: string;
+  sapId?: string;
   code: string;
   direction: KioskDirection;
 }
@@ -107,6 +111,7 @@ export async function enqueueKioskPunch(
   const item: KioskQueuedPunch = {
     client_uuid: uuid(),
     fp: input.fp,
+    ...(input.sapId ? { sap_id: input.sapId } : {}),
     code: input.code,
     direction: input.direction,
     client_time: now.toISOString(),
@@ -452,6 +457,8 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
     // Odložené PIN-položky (server hlási veľa zlých PIN-ov z tohto kiosku) sa skúsia znova o niekoľko minút.
     if (report.deferred > 0 && runtime === rt)
       timer = rt.schedule(() => triggerKioskSync(), DEFERRED_RETRY_MS);
+    // Razenie pribudlo počas odosielania (beh už mal svoj zoznam): odošle sa hneď, nie až s ďalším razením.
+    if (report.remaining > report.deferred && runtime === rt) await triggerKioskSync();
   }
   return report;
 }

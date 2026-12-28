@@ -311,6 +311,25 @@ describe("startKioskSync runtime", () => {
     expect(getKioskQueueStatus().nextAttemptAt).toBeNull();
   });
 
+  it("sends a punch that was queued while a run was already in flight", async () => {
+    await add(FP_A, 0);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const send = vi.fn<KioskPunchSender>(async () => {
+      await gate;
+      return outcome("ok");
+    });
+    const stop = startKioskSync(() => KEY, { send });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await add(FP_B, 1);
+    const second = triggerKioskSync();
+    release();
+    await second;
+    await vi.waitFor(async () => expect(await listKioskQueue()).toEqual([]));
+    expect(send.mock.calls.map((c) => c[1].fp)).toEqual([FP_A, FP_B]);
+    stop();
+  });
+
   it("does not schedule a retry (and does not throw) when stopped while a send is in flight", async () => {
     await add();
     let release: (call: KioskCall<KioskPunchOutcome>) => void = () => undefined;

@@ -27,6 +27,13 @@ const TYPES = {
 };
 // Tieto subory sa musia pri kazdej zmene stiahnut znova: inak by zariadenie ostalo na starej verzii.
 const NO_CACHE = new Set(["/sw.js", "/_shell.html", "/manifest.webmanifest"]);
+// Cudzia stranka nesmie aplikaciu ani kiosk vlozit do ramca; adresa sa neposiela na ine servery.
+const SECURITY_HEADERS = {
+  "content-security-policy": "frame-ancestors 'self'",
+  "x-frame-options": "SAMEORIGIN",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-content-type-options": "nosniff",
+};
 const MAX_BODY = 10 * 1024 * 1024;
 
 function cacheControl(pathname) {
@@ -76,7 +83,7 @@ export function createAppServer({ clientDir, handler }) {
       "content-type": TYPES[extname(hit.file).toLowerCase()] ?? "application/octet-stream",
       "cache-control": cacheControl(url.pathname),
       etag,
-      "x-content-type-options": "nosniff",
+      ...SECURITY_HEADERS,
     };
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, headers).end();
@@ -119,6 +126,8 @@ export function createAppServer({ clientDir, handler }) {
       if (key !== "set-cookie") out.push([key, value]);
     });
     for (const cookie of response.headers.getSetCookie()) out.push(["set-cookie", cookie]);
+    for (const [key, value] of Object.entries(SECURITY_HEADERS))
+      if (!response.headers.has(key)) out.push([key, value]);
     res.writeHead(response.status, out);
     if (req.method === "HEAD" || !response.body) {
       res.end();

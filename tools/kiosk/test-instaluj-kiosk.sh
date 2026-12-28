@@ -56,19 +56,35 @@ for riadok in "^PAMName=login$" "^TTYPath=/dev/tty1$" "^Conflicts=getty@tty1.ser
 done
 vykonaj=$(grep '^ExecStart=' "$UNIT")
 case "$vykonaj" in
-  'ExecStart=/usr/bin/cage -s -- /snap/bin/chromium --kiosk --no-first-run '*'--ozone-platform=wayland ${KIOSK_URL}') ok "príkaz štartu (cage, Chromium --kiosk, adresa z prostredia)" ;;
+  'ExecStart=/usr/bin/cage -- /snap/bin/chromium --kiosk --no-first-run '*'--ozone-platform=wayland ${KIOSK_URL}') ok "príkaz štartu (cage, Chromium --kiosk, adresa z prostredia)" ;;
   *) zlyhalo "príkaz štartu: $vykonaj" ;;
 esac
 [ "$(stat -c %a "$UNIT")" = "644" ] && ok "práva služby 644" || zlyhalo "práva služby"
 
+# 4b. zamknutie
+POL="$T/etc/chromium-browser/policies/managed/lab-kiosk.json"
+python3 - "$POL" <<'PY' && ok "politiky: platný JSON, len stránka kiosku, bez DevTools" || zlyhalo "politiky"
+import json, sys
+p = json.load(open(sys.argv[1]))
+assert p["URLBlocklist"] == ["*"] and p["URLAllowlist"] == ["https://.offline-dochs.lovable.app/kiosk"]
+assert p["DeveloperToolsAvailability"] == 2 and p["RemoteDebuggingAllowed"] is False and p["DownloadRestrictions"] == 3
+assert p["LocalNetworkAccessAllowedForUrls"] == ["https://offline-dochs.lovable.app"]
+PY
+grep -q -- '--autoplay-policy=no-user-gesture-required' "$UNIT" && ok "zvuk bez ťuknutia" || zlyhalo "chýba autoplay"
+cp "$UNIT" "$T/unit.pred"
+if LAB_KIOSK_SKUPINY=sudo spusti --ucet $ucet; then zlyhalo "prešiel účet so sudo"; else grep -q "práva správcu" "$T/out.txt" && cmp -s "$UNIT" "$T/unit.pred" && ok "účet so sudo sa odmietne a nič sa nezmení" || zlyhalo "účet so sudo: zlá správa"; fi
+mkdir -p "$UNIT.d"; printf '[Service]\nExecStart=\nExecStart=/usr/bin/cage -s -- x\n' >"$UNIT.d/zvuk.conf"; printf '[Service]\nNice=1\n' >"$UNIT.d/ine.conf"
+spusti --ucet $ucet; [ ! -e "$UNIT.d/zvuk.conf" ] && ls "$UNIT.d" | grep -q 'zvuk.conf.zaloha-' && [ -e "$UNIT.d/ine.conf" ] && ok "doplnok s ExecStart sa odloží, iný ostane" || zlyhalo "doplnky služby"
+if ! getent passwd kiosk >/dev/null; then spusti && grep -q "vytvoril by sa účet kiosk" "$T/out.txt" && grep -qx "User=kiosk" "$UNIT" && ok "bez --ucet sa použije účet kiosk" || zlyhalo "predvolený účet"; spusti --ucet $ucet; fi
+
 # 5. opakovanie nemení nastavenie ani nerobí zálohu; --url prepíše a zálohuje
 spusti --ucet $ucet; ls "$T"/etc/default | grep -q zaloha && zlyhalo "opakovanie spravilo zálohu" || ok "opakovanie nemení nastavenie"
-spusti --ucet $ucet --url "https://kiosk.example.org:8443/kiosk" && grep -qx "KIOSK_URL=https://kiosk.example.org:8443/kiosk" "$NAST" && ok "--url prepíše adresu" || zlyhalo "--url"
+spusti --ucet $ucet --url "https://kiosk.example.org:8443/kiosk" && grep -qx "KIOSK_URL=https://kiosk.example.org:8443/kiosk" "$NAST" && grep -q 'https://.kiosk.example.org:8443/kiosk' "$POL" && ok "--url prepíše adresu aj politiky" || zlyhalo "--url"
 ls "$T"/etc/default | grep -q "lab-kiosk.zaloha-" && ok "pôvodné nastavenie sa zálohovalo" || zlyhalo "záloha nastavenia"
 spusti --ucet $ucet; grep -qx "KIOSK_URL=https://kiosk.example.org:8443/kiosk" "$NAST" && ok "bez --url sa adresa ponechá" || zlyhalo "adresa sa bez --url zmenila"
 
 # 6. odinštalovanie
-spusti --odinstaluj && [ ! -e "$UNIT" ] && [ -e "$NAST" ] && ok "odinštalovanie odstráni službu a ponechá nastavenie" || zlyhalo "odinštalovanie"
+spusti --odinstaluj && [ ! -e "$UNIT" ] && [ ! -e "$POL" ] && [ -e "$NAST" ] && ok "odinštalovanie odstráni službu a ponechá nastavenie" || zlyhalo "odinštalovanie"
 spusti --odinstaluj && ok "odinštalovanie je opakovateľné" || zlyhalo "druhé odinštalovanie"
 
 [ "$zle" = 0 ] && echo "HOTOVO: všetky skúšky prešli" || { echo "NIEKTORÁ SKÚŠKA ZLYHALA"; exit 1; }

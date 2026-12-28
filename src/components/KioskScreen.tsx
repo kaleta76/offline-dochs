@@ -37,6 +37,7 @@ import {
 } from "@/components/KioskPin";
 import { KioskApprovals } from "@/components/KioskApprovals";
 import { KioskForgot } from "@/components/KioskForgot";
+import { KioskRejected } from "@/components/KioskRejected";
 import { KioskMonth } from "@/components/KioskMonth";
 import { KioskPhone } from "@/components/KioskPhone";
 import { KioskUnverified } from "@/components/KioskUnverified";
@@ -57,10 +58,13 @@ import {
   enqueueKioskPunch,
   getKioskQueueStatus,
   KioskPinQueueFullError,
+  listKioskQueue,
   subscribeKioskQueue,
   triggerKioskSync,
+  type KioskQueueItem,
 } from "@/lib/kiosk-queue";
 import { kioskPunchLabeler } from "@/lib/kiosk-month";
+import { isMyRejected, rejectionReason } from "@/lib/kiosk-rejected";
 import { terminalActions, type TerminalAction, type TerminalIcon } from "@/lib/terminal-actions";
 import {
   SOUND_LABELS,
@@ -110,6 +114,7 @@ type Screen =
   | { kind: "checking" }
   | KnownScreen
   | { kind: "unverified"; from: KnownScreen; items: KioskUnverifiedItem[] }
+  | { kind: "rejected"; from: KnownScreen; items: KioskQueueItem[] }
   | { kind: "forgot"; from: KnownScreen }
   | { kind: "month"; from: KnownScreen }
   | { kind: "approvals"; from: KnownScreen }
@@ -126,9 +131,13 @@ type Screen =
       direct: boolean;
       /** Razenie z PIN-u zadaného bez siete: server ho ešte neoveril. */
       pinOffline?: boolean;
+      /** Razenie vo fronte: ak ho server hneď odmietne, potvrdenie sa zmení na hlásenie. */
+      uuid?: string;
     }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; ttl?: number };
 
+/** Hlásenie o odmietnutom razení ostane dlhšie než bežná chyba, aby sa stihlo prečítať. */
+const REJECTED_MS = 12_000;
 const IDLE: Screen = { kind: "idle" };
 
 /** Ako dlho ostane obrazovka, kým sa sama vráti na „priložte kartu“ (aby ďalší človek nezačal pod cudzím číslom). */
@@ -368,7 +377,9 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     const ttl =
       screen.kind === "done" && screen.pinOffline
         ? PIN_OFFLINE_DONE_MS
-        : SCREEN_TTL_MS[screen.kind];
+        : screen.kind === "error" && screen.ttl
+          ? screen.ttl
+          : SCREEN_TTL_MS[screen.kind];
     if (!ttl) return;
     const t = setTimeout(() => {
       seq.current += 1;
@@ -376,6 +387,30 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     }, ttl);
     return () => clearTimeout(t);
   }, [screen]);
+
+  // Razenia, ktoré server odmietol. Ak je medzi nimi to práve potvrdené, „Zaevidované.“ nahradí hlásenie s dôvodom.
+  const [parked, setParked] = useState<KioskQueueItem[]>([]);
+  useEffect(() => {
+    let current = true;
+    void (queue.parked > 0 ? listKioskQueue() : Promise.resolve([]))
+      .then((all) => {
+        if (current) setParked(all.filter((i) => i.state === "parked"));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [queue]);
+  useEffect(() => {
+    if (screen.kind !== "done" || !screen.uuid) return;
+    const refused = parked.find((i) => i.client_uuid === screen.uuid);
+    if (!refused) return;
+    setScreen({
+      kind: "error",
+      message: `Server razenie neprijal: ${rejectionReason(refused)}. Doplniť ho môžete po ďalšom prihlásení na kiosku.`,
+      ttl: REJECTED_MS,
+    });
+  }, [parked, screen]);
 
   // Zvuková odozva na zmenu obrazovky (karta, razenie, chyba); nikdy nezdrží ani nepokazí razenie.
   const lastKind = useRef<string>(screen.kind);
@@ -583,7 +618,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
       }
       if (fp === null) return;
       // Zápis do lokálnej fronty prebehne skôr, než sa ukáže potvrdenie; razenie sa nikdy potichu nezahodí.
-      const item = await enqueueKioskPunch({ fp, code: a.code, direction: a.dir });
+      const item = await enqueueKioskPunch({ fp, sapId, code: a.code, direction: a.dir });
       void triggerKioskSync();
       seq.current += 1;
       setScreen({
@@ -592,6 +627,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         sapId,
         time: new Date(item.client_time),
         direct: false,
+        uuid: item.client_uuid,
       });
     } catch (e) {
       setScreen({
@@ -668,9 +704,17 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   const offlinePinAvailable =
     device.snapshot?.pinLogin === true && device.serverReachable === false && offlineKey !== null;
   const subIdentity =
-    screen.kind === "unverified" || screen.kind === "forgot" || screen.kind === "month"
+    screen.kind === "unverified" ||
+    screen.kind === "rejected" ||
+    screen.kind === "forgot" ||
+    screen.kind === "month"
       ? identityOf(screen.from)
       : null;
+  // Vlastné odmietnuté razenia až po preukázaní totožnosti; PIN bez siete ju nepreukazuje.
+  const myRejected =
+    screen.kind === "known" && identityOf(screen) !== null
+      ? parked.filter((i) => isMyRejected(i, screen))
+      : [];
   const skew =
     device.snapshot && clockLooksWrong(device.snapshot) ? clockSkewMinutes(device.snapshot) : null;
 
@@ -817,6 +861,18 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           />
         )}
 
+        {device.phase === "active" && screen.kind === "rejected" && device.key && subIdentity && (
+          <KioskRejected
+            deviceKey={device.key}
+            identity={subIdentity}
+            sapId={screen.from.sapId}
+            items={screen.items}
+            labelFor={labelFor}
+            onBack={() => setScreen(screen.from)}
+            onExit={exitToIdle}
+          />
+        )}
+
         {device.phase === "active" && screen.kind === "forgot" && device.key && subIdentity && (
           <KioskForgot
             actions={actions}
@@ -903,6 +959,28 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                   }}
                 >
                   Pozrieť a doplniť
+                </Button>
+              </div>
+            )}
+            {myRejected.length > 0 && (
+              <div
+                role="alert"
+                className="space-y-2 border-2 border-foreground bg-destructive p-3 text-destructive-foreground"
+                data-testid="rejected-banner"
+              >
+                <p className="text-xl font-black">
+                  Server neprijal vaše razenia: {myRejected.length}
+                </p>
+                <Button
+                  variant="outline"
+                  className="text-foreground"
+                  disabled={busy}
+                  onClick={() => {
+                    seq.current += 1;
+                    setScreen({ kind: "rejected", from: screen, items: myRejected });
+                  }}
+                >
+                  Pozrieť a vybaviť
                 </Button>
               </div>
             )}
@@ -1061,7 +1139,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           )}
           {queue.parked > 0 && (
             <span role="alert" data-testid="queue-parked" className="font-bold text-destructive">
-              Odmietnuté serverom: {queue.parked}. Obráťte sa na správcu.
+              Odmietnuté serverom: {queue.parked}. Po prihlásení na kiosku uvidíte svoje.
             </span>
           )}
           {skew !== null && (

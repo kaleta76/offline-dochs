@@ -56,7 +56,7 @@ const TITLE_NEW_PIN: Record<"pin" | "pin2", string> = {
 };
 
 const MSG_BAD_LOGIN =
-  "Číslo alebo PIN nesedí, alebo je prihlásenie dočasne zablokované. Skúste znova alebo priložte kartu.";
+  "Číslo alebo PIN nesedí, alebo je prihlásenie dočasne zablokované. PIN platí len pre zamestnancov s vypnutým razením z aplikácie. Skúste znova alebo priložte kartu.";
 const MSG_OFFLINE = "Server je nedostupný. PIN sa dá použiť len s pripojením. Priložte kartu.";
 const MSG_SEAL_FAILED = "PIN sa nepodarilo uložiť. Priložte kartu.";
 const MSG_OFFLINE_HINT =

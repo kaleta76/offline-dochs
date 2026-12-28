@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { loadMonth, hm } from "@/lib/month";
 import { explainDenied } from "@/lib/approval-error";
 import { punchLabeler } from "@/lib/punch-labels";
+import { overtimeCodeOf } from "@/lib/terminal-actions";
 import { useOnline, useTerminalConfig } from "@/lib/use-terminal-actions";
 import { closeMonth, monthResult } from "@/lib/settings-model";
 import { unverifiedSummary } from "@/lib/device-trace";
@@ -32,7 +33,7 @@ function PresenceBadge({ presence, labelFor }: { presence: Presence | undefined;
   if (!presence) return <span className="text-xs text-muted-foreground">…</span>;
   const at = presence.since ? hm(presence.since) : "";
   if (presence.state === "none") return <span className="text-xs text-muted-foreground">bez razenia</span>;
-  if (presence.state === "in") return <span className="whitespace-nowrap rounded-sm bg-success px-2 py-1 text-xs font-bold text-success-foreground">Prítomný · od {at}</span>;
+  if (presence.state === "in") return <span className="whitespace-nowrap rounded-sm bg-success px-2 py-1 text-xs font-bold text-success-foreground">{presence.direction === "OUT" ? labelFor(presence.code ?? "", "OUT") : "Prítomný"} · od {at}</span>;
   if (presence.state === "away") return <span className="whitespace-nowrap rounded-sm bg-warning px-2 py-1 text-xs font-bold text-warning-foreground">{labelFor(presence.code ?? "", "OUT")} · od {at}</span>;
   return <span className="whitespace-nowrap rounded-sm bg-muted px-2 py-1 text-xs font-bold">Odišiel · {at}</span>;
 }
@@ -42,7 +43,9 @@ function Team() {
   const uid = session?.user.id;
   const isAdmin = roles.includes("admin");
   // Názvy kódov z Accessu (napr. Školenie), aby vedúci pri žiadosti nevidel surový kód; bez konfigurácie ostáva doterajší text.
-  const labelFor = punchLabeler(useTerminalConfig(uid, profile?.organization_id, useOnline()));
+  const terminalConfig = useTerminalConfig(uid, profile?.organization_id, useOnline());
+  const labelFor = punchLabeler(terminalConfig);
+  const overtimeCode = overtimeCodeOf(terminalConfig);
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const qc = useQueryClient();
@@ -64,7 +67,7 @@ function Team() {
   const teamIds = (team.data ?? []).map(({ p }) => p.id);
   const active = useUserActive();
   const presence = useQuery({
-    queryKey: ["presence", teamIds.join(",")],
+    queryKey: ["presence", teamIds.join(","), overtimeCode],
     enabled: teamIds.length > 0,
     refetchInterval: pollInterval(PRESENCE_POLL_MS, active),
     queryFn: async () => {
@@ -82,7 +85,7 @@ function Team() {
       for (const id of teamIds) {
         const own = (data ?? []).filter((r) => r.user_id === id);
         // schválené plánované razenia (napr. služobná cesta na zajtra) majú čas v budúcnosti a teraz sa nepočítajú
-        byUser.set(id, presenceOf(own.map((r) => ({ code: r.code, direction: r.direction as "IN" | "OUT", time: new Date(r.client_time), voided: !!r.voided_at })), now));
+        byUser.set(id, presenceOf(own.map((r) => ({ code: r.code, direction: r.direction as "IN" | "OUT", time: new Date(r.client_time), voided: !!r.voided_at })), now, overtimeCode));
       }
       return byUser;
     },

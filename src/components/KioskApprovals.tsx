@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Keypad } from "@/components/KioskPin";
+import { RejectedList } from "@/components/KioskRejected";
 import {
   KIOSK_PIN_RE,
   kioskApprovalDecide,
@@ -10,6 +11,14 @@ import {
   type KioskApprovalResult,
   type KioskRpc,
 } from "@/lib/kiosk-api";
+import {
+  discardParkedKioskPunch,
+  getKioskQueueStatus,
+  listKioskQueue,
+  subscribeKioskQueue,
+  type KioskQueueItem,
+} from "@/lib/kiosk-queue";
+import { isUnattendedRejected } from "@/lib/kiosk-rejected";
 import { useKioskIdle } from "@/lib/use-kiosk-idle";
 
 /**
@@ -60,6 +69,21 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
+  /** Odmietnuté razenia uložené v tomto kiosku, ktoré si nikto nevie vybaviť sám; ukážu sa až po PIN-e. */
+  const queue = useSyncExternalStore(subscribeKioskQueue, getKioskQueueStatus, getKioskQueueStatus);
+  const [rejected, setRejected] = useState<KioskQueueItem[]>([]);
+  useEffect(() => {
+    let current = true;
+    void (session !== null && queue.parked > 0 ? listKioskQueue() : Promise.resolve([]))
+      .then((all) => {
+        if (current) setRejected(all.filter((i) => isUnattendedRejected(i)));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [queue, session]);
+
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -72,7 +96,7 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
     idleMs: APPROVAL_IDLE_MS,
     resultMs: RESULT_MS,
     busy,
-    showingResult: items !== null && items.length === 0,
+    showingResult: items !== null && items.length === 0 && rejected.length === 0,
   });
   const error = (text: string) => setNotice({ kind: "error", text });
 
@@ -148,6 +172,16 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
           text: approve ? "Žiadosť je schválená." : "Žiadosť je zamietnutá.",
         });
       else error(MSG_RESULT[res.value]);
+    });
+
+  const discard = (item: KioskQueueItem) =>
+    run(async () => {
+      try {
+        await discardParkedKioskPunch(item.client_uuid);
+        if (mounted.current) setNotice({ kind: "ok", text: "Odmietnuté razenie je zahodené." });
+      } catch {
+        if (mounted.current) error("Zmenu sa nepodarilo uložiť v kiosku. Skúste znova.");
+      }
     });
 
   const nameOf = (i: KioskApprovalItem) =>
@@ -297,6 +331,24 @@ export function KioskApprovals({ deviceKey, fp, sapId, labelFor, onBack, onExit,
         <p className="text-base text-muted-foreground">
           Zobrazených je prvých {items.length}. Ďalšie sa ukážu po vybavení týchto.
         </p>
+      )}
+      {rejected.length > 0 && (
+        <div className="space-y-2" data-testid="rejected-admin">
+          <p className="text-2xl font-black">
+            Odmietnuté razenia v tomto kiosku: {rejected.length}
+          </p>
+          <p className="text-base text-muted-foreground">
+            Zamestnanec si ich na kiosku nevybaví. Ak razenie v dochádzke chýba, doplňte ho v
+            aplikácii a tu ho zahoďte.
+          </p>
+          <RejectedList
+            items={rejected}
+            labelFor={labelFor}
+            busy={busy}
+            onTouch={touch}
+            onDiscard={(i) => void discard(i)}
+          />
+        </div>
       )}
       <Button size="lg" variant="outline" disabled={busy} onClick={onExit}>
         Hotovo

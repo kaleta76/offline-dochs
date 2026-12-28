@@ -140,8 +140,8 @@ function MyMonth() {
   const voidRequest = useVoidRequest();
 
   return (
-    <div className={`grid gap-8 ${own ? "lg:grid-cols-[1fr_300px]" : ""}`}>
-      <section>
+    <div className={`grid grid-cols-1 gap-8 ${own ? "lg:grid-cols-[1fr_300px]" : ""}`}>
+      <section className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black uppercase">Môj mesiac</h1>
           {isMgr && (people.data ?? []).length > 0 && (

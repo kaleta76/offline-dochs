@@ -1,8 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } }));
 import { parseApprovalInfo, parseApprovalList, parseApprovalLogin } from "@/lib/kiosk-api";
 import { kioskPunchLabeler } from "@/lib/kiosk-month";
+import {
+  enqueueKioskPunch,
+  listKioskQueue,
+  syncKioskQueue,
+  refreshStatus,
+} from "@/lib/kiosk-queue";
 import { APPROVAL_IDLE_MS, KioskApprovals } from "./KioskApprovals";
 
 const KEY = "a".repeat(64);
@@ -167,5 +174,45 @@ describe("KioskApprovals", () => {
     expect(
       parseApprovalList({ result: "ok", total: 1, items: [item({ kind: "device" })] }),
     ).toBeNull();
+  });
+});
+
+describe("KioskApprovals: odmietnuté razenia bez vlastníka", () => {
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory();
+    await refreshStatus();
+  });
+
+  it("po PIN-e ukáže len tie, ktoré si zamestnanec nevybaví sám, a zahodí ich po potvrdení", async () => {
+    const DAY = 86_400_000;
+    const add = (sapId: string | undefined, days: number) =>
+      enqueueKioskPunch(
+        { fp: FP, ...(sapId ? { sapId } : {}), code: "WORK", direction: "IN" },
+        new Date(Date.now() - days * DAY),
+      );
+    await add(undefined, 1);
+    await add("9000003", 20);
+    const own = await add("9000004", 1);
+    await syncKioskQueue(KEY, async () => ({
+      ok: true,
+      value: { result: "bad_time", sapId: null },
+    }));
+    await refreshStatus();
+    show(server());
+    expect(screen.queryByTestId("rejected-admin")).toBeNull();
+    await enterPin();
+    expect(await screen.findByTestId("rejected-admin")).toHaveTextContent("kiosku: 2");
+    expect(screen.getAllByTestId("rejected-item").map((e) => e.textContent)).toEqual([
+      expect.stringContaining("9000003"),
+      expect.stringContaining("neznáme"),
+    ]);
+    expect(screen.queryByRole("button", { name: "Požiadať o doplnenie" })).toBeNull();
+    for (let left = 1; left >= 0; left--) {
+      fireEvent.click(screen.getAllByRole("button", { name: "Zahodiť" })[0]!);
+      fireEvent.click(screen.getByRole("button", { name: "Áno, zahodiť" }));
+      await waitFor(() => expect(screen.queryAllByTestId("rejected-item")).toHaveLength(left));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Hotovo" })).toBeEnabled());
+    }
+    expect((await listKioskQueue()).map((i) => i.client_uuid)).toEqual([own.client_uuid]);
   });
 });

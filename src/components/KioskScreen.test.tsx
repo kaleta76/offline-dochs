@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   month: vi.fn(),
   terminalConfig: vi.fn(),
   approvalInfo: vi.fn(),
+  correction: vi.fn(),
   phoneStart: vi.fn(),
   phonePoll: vi.fn(),
 }));
@@ -39,6 +40,7 @@ vi.mock("@/lib/kiosk-api", async (importOriginal) => ({
   kioskMonth: api.month,
   kioskTerminalConfig: api.terminalConfig,
   kioskApprovalInfo: api.approvalInfo,
+  kioskCorrectionRequest: api.correction,
   kioskPhoneStart: api.phoneStart,
   kioskPhonePoll: api.phonePoll,
 }));
@@ -206,6 +208,7 @@ beforeEach(async () => {
   api.unverifiedAct.mockResolvedValue(down());
   api.forgot.mockResolvedValue(down());
   api.month.mockResolvedValue(down());
+  api.correction.mockResolvedValue(down());
   // Server bez migrácie 0035: funkcia neexistuje, kiosk ostane pri pevnom menu.
   api.terminalConfig.mockResolvedValue(functionMissing());
   // Server bez migrácie 0037: schvaľovanie na kiosku sa neponúka.
@@ -1288,5 +1291,91 @@ describe("KioskScreen: prihlásenie mobilom (migrácia 0038)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Server je nedostupný/);
     fireEvent.click(screen.getByRole("button", { name: "Zrušiť" }));
     expect(await screen.findByText("Priložte kartu")).toBeInTheDocument();
+  });
+});
+
+describe("KioskScreen: odmietnuté razenia", () => {
+  const refuse = (result: "closed_month" | "card_not_valid") =>
+    api.punch.mockResolvedValue(ok({ result, sapId: SAP }));
+  /** Odmietnuté razenie zo skoršieho času; `sapId` null = položka z verzie, ktorá osobné číslo ešte neukladala. */
+  async function parkedPunch(sapId: string | null = SAP, fp = FP, at = Date.now() - 3_600_000) {
+    refuse("card_not_valid");
+    return enqueueKioskPunch(
+      { fp, ...(sapId ? { sapId } : {}), code: "WORK", direction: "IN" },
+      new Date(at),
+    );
+  }
+  async function tapped() {
+    const bridge = await renderKiosk();
+    await screen.findByTestId("queue-parked").catch(() => undefined);
+    await connectReader(bridge);
+    await tapCard(bridge);
+    await screen.findByTestId("known-sap");
+    await act(async () => undefined);
+    return bridge;
+  }
+
+  it("okamžité odmietnutie nahradí „Zaevidované.“ hlásením s dôvodom", async () => {
+    const bridge = await renderKiosk();
+    await connectReader(bridge);
+    refuse("closed_month");
+    await tapCard(bridge);
+    fireEvent.click(await screen.findByRole("button", { name: "Príchod" }));
+    expect(
+      await screen.findByText(/Server razenie neprijal: mesiac je uzavretý/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("done-note")).toBeNull();
+    expect(await listKioskQueue()).toMatchObject([{ state: "parked", sap_id: SAP }]);
+    expect(JSON.stringify(api.punch.mock.calls)).not.toContain(SAP);
+  });
+
+  it("zamestnanec požiada o doplnenie a razenie zmizne až po prijatej žiadosti", async () => {
+    const item = await parkedPunch();
+    await tapped();
+    expect(await screen.findByTestId("rejected-banner")).toHaveTextContent("razenia: 1");
+    fireEvent.click(screen.getByRole("button", { name: "Pozrieť a vybaviť" }));
+    expect(screen.getByTestId("rejected-item")).toHaveTextContent("karta v tom čase neplatila");
+
+    fireEvent.click(screen.getByRole("button", { name: "Požiadať o doplnenie" }));
+    expect(await screen.findByTestId("rejected-notice")).toHaveTextContent(/Spojenie/);
+    expect(await listKioskQueue()).toHaveLength(1);
+
+    api.correction.mockResolvedValue(ok("closed_month"));
+    fireEvent.click(screen.getByRole("button", { name: "Požiadať o doplnenie" }));
+    expect(await screen.findByText(/Mesiac je uzavretý/)).toBeInTheDocument();
+    expect(await listKioskQueue()).toHaveLength(1);
+
+    api.correction.mockResolvedValue(ok("ok"));
+    fireEvent.click(screen.getByRole("button", { name: "Požiadať o doplnenie" }));
+    expect(await screen.findByText(/Žiadosť je odoslaná/)).toBeInTheDocument();
+    expect(await listKioskQueue()).toHaveLength(0);
+    expect(api.correction.mock.calls[2]!.slice(1, 3)).toEqual([
+      { fp: FP },
+      [{ code: "WORK", direction: "IN", atTime: item.client_time }],
+    ]);
+  });
+
+  it("zahodenie treba potvrdiť", async () => {
+    await parkedPunch();
+    await tapped();
+    fireEvent.click(await screen.findByRole("button", { name: "Pozrieť a vybaviť" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zahodiť" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nie" }));
+    expect(await listKioskQueue()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Zahodiť" }));
+    fireEvent.click(screen.getByRole("button", { name: "Áno, zahodiť" }));
+    expect(await screen.findByText("Zahodené.")).toBeInTheDocument();
+    expect(await listKioskQueue()).toHaveLength(0);
+  });
+
+  it("cudzie razenie neukáže, ani keď tú istú kartu má dnes niekto iný; po výmene karty svoje nájde", async () => {
+    await parkedPunch("9000002", FP);
+    await tapped();
+    expect(screen.getByTestId("queue-parked")).toBeInTheDocument();
+    expect(screen.queryByTestId("rejected-banner")).toBeNull();
+    cleanup();
+    await parkedPunch(SAP, "e".repeat(64));
+    await tapped();
+    expect(await screen.findByTestId("rejected-banner")).toHaveTextContent("razenia: 1");
   });
 });

@@ -22,6 +22,8 @@ export interface DayRow extends DayResult {
     voided: boolean;
     voidPending: boolean;
     verification: DeviceVerification;
+    /** razenie zo žiadosti o neprítomnosť (0039) */
+    absence?: boolean;
   })[];
   future: boolean;
 }
@@ -40,6 +42,8 @@ export interface RawPunch {
   source: string;
   voided: boolean;
   deviceVerification: string | null;
+  /** Razenie vzniklo zo žiadosti o neprítomnosť (0039): ruší sa v nej, nie zneplatnením jedného razenia. */
+  absence?: boolean;
 }
 
 /** Všetko, čo mesačný výpočet potrebuje z databázy: výpočet sám (`buildMonth`) už nesiaha na sieť, takže ho zdieľa aplikácia aj kiosk. */
@@ -69,7 +73,7 @@ export async function loadMonth(userId: string, year: number, month: number) {
     supabase
       .from("punches")
       .select(
-        "id, code, direction, client_time, drift_minutes, source, voided_at, device_verification",
+        "id, code, direction, client_time, drift_minutes, source, voided_at, device_verification, device",
       )
       .eq("user_id", userId)
       .gte("client_time", from.toISOString())
@@ -114,6 +118,7 @@ export async function loadMonth(userId: string, year: number, month: number) {
       source: p.source,
       voided: !!p.voided_at,
       deviceVerification: p.device_verification,
+      absence: p.device?.startsWith("neprítomnosť ") === true,
     })),
     settings,
     plan,
@@ -140,6 +145,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   const days: DayRow[] = [];
   /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
   let remainingMin = 0;
+  /** Čas budúcich dní, ktorý je už pokrytý schválenou neprítomnosťou (dovolenka, PN): netreba ho odpracovať, ale ani ešte nie je odpracovaný. */
+  let plannedMin = 0;
   for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
     const date = new Date(d);
     const key = dayKey(date);
@@ -155,6 +162,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         voided: p.voided,
         voidPending: pendingVoid.has(p.id),
         verification: asVerification(p.deviceVerification),
+        absence: p.absence === true,
       }));
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     const holiday = hol.get(key) ?? null;
@@ -172,10 +180,22 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       },
       s,
     );
-    if (future) remainingMin += r.expectedMin;
+    if (future) {
+      remainingMin += r.expectedMin;
+      plannedMin += Math.min(r.totalMin, r.expectedMin);
+    }
     days.push({
       ...r,
-      ...(future ? { balanceMin: 0, expectedMin: 0 } : {}),
+      ...(future
+        ? {
+            balanceMin: 0,
+            expectedMin: 0,
+            workMin: 0,
+            creditMin: 0,
+            totalMin: 0,
+            byCode: {},
+          }
+        : {}),
       date,
       key,
       holiday,
@@ -214,6 +234,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     byCode: month_.byCode,
     /** Fond dní, ktoré ešte nenastali (0, keď je mesiac celý za nami); do súčtov a riadkov dní sa nezapočítava. */
     remainingMin,
+    plannedMin,
     /** Verzia nastavení, podľa ktorej sa mesiac počíta, a komu mesiac patrí (Access alebo terminál). */
     settings: { version: settings.version, ownedByAccess: settings.ownedByAccess },
     /** Uzavretý mesiac: čísla sú z uloženého výsledku (fromSnapshot) a či s ním sedí kontrolný prepočet (matches; null = nedá sa porovnať). */

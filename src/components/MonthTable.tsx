@@ -79,7 +79,13 @@ export function MonthTable({
                         className={`mr-2 whitespace-nowrap max-sm:inline-block max-sm:whitespace-normal text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
                         title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
                       >
-                        {labelFor(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
+                        {labelFor(p.code, p.direction)}{" "}
+                        {p.absence &&
+                        !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
+                          <span className="text-muted-foreground">celý deň</span>
+                        ) : (
+                          <span className="num">{hm(p.time)}</span>
+                        )}
                         {!compact &&
                           p.source === "terminal" &&
                           Math.abs(p.drift) > data.maxDrift && (
@@ -90,7 +96,7 @@ export function MonthTable({
                               <AlertTriangle className="inline h-3 w-3 text-warning" />
                             </span>
                           )}
-                        {p.source === "correction" && (
+                        {p.source === "correction" && !p.absence && (
                           <sup className="ml-0.5 font-bold text-primary">K</sup>
                         )}
                         {p.verification === "unverified" && !p.voided && (
@@ -106,7 +112,7 @@ export function MonthTable({
                             (čaká na zneplatnenie)
                           </span>
                         )}
-                        {!p.voided && approvalCodes?.has(p.code) && (
+                        {!p.voided && !p.absence && approvalCodes?.has(p.code) && (
                           <span
                             className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
                             title="Toto prerušenie schvaľuje vedúci; terminál stav schválenia nepozná."
@@ -114,7 +120,7 @@ export function MonthTable({
                             vyžaduje schválenie
                           </span>
                         )}
-                        {onVoid && !p.voided && !p.voidPending && !data.closedAt && (
+                        {onVoid && !p.voided && !p.voidPending && !p.absence && !data.closedAt && (
                           <button
                             type="button"
                             className="no-print ml-1 rounded-sm border border-border px-1 text-[10px] text-muted-foreground hover:border-foreground hover:text-foreground"

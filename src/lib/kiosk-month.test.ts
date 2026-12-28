@@ -224,3 +224,21 @@ describe("názov razenia na kiosku", () => {
     expect(kioskPunchLabeler(null)("ERRAND", "OUT")).toBe("Služobné vzdialenie");
   });
 });
+
+describe("schválená budúca neprítomnosť", () => {
+  it("zníži, čo ešte zostáva odpracovať, ale do odpracovaného ani salda nevstúpi", () => {
+    const leave = (id: number, d: number) =>
+      punch(id, d, 8, 0, "OUT", { code: "LEAVE", source: "correction" });
+    const before = kioskMonthView(parsed(), NOW);
+    const base = serverMonth();
+    const after = kioskMonthView(
+      parsed({ punches: [...base.punches, leave(91, 19), leave(92, 20)] }),
+      NOW,
+    );
+    expect(after.summary.leftMin).toBe(before.summary.leftMin - 450);
+    expect(after.summary.fundMin).toBe(before.summary.fundMin);
+    expect(after.summary.workedMin).toBe(before.summary.workedMin);
+    expect(after.summary.balanceMin).toBe(before.summary.balanceMin);
+    expect(after.byCode).toEqual(before.byCode);
+  });
+});

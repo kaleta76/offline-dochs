@@ -216,3 +216,54 @@ describe("KioskApprovals: odmietnuté razenia bez vlastníka", () => {
     expect((await listKioskQueue()).map((i) => i.client_uuid)).toEqual([own.client_uuid]);
   });
 });
+
+describe("KioskApprovals: neprítomnosti (0039)", () => {
+  const absence = (kind: string, over = {}) =>
+    item({
+      kind,
+      id: "n1",
+      code: "SICK",
+      reason: "",
+      date_from: "2026-12-28",
+      date_to: "2026-12-30",
+      half_start_min: null,
+      half_min: null,
+      ...over,
+    });
+
+  it("PN sa len berie na vedomie, zamietnuť sa nedá", async () => {
+    const rpc = server({
+      kiosk_approval_list: () => ({ result: "ok", total: 1, items: [absence("absence_ack")] }),
+    });
+    show(rpc);
+    await enterPin();
+    expect(screen.queryByRole("button", { name: "Zamietnuť" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Na vedomie" }));
+    fireEvent.click(screen.getByRole("button", { name: "Beriem na vedomie" }));
+    await act(async () => undefined);
+    expect(calls(rpc, "kiosk_approval_decide")).toMatchObject([
+      { _kind: "absence_ack", _id: "n1", _approve: true },
+    ]);
+    expect(screen.getByTestId("approval-notice")).toHaveTextContent("na vedomie");
+  });
+
+  it("dovolenka ukáže dni a dá sa zamietnuť", async () => {
+    const rpc = server({
+      kiosk_approval_list: () => ({
+        result: "ok",
+        total: 1,
+        items: [absence("absence", { code: "LEAVE" })],
+      }),
+    });
+    show(rpc);
+    await enterPin();
+    expect(screen.getByTestId("approval-items")).toHaveTextContent(/28\. 12\. – .*30\. 12\./);
+    fireEvent.click(screen.getByRole("button", { name: "Zamietnuť" }));
+    expect(screen.queryByText(/Dôvod/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Áno, zamietnuť" }));
+    await act(async () => undefined);
+    expect(calls(rpc, "kiosk_approval_decide")).toMatchObject([
+      { _kind: "absence", _approve: false },
+    ]);
+  });
+});

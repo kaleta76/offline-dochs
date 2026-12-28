@@ -16,6 +16,7 @@ import {
   submitCorrection,
 } from "@/lib/correction-request";
 import { MonthPicker, MonthTable } from "@/components/MonthTable";
+import { AbsencePanel, useAbsenceTypes } from "@/components/AbsencePanel";
 import { useVoidRequest } from "@/components/VoidRequest";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +61,11 @@ function MyMonth() {
     () => true,
   );
   const terminalConfig = useTerminalConfig(uid, profile?.organization_id, online);
-  const types = correctionTypes(terminalConfig);
+  // Dovolenka a PN sa žiadajú v paneli Neprítomnosť (0039); kým ho databáza nemá, ostávajú v korekcii.
+  const absenceTypes = useAbsenceTypes(uid, null);
+  const types = correctionTypes(terminalConfig).filter(
+    (t) => !absenceTypes.data?.some((a) => a.code === t.code),
+  );
   const labelFor = punchLabeler(terminalConfig);
   const deadlineDay = terminalConfig?.correctionDeadlineDay ?? 0;
   const isAdmin = roles.includes("admin");
@@ -189,6 +194,7 @@ function MyMonth() {
       </section>
       {own && (
         <aside className="space-y-6">
+          {uid && <AbsencePanel userId={uid} self />}
           <form
             className="space-y-3 rounded-sm border-2 border-foreground bg-card p-4"
             onSubmit={(e) => {

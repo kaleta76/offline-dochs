@@ -109,8 +109,16 @@ describe("parseSync", () => {
         { fp: FP2, sapId: "9000002" },
       ],
       pinLogin: false,
+      phoneLogin: false,
     });
   });
+  it("phone_login: zapnuté, vypnuté, chýbajúce (starší server) aj nezmyselné", () => {
+    expect(parseSync({ ...base, phone_login: true })?.phoneLogin).toBe(true);
+    expect(parseSync({ ...base, phone_login: false })?.phoneLogin).toBe(false);
+    expect(parseSync({ ...base, phone_login: null })?.phoneLogin).toBe(false);
+    expect(parseSync({ ...base, phone_login: "true" })).toBeNull();
+  });
+
   it("pin_login: zapnuté, vypnuté, chýbajúce (starší server) aj nezmyselné", () => {
     expect(parseSync({ ...base, pin_login: true })?.pinLogin).toBe(true);
     expect(parseSync({ ...base, pin_login: false })?.pinLogin).toBe(false);

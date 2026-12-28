@@ -46,6 +46,8 @@ export interface KioskSnapshot {
   cards: KioskCard[];
   /** Organizácia zapla prihlásenie PIN-om. Staršia uložená kópia pole nemá: berie sa ako false. */
   pinLogin: boolean;
+  /** Organizácia zapla prihlásenie mobilom (migrácia 0038). Staršia uložená kópia pole nemá: berie sa ako false. */
+  phoneLogin: boolean;
   /** Kedy kiosk kópiu stiahol (hodiny zariadenia, ISO 8601). */
   fetchedAt: string;
   /** Čas servera − čas zariadenia v čase stiahnutia (ms). Slúži len na upozornenie na chybné hodiny. */
@@ -65,6 +67,7 @@ export function snapshotFromSync(sync: KioskSync, now: Date = new Date()): Kiosk
     cardKey: sync.cardKey,
     cards: sync.cards,
     pinLogin: sync.pinLogin,
+    phoneLogin: sync.phoneLogin,
     fetchedAt: now.toISOString(),
     clockOffsetMs: Number.isFinite(server) ? server - now.getTime() : 0,
   };
@@ -89,8 +92,9 @@ const isSnapshot = (v: unknown): v is KioskSnapshot => {
 export async function loadKioskSnapshot(): Promise<KioskSnapshot | null> {
   const value = await metaGet<unknown>(SYNC_META);
   if (!isSnapshot(value)) return null;
-  // Kópia uložená pred migráciou 0027 nemá `pinLogin`; kým sa nesynchronizuje, prihlásenie PIN-om sa neponúka.
-  return { ...value, pinLogin: (value as { pinLogin?: unknown }).pinLogin === true };
+  // Staršia uložená kópia nemá `pinLogin` alebo `phoneLogin`; kým sa nesynchronizuje, dané prihlásenie sa neponúka.
+  const raw = value as { pinLogin?: unknown; phoneLogin?: unknown };
+  return { ...value, pinLogin: raw.pinLogin === true, phoneLogin: raw.phoneLogin === true };
 }
 
 /**

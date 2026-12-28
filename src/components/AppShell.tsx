@@ -1,7 +1,7 @@
 import { personnelLabel } from "@/lib/personnel";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock, CalendarDays, Users, Settings, LogOut, Wifi, WifiOff, CloudUpload } from "lucide-react";
+import { Clock, CalendarDays, Users, Settings, LogOut, Wifi, WifiOff, CloudUpload, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { discardParked, SYNC_FAILED_MESSAGE, syncNow, useQueue } from "@/lib/offline-queue";
@@ -9,6 +9,7 @@ import { RejectedPunchNotice } from "@/components/RejectedPunchNotice";
 import { signOutForInactivity, signedInAtOf, useIdleSignOut } from "@/lib/idle-timeout";
 import { backendHost, isNetworkError } from "@/lib/connection";
 import { useHasTeam } from "@/lib/team-access";
+import { usePhoneLoginOffered } from "@/lib/phone-login";
 
 export function AppShell() {
   const { roles, profile, session, organization, meError, refetchMe } = useAuth();
@@ -21,6 +22,8 @@ export function AppShell() {
   const isRoleMgr = roles.includes("manager") || isAdmin;
   const hasTeam = useHasTeam(supabase, session?.user.id, !isRoleMgr && online);
   const isMgr = isRoleMgr || hasTeam.data === true;
+  // „Kiosk“ (prihlásenie mobilom, migrácia 0038) sa ukáže len tomu, komu ho databáza ponúkne.
+  const phoneLogin = usePhoneLoginOffered(session?.user.id, online);
   const pending = items.length;
   const showSyncNotice = pending > 0 && (syncFailed || !online);
 
@@ -50,6 +53,7 @@ export function AppShell() {
   const nav = [
     { to: "/terminal", label: "Terminál", icon: Clock, show: true },
     { to: "/mesiac", label: "Môj mesiac", icon: CalendarDays, show: true },
+    { to: "/kiosk-telefon", label: "Kiosk", icon: Smartphone, show: phoneLogin.data === true },
     { to: "/tim", label: "Môj tím", icon: Users, show: isMgr },
     { to: "/admin", label: "Správa", icon: Settings, show: isAdmin },
   ] as const;

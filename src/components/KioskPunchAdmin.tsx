@@ -16,6 +16,7 @@ import {
   setAppPunch,
   setAppPunchMany,
   setKioskOrgOptions,
+  setKioskPhoneLogin,
   type KioskPinInvite,
 } from "@/lib/kiosk-admin";
 import { personnelLabel } from "@/lib/personnel";
@@ -105,6 +106,18 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       else next.add(id);
       return next;
     });
+
+  function changePhoneLogin(on: boolean) {
+    void act(
+      () => setKioskPhoneLogin(on),
+      () => ({
+        kind: "ok",
+        text: on
+          ? "Prihlásenie mobilom je zapnuté. Kiosky ukážu tlačidlo „Prihlásiť mobilom“ do 5 minút."
+          : "Prihlásenie mobilom je vypnuté. Razenie kartou sa nemení.",
+      }),
+    );
+  }
 
   function changePinLogin(on: boolean) {
     void act(
@@ -243,6 +256,24 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
       <h2 className="text-sm font-bold uppercase tracking-widest">Razenie a kiosk PIN</h2>
 
       <div className="space-y-2">
+        {options.phoneLogin !== null && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={options.phoneLogin}
+              disabled={busy}
+              onChange={(e) => changePhoneLogin(e.target.checked)}
+            />
+            <span>
+              <strong>Prihlásenie mobilom na kioskoch</strong>
+              <span className="block text-xs text-muted-foreground">
+                Kiosk ukáže kód a zamestnanec ho potvrdí vo svojej aplikácii. Len pre zamestnancov s
+                vypnutým razením z aplikácie. Karta ostáva hlavným spôsobom.
+              </span>
+            </span>
+          </label>
+        )}
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
@@ -273,7 +304,7 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
               Platí pre zamestnancov bez vlastnej voľby, aj pre nových. Zamestnancovi s vypnutou
               voľbou aplikácia neukáže tlačidlá razenia a nezačne registrovať jeho zariadenie
               (server razenie z aplikácie zatiaľ neodmieta). Voľba rozhoduje aj o tom, kto sa smie
-              na kiosku prihlásiť PIN-om, a Správa podľa nej upozorňuje.
+              na kiosku prihlásiť mobilom alebo PIN-om, a Správa podľa nej upozorňuje.
             </span>
           </span>
         </label>

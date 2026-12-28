@@ -420,7 +420,7 @@ describe("loadKioskAdmin: polia z migrácie 0027", () => {
       cards: [],
       revokedCards: [],
       pinUsers: ["u1"],
-      options: { appPunchDefault: false, pinLogin: true },
+      options: { appPunchDefault: false, pinLogin: true, phoneLogin: null },
       punchOptions: [{ userId: "u2", appPunch: true }],
       pinLocked: [{ userId: "u1", untilReset: true }],
       pinInvites: [{ userId: "u3", expiresAt: "2026-12-17T20:00:00Z" }],
@@ -436,7 +436,7 @@ describe("loadKioskAdmin: polia z migrácie 0027", () => {
       },
     });
     expect(await loadKioskAdmin(r.impl)).toMatchObject({
-      options: { appPunchDefault: true, pinLogin: false },
+      options: { appPunchDefault: true, pinLogin: false, phoneLogin: null },
       punchOptions: [],
       pinLocked: [],
       pinInvites: [],
@@ -493,7 +493,7 @@ describe("kioskStatusOf", () => {
     cards: [],
     revokedCards: [],
     pinUsers: [],
-    options: { appPunchDefault: true, pinLogin: true },
+    options: { appPunchDefault: true, pinLogin: true, phoneLogin: null },
     punchOptions: [],
     pinLocked: [],
     pinInvites: [],
@@ -504,7 +504,10 @@ describe("kioskStatusOf", () => {
   it("bez vlastnej voľby platí predvolená hodnota organizácie", () => {
     expect(kioskStatusOf(data(), "u1")).toMatchObject({ appPunch: true, ownChoice: false });
     expect(
-      kioskStatusOf(data({ options: { appPunchDefault: false, pinLogin: true } }), "u1"),
+      kioskStatusOf(
+        data({ options: { appPunchDefault: false, pinLogin: true, phoneLogin: null } }),
+        "u1",
+      ),
     ).toMatchObject({ appPunch: false, ownChoice: false });
   });
 
@@ -512,7 +515,7 @@ describe("kioskStatusOf", () => {
     const off = data({ punchOptions: [{ userId: "u1", appPunch: false }] });
     expect(kioskStatusOf(off, "u1")).toMatchObject({ appPunch: false, ownChoice: true });
     const on = data({
-      options: { appPunchDefault: false, pinLogin: true },
+      options: { appPunchDefault: false, pinLogin: true, phoneLogin: null },
       punchOptions: [{ userId: "u1", appPunch: true }],
     });
     expect(kioskStatusOf(on, "u1")).toMatchObject({ appPunch: true, ownChoice: true });
@@ -538,7 +541,10 @@ describe("kioskStatusOf", () => {
 
   it("PIN pri vypnutom prihlásení PIN-om nie je použiteľný", () => {
     const st = kioskStatusOf(
-      data({ pinUsers: ["u1"], options: { appPunchDefault: true, pinLogin: false } }),
+      data({
+        pinUsers: ["u1"],
+        options: { appPunchDefault: true, pinLogin: false, phoneLogin: null },
+      }),
       "u1",
     );
     expect(st).toMatchObject({ hasPin: true, pinUsable: false, ready: false });

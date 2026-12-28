@@ -11,7 +11,7 @@ Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuj
 - **Tabuľky** (len nové): `NVVklady`, `NVPreplatenia`, `NVMesiac`, `NVPohyby`. Import zo staršej databázy prenesie ručné záznamy; zostatky vzniknú po prepočte mesiacov od začiatku konta.
 - **Čo to nerobí**: `contract/` ani klient sa nemenia, terminál o konte nevie. Výkaz náhradného voľna podľa vzoru organizácie nie je (chýba vzor).
 - **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_konto_volna.py` spúšťa skutočné výpočtové funkcie v LibreOffice Basic (10 skúšok vrátane oboch príkladov z plánu).
-- **Overené v skutočnom Accesse 28. 12. 2026** (testovacia databáza, vymyslené údaje): aktualizácia z 2.21.1, výkaz (6 strán v oboch nastaveniach), konto, uzávierka a import; všetkých 24 bodov prešlo. Po skúške sa upravili len dva popisy v oknách Nadčasy mesiaca a Konto voľna (zasahovali do polí).
+- **Overené v skutočnom Accesse 28. 12. 2026** (testovacia databáza, vymyslené údaje): aktualizácia z 2.21.1, výkaz (6 strán v oboch nastaveniach), konto, uzávierka a import; všetkých 25 bodov prešlo. Po skúške sa upravili len dva popisy v oknách Nadčasy mesiaca a Konto voľna (zasahovali do polí).
 - **Neoverené**: vzhľad okien na obrazovke, výkaz s kontom a výpisom všetkých dní. Lehotu do konca mesiaca treba potvrdiť v mzdovej učtárni.
 
 ## Balík 2.21.2

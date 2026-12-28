@@ -62,7 +62,8 @@ export function presenceOf(
   for (const p of punches) {
     if (p.voided) continue;
     if (now && notHappenedYet(p.time, now)) continue;
-    if (absenceCodes?.has(p.code) && (p.direction === "IN" || endedBefore(punches, p, now))) continue;
+    if (absenceCodes?.has(p.code) && (p.direction === "IN" || endedBefore(punches, p, now)))
+      continue;
     if (!last || p.time.getTime() >= last.time.getTime()) last = p;
   }
   if (!last) return NO_PRESENCE;

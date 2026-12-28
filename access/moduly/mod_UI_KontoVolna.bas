@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_KontoVolna"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -13,7 +13,7 @@ Option Explicit
 ' ==============================================================================
 
 Private Const FRM_KV As String = "frmKontoVolna"
-Private Const VERZIA_KV As String = "1.0"
+Private Const VERZIA_KV As String = "1.1"
 Private Const KLUC_VER_KV As String = "KontoVolnaFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_KV As String = "Konto voľna"
@@ -68,7 +68,7 @@ Private Sub VytvorOkno()
     Call mod_UI_Spolocne.DlgPole(t, "txtKvOC", 1200, 6950, 1200)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 2550, 6990, 800, 300, "Záznam:", 9)
     Call mod_UI_Spolocne.DlgVyber(t, "cboKvTyp", 3350, 6950, 2300, "P;počiatočný stav;O;oprava;R;preplatiť skôr")
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 5800, 6990, 1700, 300, "Vznik (M.RRRR):", 9)
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 5800, 6990, 1600, 300, "Vznik (M.RRRR):", 9)
     Set ctl = mod_UI_Spolocne.DlgPole(t, "txtKvVznik", 7450, 6950, 1100)
     ctl.ControlTipText = "Mesiac, v ktorom sa nadčas odpracoval. Pri preplatení sa nezadáva."
     Call mod_UI_Spolocne.DlgPopisok(t, "", 8700, 6990, 600, 300, "Druh:", 9)

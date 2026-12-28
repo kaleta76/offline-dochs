@@ -1,6 +1,6 @@
 {
   "balik": "2.22.0",
-  "vytvorene": "2026-12-28 15:02:38",
+  "vytvorene": "2026-12-28 15:32:30",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -183,15 +183,15 @@
     },
     "mod_UI_KontoVolna": {
       "subor": "moduly/mod_UI_KontoVolna.bas",
-      "verzia": "1.0.0",
-      "sha256": "2530c89139173bc75281348a1b5fedb4ca57112c04e2425f2fb4b132584df33a",
-      "obsah_sha256": "f8fd86e4385fff540a60a963acf516b6cc41de3e136b7e31d82aed69c1e666fb"
+      "verzia": "1.0.1",
+      "sha256": "4487257a759bdf590d9a550feb17e613140feb5fee2d89a67913e3da114c1bb6",
+      "obsah_sha256": "ff9b14ef093f5668a2fa988e938ce52d86639bfd76d5684907296689e939b25c"
     },
     "mod_UI_Nadcas": {
       "subor": "moduly/mod_UI_Nadcas.bas",
-      "verzia": "1.1.0",
-      "sha256": "255b42437badfaf4fdd6ddc779c6afc8fefd3feebdceaa74ff265fd270e15540",
-      "obsah_sha256": "bfcaf102efa2ec9b4901d2e8f4d3d65bf4c3f20ababc26325832a35999289caa"
+      "verzia": "1.1.1",
+      "sha256": "937f24b2fc647f06f2898031945ee3c3096b6f7f79311d9b7f6d74517b87eb16",
+      "obsah_sha256": "9850de8c89f70e174dbbab3c02b9427270c40d5f19de15be54c94625c9d1dc24"
     },
     "mod_UI_Pomocnik": {
       "subor": "moduly/mod_UI_Pomocnik.bas",

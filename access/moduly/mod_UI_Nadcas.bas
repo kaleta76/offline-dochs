@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -17,7 +17,7 @@ Option Explicit
 Private Const FRM_NP As String = "frmNadcasPrikazy"
 Private Const FRM_NM As String = "frmNadcasMesiac"
 Private Const FRM_NN As String = "frmNadcasNastavenia"
-Private Const VERZIA_NC As String = "1.1"
+Private Const VERZIA_NC As String = "1.2"
 Private Const KLUC_VER_NC As String = "NadcasFormVerzia"
 Private Const FARBA_NADPIS As Long = 5905935         ' RGB(15, 30, 90)
 Private Const NADPIS_MSG As String = "Nariadený nadčas"
@@ -302,7 +302,7 @@ Private Sub VytvorMesiac()
     Call Zoznam(t, "lstNmZoznam", 2020, 14700, 3700, vS, 0, "=Nm_VyberUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(t, "lblNmKto", 300, 5850, 14700, 300, "", 10, True, FARBA_NADPIS)
-    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 5600, 300, "Na chýbajúci fond zo SO, NE (H:MM, prázdne = auto):")
+    Call mod_UI_Spolocne.DlgPopisok(t, "", 300, 6280, 4500, 300, "Na fond zo SO, NE (H:MM, prázdne = auto):")
     Call mod_UI_Spolocne.DlgPole(t, "txtNmFond2", 4850, 6240, 900)
     Call mod_UI_Spolocne.DlgPopisok(t, "", 5950, 6280, 3900, 300, "Voľno v hodinách (0 = preplatiť): za nadčas")
     Call mod_UI_Spolocne.DlgPole(t, "txtNmNV", 9900, 6240, 700)

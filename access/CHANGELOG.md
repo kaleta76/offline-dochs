@@ -3,7 +3,7 @@
 ## Balík 2.22.0
 Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuje aj opravu výkazu z 2.21.2.
 - **Zapína sa nastavením** „Konto voľna od mesiaca“ (karta 5, Nastavenia nadčasov), predvolene prázdne. Kým je prázdne, konto sa nevedie, nič neblokuje a výkaz sa nemení. Začať môže až po poslednom uzavretom mesiaci; po uzavretí prvého mesiaca sa začiatok nedá zmeniť.
-- **Okno Konto voľna** (karta 6, `mod_UI_KontoVolna` 1.0.0): zostatky zamestnancov, záznamy vybraného zamestnanca, počiatočný stav (mesiac vzniku, druh, hodiny), oprava s dôvodom a skoršie preplatenie.
+- **Okno Konto voľna** (karta 6, `mod_UI_KontoVolna` 1.0.1): zostatky zamestnancov, záznamy vybraného zamestnanca, počiatočný stav (mesiac vzniku, druh, hodiny), oprava s dôvodom a skoršie preplatenie.
 - **Pravidlá** (`mod_26_KontoVolna` 1.0.0): vznik sú hodiny voľna z okna Nadčasy mesiaca, čerpanie je započítaný čas prerušenia č. 14. V mesiaci sa najprv pripíše vznik, potom odpíše čerpanie, nakoniec preplatí to, čomu uplynula lehota. Čerpá sa z najstaršieho mesiaca, v ňom sviatok, nadčas v pracovný deň, nadčas v sobotu a nedeľu.
 - **Lehota**: hodiny z mesiaca M sa dajú čerpať do konca M + 2. Zvyšok sa presne na minúty preplatí vo výkaze za M + 2 (riadok „Nevyč. v.“ a rozpis s mesiacom vzniku, pôvodnou sadzbou a číslom spisu), aj zamestnancovi, ktorý v tom mesiaci nadčas nemal. Noc, sobota a nedeľa sa druhýkrát neplatia. Vyradenému zamestnancovi sa preplatí všetko v jeho poslednom mesiaci.
 - **Uzávierka**: pri čerpaní nad zostatok sa mesiac neuzavrie. Zamestnancom s kontom sa mesiace uzatvárajú v poradí a otvárajú od najnovšieho. Konto vstupuje do kontrolného kódu len im, staršie uzávierky ostávajú platné.
@@ -11,7 +11,8 @@ Konto náhradného voľna. Pravidlá schválila majiteľka 28. 12. 2026. Obsahuj
 - **Tabuľky** (len nové): `NVVklady`, `NVPreplatenia`, `NVMesiac`, `NVPohyby`. Import zo staršej databázy prenesie ručné záznamy; zostatky vzniknú po prepočte mesiacov od začiatku konta.
 - **Čo to nerobí**: `contract/` ani klient sa nemenia, terminál o konte nevie. Výkaz náhradného voľna podľa vzoru organizácie nie je (chýba vzor).
 - **Overené mimo Accessu**: `tools/kontrola_vba.py`; `tools/test_konto_volna.py` spúšťa skutočné výpočtové funkcie v LibreOffice Basic (10 skúšok vrátane oboch príkladov z plánu).
-- **Neoverené v skutočnom Accesse**: kompilácia, tabuľky, okná, výkaz, uzávierka, import. Lehotu do konca mesiaca treba potvrdiť v mzdovej učtárni.
+- **Overené v skutočnom Accesse 28. 12. 2026** (testovacia databáza, vymyslené údaje): aktualizácia z 2.21.1, výkaz (6 strán v oboch nastaveniach), konto, uzávierka a import; všetkých 24 bodov prešlo. Po skúške sa upravili len dva popisy v oknách Nadčasy mesiaca a Konto voľna (zasahovali do polí).
+- **Neoverené**: vzhľad okien na obrazovke, výkaz s kontom a výpisom všetkých dní. Lehotu do konca mesiaca treba potvrdiť v mzdovej učtárni.
 
 ## Balík 2.21.2
 - **Výkaz nadčasov** (`mod_25_NadcasVykaz` 1.0.3): pri výpise všetkých dní bola za prvou stranou prázdna (skúška 2.21.1, 9 strán namiesto 6). Strana 2 má teraz vlastnú sekciu so zlomom pred ňou, takže prázdna strana nevznikne. Ak sa súčty a podpisy pre dlhé texty nezmestia, prejdú na ďalší list celé.

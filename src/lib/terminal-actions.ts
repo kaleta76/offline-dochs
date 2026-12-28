@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { KNOWN_ICONS, MAX_BUTTONS, MAX_LABEL } from "./access-config";
+import { OVERTIME_NO } from "./engine";
 
 export type TerminalIcon = (typeof KNOWN_ICONS)[number] | "in" | "out";
 export interface TerminalAction {
@@ -7,6 +8,8 @@ export interface TerminalAction {
   dir: "IN" | "OUT";
   label: string;
   icon: TerminalIcon;
+  /** Nadčas (prerušenie č. 3): končí sa odchodom, nie návratom, preto sa nedá doplniť ako prerušenie od – do. */
+  overtime?: true;
 }
 
 const WORK_ACTIONS: TerminalAction[] = [
@@ -175,9 +178,19 @@ export function terminalActions(config: TerminalConfig | null): TerminalAction[]
     ...WORK_ACTIONS,
     ...[...config.buttons]
       .sort((a, b) => a.order - b.order || a.interruption - b.interruption)
-      .map((b) => ({ code: b.code, dir: "OUT" as const, label: b.label, icon: b.icon })),
+      .map((b) => ({
+        code: b.code,
+        dir: "OUT" as const,
+        label: b.label,
+        icon: b.icon,
+        ...(b.interruption === OVERTIME_NO ? { overtime: true as const } : {}),
+      })),
   ];
 }
+
+/** Kód nadčasu (prerušenie č. 3), ak má tlačidlo; inak null. */
+export const overtimeCodeOf = (config: TerminalConfig | null): string | null =>
+  config?.buttons.find((b) => b.interruption === OVERTIME_NO)?.code ?? null;
 
 export interface CorrectionType {
   code: string;

@@ -26,6 +26,13 @@ describe("presenceOf", () => {
     expect(r.state).toBe("in");
   });
 
+  it("začatý nadčas: prítomný, s kódom nadčasu; bez známeho kódu ostáva mimo", () => {
+    const punches = [p("WORK", "IN", "07:00"), p("PRER3", "OUT", "15:00")];
+    expect(presenceOf(punches, undefined, "PRER3")).toMatchObject({ state: "in", code: "PRER3", direction: "OUT" });
+    expect(presenceOf(punches).state).toBe("away");
+    expect(presenceOf([...punches, p("WORK", "OUT", "17:00")], undefined, "PRER3").state).toBe("out");
+  });
+
   it("odchod s dôvodom (lekár, služobná cesta, dovolenka): mimo, s kódom dôvodu", () => {
     for (const code of ["DOCTOR", "TRIP", "FAMILY", "PRIV", "LEAVE", "SICK"]) {
       const r = presenceOf([p("WORK", "IN", "07:00"), p(code, "OUT", "09:10")]);

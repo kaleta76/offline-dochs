@@ -6,7 +6,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn(), fro
 import type { KioskRpc } from "@/lib/kiosk-api";
 import { accessVersion, forMonthResponse } from "@/lib/__fixtures__/settings-fixtures";
 import { kioskPunchLabeler } from "@/lib/kiosk-month";
-import { parseTerminalConfig, terminalActions } from "@/lib/terminal-actions";
+import { overtimeCodeOf, parseTerminalConfig, terminalActions } from "@/lib/terminal-actions";
 import { KioskMonth } from "./KioskMonth";
 
 // Všetky hodnoty sú vymyslené (osobné číslo z radu 9000001 až 9000099, kľúč zariadenia a odtlačok karty).
@@ -608,5 +608,29 @@ describe("KioskMonth: tlačidlá a názvy z konfigurácie z Accessu (migrácia 0
       "TRAINING",
       "WORK",
     ]);
+  });
+
+  it("nadčas sa ako prerušenie od – do neponúka, na kiosku tlačidlo ostáva", async () => {
+    const withOvertime = parseTerminalConfig(
+      "2026.12.28.1800",
+      {
+        interruptions: [
+          { code: 2, name: "Lekár", terminal_button: true, terminal_order: 1 },
+          { code: 3, name: "Nadčas", terminal_button: true, terminal_order: 2 },
+        ],
+        terminal_code_map: [
+          { code: "DOCTOR", interruption: 2 },
+          { code: "PRER3", interruption: 3 },
+        ],
+      },
+      4,
+    );
+    expect(terminalActions(withOvertime).map((a) => a.label)).toContain("Nadčas");
+    expect(overtimeCodeOf(withOvertime)).toBe("PRER3");
+    mount(server({ kiosk_month: () => reply(monthResponse()) }), { config: withOvertime });
+    await screen.findByTestId("month-summary");
+    click(/Doplniť prerušenie/);
+    expect(screen.getByRole("button", { name: "Lekár" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nadčas" })).toBeNull();
   });
 });

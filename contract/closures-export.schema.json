@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kaleta76/offline-dochs/contract/closures-export.schema.json",
-  "title": "dochs_closures.json – uzávierky mesiacov z Accessu pre terminál (kontrakt 1.6.0, schema_version 1)",
+  "title": "dochs_closures.json – uzávierky mesiacov a neprítomnosti z Accessu pre terminál (kontrakt 1.7.0, schema_version 1)",
   "description": "Smer Access -> terminál. Access oznamuje, ktoré mesiace zamestnancov uzavrel (alebo znova otvoril), s konečnými číslami a zoznamom razení, ktoré zarátal. Terminál podľa toho zosúladí mesiac a razenia, ktoré Access nezarátal, uloží do auditu a upozorní na ne vedúceho. Súbor NESMIE obsahovať osobné údaje: zamestnanec je len osobné číslo. Sémantiku a krížové kontroly (jedinečnosť, počty, platné mesiace) overuje contract/tools/verify_closures.py.",
   "type": "object",
   "required": ["schema_version", "closures_version", "organization_id", "closures", "counts"],
@@ -37,6 +37,23 @@
               "balance_min": { "type": "integer", "minimum": -44640, "maximum": 44640 }
             }
           },
+          "days": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 31,
+            "description": "len pri CLOSED, od 1.7.0: čísla po dňoch, z ktorých je súčet totals (súčet každého stĺpca sa rovná totals); deň, ktorý tu nie je, má nuly",
+            "items": {
+              "type": "object",
+              "required": ["day", "worked_min", "expected_min", "balance_min"],
+              "additionalProperties": false,
+              "properties": {
+                "day": { "type": "integer", "minimum": 1, "maximum": 31 },
+                "worked_min": { "type": "integer", "minimum": 0, "maximum": 2880 },
+                "expected_min": { "type": "integer", "minimum": 0, "maximum": 1440 },
+                "balance_min": { "type": "integer", "minimum": -1440, "maximum": 2880 }
+              }
+            }
+          },
           "counted_punches": {
             "type": "array",
             "uniqueItems": true,
@@ -49,9 +66,46 @@
           {
             "if": { "properties": { "state": { "const": "CLOSED" } } },
             "then": { "required": ["totals", "counted_punches"] },
-            "else": { "not": { "anyOf": [ { "required": ["totals"] }, { "required": ["counted_punches"] }, { "required": ["report_code"] } ] } }
+            "else": { "not": { "anyOf": [ { "required": ["totals"] }, { "required": ["counted_punches"] }, { "required": ["report_code"] }, { "required": ["days"] } ] } }
           }
         ]
+      }
+    },
+    "absences": {
+      "type": "object",
+      "required": ["from_month", "to_month", "days"],
+      "additionalProperties": false,
+      "description": "voliteľné, od 1.7.0: celodenné druhy (interruptions[].full_day_only v dochs_config.json), ktoré v Accesse vznikli alebo sa tam zmenili. Za mesiace from_month až to_month je to úplný zoznam: nahradí, čo terminál z Accessu za tieto mesiace mal",
+      "properties": {
+        "from_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "to_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "days": {
+          "type": "array",
+          "description": "jeden záznam na zamestnanca a deň; pre tento deň platí Access a celodenné razenia z terminálu sa nepočítajú",
+          "items": {
+            "type": "object",
+            "required": ["personnel_number", "date", "items"],
+            "additionalProperties": false,
+            "properties": {
+              "personnel_number": { "type": "string", "pattern": "^[0-9A-Za-z]{1,20}$" },
+              "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+              "items": {
+                "type": "array",
+                "maxItems": 10,
+                "description": "prázdne pole = Access neprítomnosť z terminálu v tento deň neuznal",
+                "items": {
+                  "type": "object",
+                  "required": ["interruption", "minutes"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "interruption": { "type": "integer", "minimum": 2, "maximum": 9999, "description": "číslo prerušenia (interruptions[].code); žiadny dôvod ani diagnóza" },
+                    "minutes": { "type": "integer", "minimum": 0, "maximum": 1440, "description": "započítané minúty; spolu za deň najviac denný fond" }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "counts": {
@@ -61,8 +115,12 @@
       "description": "kontrola úplnosti: počet záznamov a súčet dĺžok counted_punches (zachytí orezaný alebo poškodený súbor)",
       "properties": {
         "closures": { "type": "integer", "minimum": 0 },
-        "counted_punches": { "type": "integer", "minimum": 0 }
+        "counted_punches": { "type": "integer", "minimum": 0 },
+        "absence_days": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore absences" }
       }
     }
-  }
+  },
+  "if": { "required": ["absences"] },
+  "then": { "properties": { "counts": { "required": ["absence_days"] } } },
+  "else": { "properties": { "counts": { "not": { "required": ["absence_days"] } } } }
 }

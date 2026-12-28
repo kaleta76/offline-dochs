@@ -82,3 +82,9 @@
 ## 1.6.1 – 2026-12-28 (spresnenie, formát súboru sa nemení)
 * Mesačný `punches_*.csv` obsahuje aj razenia iných mesiacov, ktoré v hash reťazi používateľa ležia medzi jeho razeniami mesiaca (dodatočná oprava za minulý mesiac).
   Bez nich importér Accessu súbor odmietol („reťaz sa nenadväzuje“). Schválené vlastníkom 28. 12. 2026.
+
+## 1.7.0 – 2026-12-28 (doplnok `dochs_closures.json`; `punches_*.csv`, `voids_*.csv` ani `dochs_config.json` sa nemenia; `schema_version` ostáva 1)
+* `closures[].days` (voliteľné, len `CLOSED`): čísla uzavretého mesiaca po dňoch, súčet sa musí rovnať `totals`.
+* `absences` (voliteľné): celodenné druhy, ktoré v Accesse vznikli alebo sa tam zmenili, po zamestnancoch a dňoch. Za uvedené dni platí Access, za uvedené mesiace je zoznam úplný. `counts.absence_days` stráži úplnosť.
+* Dôvod: neprítomnosť zadaná v HR sa má ukázať zamestnancovi a uzavretý mesiac má mať čísla z HR. Schválené vlastníkom 28. 12. 2026.
+* Súbor verzie 1.6.0 ostáva platný. Terminál ani Access súbor doteraz nevytvárali ani neprijímali, preto zmena nič existujúce neovplyvní.

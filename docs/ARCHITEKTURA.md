@@ -59,7 +59,7 @@ Jediné miesto, kde sa dohodne rozhranie medzi terminálom a Accessom. Mení sa 
 | `punches_RRRRMM.csv` (pätička SHA-256)    | terminál → Access | 1.0                         |
 | `voids_RRRRMM.csv` (zneplatnenia)         | terminál → Access | 1.1                         |
 | `dochs_config.json` (konfigurácia a plán) | Access → terminál | 1.2 až 1.5                  |
-| správa o uzávierke mesiaca                | Access → terminál | 1.6.0 (návrh, kapitola 5.7) |
+| správa o uzávierke mesiaca, neprítomnosti z HR| Access → terminál | 1.7.0 (kapitola 5.7) |
 
 Terminál posiela **fakty** (kto, aký kód, smer, kedy). Mená neopúšťajú Access. Prenos je idempotentný a overiteľný. Konfigurácia z Accessu nesie nastavenia výpočtu aj **plán** (typ dňa a denný fond na každý deň, pre každého zamestnanca a mesiac); správca ju v Správe najprv skontroluje v náhľade a potom prijme celú alebo vôbec (`docs/KONFIGURACIA-Z-ACCESSU.md`).
 

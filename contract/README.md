@@ -228,7 +228,7 @@ overovač odmietne každý kľúč navyše.
 * mesiac mimo `period` nemá plán: terminál saldo ukáže ako nepotvrdené (bez plánu z Accessu);
 * po vyradení zamestnanca, zmene fondu alebo úväzku Access vydá novú verziu; terminál nepoužije nič staršie, než čo už prijal.
 
-## Súbor `dochs_closures.json` (kontrakt 1.6.0, smer Access → terminál)
+## Súbor `dochs_closures.json` (kontrakt 1.6.0, rozšírený v 1.7.0, smer Access → terminál)
 Mesiac zamestnanca sa v Accesse uzavrie podpísanou zostavou (`mod_18_Uzavierka`) a dá sa znova otvoriť s uvedením dôvodu. Tento súbor oznamuje terminálu, **ktoré mesiace Access uzavrel
 alebo znova otvoril**, s konečnými číslami a so zoznamom razení, ktoré zarátal, aby terminál zosúladil mesiac s Accessom a našiel razenia, ktoré Access nezarátal.
 Zásada je rovnaká ako pri konfigurácii: „Access rozhoduje, terminál preberá“. Formát je JSON (UTF-8), schéma `closures-export.schema.json` (`schema_version` 1),
@@ -244,7 +244,9 @@ zlatý súbor `examples/closures_example.json`, overovač `tools/verify_closures
 | `closures[].report_code` | voliteľne kontrolný kód zostavy z Accessu (pätička zostavy), aby sa dal vytlačený výkaz porovnať s terminálom |
 | `closures[].totals` | len `CLOSED`: `worked_min`, `expected_min`, `balance_min` tak, ako ich Access uložil (súčty `OdpracovaneMin`, `DennyFondMin`, `SaldoMin` za mesiac); terminál ich nepočíta, len zobrazí |
 | `closures[].counted_punches` | len `CLOSED`: `external_id` (`punches.client_uuid`) razení z terminálu, ktoré Access v tomto mesiaci zarátal (neplatné a zneplatnené nie sú v zozname) |
-| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti) |
+| `closures[].days` | od 1.7.0, voliteľne pri `CLOSED`: `day`, `worked_min`, `expected_min`, `balance_min` za každý deň; súčet stĺpcov sa rovná `totals`. Zmena oproti `totals` nie je možná, chybný súčet je chyba súboru |
+| `absences` | od 1.7.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`, `items[]` (`interruption`, `minutes`); pozri nižšie |
+| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days` |
 
 **Poradie a idempotencia.** Terminál použije záznam, len ak je jeho `state_seq` **väčšie** než číslo, ktoré už má pre toho zamestnanca a mesiac. Rovnaký súbor sa dá preto prijať opakovane a starší súbor
 nič nepokazí. Prijíma sa **celý alebo vôbec**; import smie spraviť len správca organizácie a zapíše sa do auditu (verzia súboru, počty, kto), rovnako ako pri konfigurácii.
@@ -258,7 +260,15 @@ Razenia, ktoré vznikli priamo v Accesse (editor, import z DBF), nemajú `extern
 
 **`REOPENED`.** Terminál zruší označenie „uzavretý Accessom“ aj konečné čísla mesiaca; mesiac sa zase počíta podľa platných nastavení. Zoznam razení mimo uzávierky sa zostaví nanovo pri ďalšom `CLOSED`.
 
-**Čo súbor zámerne nenesie** (môže pribudnúť v ďalšej verzii po rozhodnutí vlastníka): čísla po dňoch, prenos salda do ďalšieho mesiaca, uznaný nadčas, dôvod otvorenia, kto mesiac uzavrel.
+**Neprítomnosti z Accessu (`absences`, 1.7.0).** Ide o celodenné druhy (`interruptions[].full_day_only` v `dochs_config.json`, napríklad dovolenka a nemoc), ktoré v Accesse **vznikli alebo sa tam zmenili**.
+Čo prišlo z terminálu a Access nezmenil, sa neposiela, aby sa nič nezapočítalo dvakrát. Pravidlá:
+* za deň uvedený v `days` platí Access: terminál použije `items` a vlastné celodenné razenia toho dňa nepočíta (razenia ostávajú, nemenia sa); prázdne `items` = Access neprítomnosť z terminálu neuznal;
+* `minutes` sú minúty započítané Accessom, za deň spolu najviac denný fond; hodnota 0 = druh, ktorý sa nezapočítava;
+* za mesiace `from_month` až `to_month` je zoznam **úplný**: nahradí všetko, čo terminál z Accessu za tieto mesiace mal; mesiacov mimo rozsahu sa nedotkne;
+* poradie určuje `closures_version`: terminál neprevezme `absences` zo súboru staršieho, než z ktorého už neprítomnosti prevzal;
+* súbor obsahuje len druh a dni, nikdy dôvod ani diagnózu. Neprítomnosť pre chorobu je aj tak údaj o zdraví: súbor sa po nahratí zmaže a neposiela sa e-mailom.
+
+**Čo súbor zámerne nenesie** (môže pribudnúť v ďalšej verzii po rozhodnutí vlastníka): prenos salda do ďalšieho mesiaca, uznaný nadčas, dôvod otvorenia, kto mesiac uzavrel.
 Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).
 
 **Súkromie**: zamestnanec je len `personnel_number`. Meno, e-mail, oddelenie ani iný osobný údaj do súboru nepatrí; overovač odmietne každý kľúč navyše.

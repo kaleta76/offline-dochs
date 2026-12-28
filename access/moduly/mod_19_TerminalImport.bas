@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.5.0
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -28,6 +28,10 @@ Option Explicit
 '
 '        Identita: terminál pozná len osobné číslo SAP. TerminalMapaOsob (voliteľná) ho prevedie na OsobneCislo;
 '        inak sa hľadá presná zhoda a zhoda po odstránení / doplnení úvodných núl.
+'
+'        DIERA V REŤAZI (1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa
+'        nezastaví (contract/CHANGELOG 1.0.1): razenie sa prijme, v TerminalInbox dostane značku Kontrola a vypíše ho kontrola pred
+'        uzávierkou. Import zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
 '
 '        ZNEPLATNENÉ RAZENIA (kontrakt v1.1, voids_RRRRMM.csv): razenie, ktoré zamestnanec zneplatnil v terminále (napr. duplicita) a vedúci
 '        schválil, sa v Accesse NEMAŽE: riadok DochadzkaImport dostane Platnost = False a DovodNeplatnosti = 'ZNEPLATNENE_V_TERMINALI'.
@@ -79,6 +83,7 @@ Private Type TRazenie
     SmerAccess As String      ' Z / K
     KodRazenia As Long        ' kód razenia v Accesse (100 až 133)
     Chyba As String
+    Diera As Boolean          ' v súbore chýba predchádzajúce razenie používateľa (hash reťaz)
 End Type
 
 Private mP2(0 To 30) As Long
@@ -855,7 +860,9 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Dim hdr As Object, hlav() As String, nH As Long, kolko As Long
     Dim r() As TRazenie, n As Long, nChybRiadkov As Long, nTvrde As Long
     Dim lMaxId As Long, strOrg As String, strOrgUlozena As String
-    Dim lastHash As Object, strVstup As String, strHash As String, nRetaz As Long, nMimo As Long, nPrvych As Long
+    Dim strVstup As String, strHash As String, nRetaz As Long, nMimo As Long, nPrvych As Long
+    Dim hashUser As Object, hashPid As Object, videnyUser As Object, predchodcovia As Object
+    Dim strPrev As String, strChybaRetaze As String, nDier As Long, nDierNove As Long, nOznac As Long
     Dim kl() As String, ix() As Long, db As DAO.Database, mapa As Object, kodDic As Object, oscDic As Object
     Dim bObed As Boolean, nImp As Long, nDup As Long, nErrIn As Long, lID As Long, strZar As String, dtLok As Date
     Dim colNazvy As Variant, c As Variant, strZn As String
@@ -974,8 +981,19 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         ImportujSubor = rep: Exit Function
     End If
 
-    ' --- hash reťaz po používateľovi (v poradí súboru) ---
-    Set lastHash = CreateObject("Scripting.Dictionary")
+    ' --- hash reťaz po používateľovi (pravidlá ako contract/tools/verify_export.py) ---
+    ' Chyby: nesedí hash záznamu, vetvenie, odkaz na iného používateľa alebo na neskorší záznam, GENESIS uprostred.
+    ' Chýbajúci predchodca uprostred súboru nie je chyba: razenie sa importuje a označí na kontrolu (Diera).
+    Set hashUser = CreateObject("Scripting.Dictionary")     ' record_hash -> používateľ
+    Set hashPid = CreateObject("Scripting.Dictionary")      ' record_hash -> punch_id
+    For i = 0 To n - 1
+        If Len(r(i).Chyba) = 0 Then
+            hashUser(r(i).RecHash) = r(i).UserUuid
+            hashPid(r(i).RecHash) = r(i).PunchID
+        End If
+    Next i
+    Set videnyUser = CreateObject("Scripting.Dictionary")   ' používatelia, ktorí už v súbore mali razenie
+    Set predchodcovia = CreateObject("Scripting.Dictionary") ' "používateľ|prev_hash" kvôli vetveniu
     For i = 0 To n - 1
         If Len(r(i).Chyba) = 0 Then
             strVstup = r(i).PrevHash & "|" & r(i).UserUuid & "|" & r(i).Kod & "|" & r(i).Smer & "|" & r(i).CasUtc & "|" & r(i).CasServer & "|" & r(i).ExterneID
@@ -986,16 +1004,34 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
                 nRetaz = nRetaz + 1
                 If nRetaz <= 5 Then Pis rep, "  hash záznamu NESEDÍ: punch_id " & r(i).PunchID
             End If
-            If lastHash.Exists(r(i).UserUuid) Then
-                If r(i).PrevHash <> lastHash(r(i).UserUuid) Then
-                    nRetaz = nRetaz + 1
-                    If nRetaz <= 5 Then Pis rep, "  reťaz sa nenadväzuje: punch_id " & r(i).PunchID
+            strPrev = LCase$(r(i).PrevHash)
+            strChybaRetaze = ""
+            If predchodcovia.Exists(r(i).UserUuid & "|" & strPrev) Then
+                strChybaRetaze = "vetvenie, dva záznamy s rovnakým predchodcom"
+            ElseIf strPrev = "genesis" Then
+                If videnyUser.Exists(r(i).UserUuid) Then strChybaRetaze = "začiatok reťaze uprostred"
+            ElseIf hashUser.Exists(strPrev) Then
+                If hashUser(strPrev) <> r(i).UserUuid Then
+                    strChybaRetaze = "predchodca patrí inému používateľovi"
+                ElseIf hashPid(strPrev) >= r(i).PunchID Then
+                    strChybaRetaze = "predchodca je neskorší záznam"
                 End If
+            ElseIf videnyUser.Exists(r(i).UserUuid) Then
+                r(i).Diera = True
+                nDier = nDier + 1
+                If nDier <= 5 Then Pis rep, "  chýba predchádzajúce razenie: punch_id " & r(i).PunchID
             Else
-                nPrvych = nPrvych + 1
-                If r(i).PrevHash <> "GENESIS" Then nMimo = nMimo + 1
+                nMimo = nMimo + 1
             End If
-            lastHash(r(i).UserUuid) = r(i).RecHash
+            If Len(strChybaRetaze) > 0 Then
+                nRetaz = nRetaz + 1
+                If nRetaz <= 5 Then Pis rep, "  reťaz sa nenadväzuje (" & strChybaRetaze & "): punch_id " & r(i).PunchID
+            End If
+            predchodcovia(r(i).UserUuid & "|" & strPrev) = True
+            If Not videnyUser.Exists(r(i).UserUuid) Then
+                videnyUser(r(i).UserUuid) = True
+                nPrvych = nPrvych + 1
+            End If
         End If
     Next i
     If nRetaz = 0 Then
@@ -1004,6 +1040,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         Pis rep, "Hash reťaz: CHYBY " & nRetaz
         nTvrde = nTvrde + 1
     End If
+    If nDier > 0 Then Pis rep, "SKONTROLUJTE: pri " & nDier & " razeniach v súbore chýba predchádzajúce razenie. Import pokračuje, nové z nich sa označia na kontrolu."
     Pis rep, "Poznámka: nadväznosť na predchádzajúci import (posledný hash používateľa) sa zatiaľ nekontroluje."
 
     If nTvrde > 0 And bPrisne Then
@@ -1079,6 +1116,10 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
             lID = mod_12_TerminalPriprava.PrijmiRazenie(r(i).ExterneID, NajdiOsobneCislo(r(i).Osc, oscDic), r(i).Lokalny, r(i).KodRazenia, strZar, r(i).Riadok, r(i).Overenie, r(i).DeviceID)
             If lID > 0 Then
                 nImp = nImp + 1
+                If r(i).Diera Then
+                    nDierNove = nDierNove + 1
+                    If mod_12_TerminalPriprava.OznacNaKontrolu(lID, "v súbore z terminálu chýbalo predchádzajúce razenie") Then nOznac = nOznac + 1
+                End If
             ElseIf lID = 0 Then
                 nDup = nDup + 1
                 If Len(r(i).Overenie) > 0 And r(i).Overenie <> "unverified" Then
@@ -1096,6 +1137,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         Call mod_00_Common.SetNastavenie("TerminalPoslednePunchId", CStr(lMaxId), "Najvyššie punch_id z posledného importu z terminála")
     End If
     Pis rep, "Do fronty TerminalInbox: nových " & nImp & ", už existujúcich (external_id) " & nDup
+    If nDierNove > 0 Then Pis rep, "Na kontrolu označených " & nOznac & " z " & nDierNove & " nových razení s chýbajúcim predchodcom (vypíše ich kontrola pred uzávierkou)."
     If nOverZm > 0 Then Pis rep, "Overenie zariadenia sa zmenilo pri " & nOverZm & " už importovaných razeniach (vedúci ich potvrdil v termináli). Razenie ani výpočet sa nemenia."
     Pis rep, mod_12_TerminalPriprava.SpracujInbox()
     ' zneplatnenia, ktoré čakali na toto razenie (súbor voids_*.csv sa mohol importovať skôr)

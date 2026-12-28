@@ -1,9 +1,9 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.4.0
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
-' Stĺpce Overenie a ZariadenieID v TerminalInbox sa dopĺňajú jednorazovo za reláciu (1.2.0).
+' Stĺpce Overenie, ZariadenieID (1.2.0) a Kontrola (1.5.0) v TerminalInbox sa dopĺňajú jednorazovo za reláciu.
 Private mInboxPolia As Boolean
 
 '===============================================================================
@@ -51,6 +51,7 @@ Public Sub ZabezpecTabulky(ByRef db As DAO.Database)
         mInboxPolia = True
         If Not mod_00_Common.PoleExistujeDB(db, "TerminalInbox", "Overenie") Then db.Execute "ALTER TABLE TerminalInbox ADD COLUMN Overenie TEXT(12)", dbFailOnError
         If Not mod_00_Common.PoleExistujeDB(db, "TerminalInbox", "ZariadenieID") Then db.Execute "ALTER TABLE TerminalInbox ADD COLUMN ZariadenieID TEXT(40)", dbFailOnError
+        If Not mod_00_Common.PoleExistujeDB(db, "TerminalInbox", "Kontrola") Then db.Execute "ALTER TABLE TerminalInbox ADD COLUMN Kontrola TEXT(80)", dbFailOnError
     End If
     If Not mod_00_Common.TabulkaExistujeDB(db, "KonfiguraciaVerzie") Then
         db.Execute "CREATE TABLE KonfiguraciaVerzie (ID AUTOINCREMENT PRIMARY KEY, Verzia LONG, Vytvorene DATETIME, Autor TEXT(50), Obsah LONGTEXT, " & _
@@ -103,6 +104,19 @@ Public Function PrijmiRazenie(ByVal strExterneID As String, ByVal strOC As Strin
 Chyba:
     Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.PrijmiRazenie", "ERROR", Err.Description)
     PrijmiRazenie = -1
+End Function
+
+'-------------------------------------------------------------------------------
+' Označí prijaté razenie na kontrolu (napr. v súbore z terminálu chýbalo predchádzajúce razenie). Vypíše ho kontrola pred
+' uzávierkou. Vráti True, ak sa značka uložila.
+'-------------------------------------------------------------------------------
+Public Function OznacNaKontrolu(ByVal lID As Long, ByVal strDovod As String) As Boolean
+    On Error GoTo Chyba
+    CurrentDb.Execute "UPDATE TerminalInbox SET Kontrola = " & mod_00_Common.SqlText(Left$(strDovod, 80)) & " WHERE ID = " & lID & ";", dbFailOnError
+    OznacNaKontrolu = True
+    Exit Function
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.OznacNaKontrolu", "ERROR", Err.Description)
 End Function
 
 '-------------------------------------------------------------------------------
@@ -260,6 +274,17 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
             rs.MoveNext
         Loop
         rs.Close
+        If mod_00_Common.PoleExistujeDB(db, "TerminalInbox", "Kontrola") Then
+            Set rs = db.OpenRecordset("SELECT T.CasRazenia, T.Kontrola FROM TerminalInbox AS T INNER JOIN DochadzkaImport AS D ON T.ExterneID = D.ExterneID " & _
+                                      "WHERE T.Kontrola Is Not Null AND T.OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND " & strObdT & " AND " & _
+                                      mod_00_Common.SqlPlatne("D") & " ORDER BY T.CasRazenia;", dbOpenSnapshot)
+            Do While Not rs.EOF
+                nPoloziek = nPoloziek + 1
+                strOs = strOs & "  na kontrolu: razenie " & Format$(CDate(rs!CasRazenia), "yyyy\-mm\-dd hh:nn") & " (" & CStr(rs!Kontrola) & ")" & vbCrLf
+                rs.MoveNext
+            Loop
+            rs.Close
+        End If
         n = DCount("*", "TerminalInbox", "Stav IN ('NOVE','CHYBA') AND OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND " & strObd)
         If n > 0 Then
             nPoloziek = nPoloziek + n

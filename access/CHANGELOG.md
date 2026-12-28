@@ -1,5 +1,11 @@
 # Dochádzka – zmeny
 
+## Balík 2.19.2
+- **Import z terminálu pri diere v reťazi** (`mod_19_TerminalImport` 1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa už nezastaví. Razenie sa prijme a označí na kontrolu, ako hovorí `contract/CHANGELOG.md` (1.0.1). Import naďalej zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.5.0): vypíše aj razenia „na kontrolu“. V tabuľke `TerminalInbox` pribudne stĺpec `Kontrola` (doplní sa sám pri prvom použití).
+- **Pozor:** diera znamená, že súbor nie je úplný. Pred uzávierkou overte v termináli, či chýbajúce razenie nepatrí do toho istého mesiaca.
+- **Neoverené v skutočnom Accesse.** Skúška na kópii: zo súboru exportu vymažte jeden prostredný riadok jedného používateľa a upravte pätičku (`rows` a `sha256`); import hlási `SKONTROLUJTE`, razenia prijme a kontrola pred uzávierkou ich vypíše. Súbor s upraveným časom razenia sa stále zastaví.
+
 ## Balík 2.19.1
 - **Vyradený zamestnanec v klientovi** (`mod_22_KlientRazenia` 1.1.1): príjem odmietne razenie, ktorého deň je v deň `VyradenyOd` alebo po ňom (dôvod `VYRADENÝ`, súbor ide do `chybne`). Doteraz ho prijal. Razenia spred vyradenia sa prijmú ako predtým. Po oprave dátumu vyradenia sa súbor dá vrátiť do `prijem`.
 - **Neoverené v skutočnom Accesse.** Skúška na kópii: vyraďte skúšobného zamestnanca od dneška, v klientovi zapíšte razenie a spustite príjem s `KlientAjDnesne` = 1: odmietnuté s dôvodom `VYRADENÝ`; razenie so včerajším časom sa prijme.

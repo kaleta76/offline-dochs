@@ -65,6 +65,8 @@ export interface KioskDeviceControls extends KioskDevice {
    * o nový párovací kód. Funguje len vo fáze „revoked“. Fronta razení ostáva. Vráti false, ak sa kľúč nepodarilo vymeniť.
    */
   repair: () => Promise<boolean>;
+  /** Server povedal, že karta neplatí: zoznam kariet sa stiahne hneď, nie až o REFRESH_MS. */
+  refreshCards: () => void;
 }
 
 /** Odstup ďalšieho pokusu po `failures` po sebe idúcich zlyhaniach: 3 s, 6 s, 12 s … najviac 60 s. */
@@ -291,7 +293,7 @@ export function useKioskDevice(): KioskDeviceControls {
     }
   }, []);
 
-  // Server odmietol razenie pre kartu: zoznam kariet sa obnoví hneď, nie až o REFRESH_MS.
+  // Server odmietol kartu (pri priložení alebo pri razení): zoznam kariet sa obnoví hneď, nie až o REFRESH_MS.
   const refreshCards = useCallback(() => {
     if (running.current) cardsStale.current = true;
     else void checkRef.current();
@@ -303,5 +305,5 @@ export function useKioskDevice(): KioskDeviceControls {
     return startKioskSync(() => keyRef.current, { onCardRejected: refreshCards });
   }, [state.key, revoked, refreshCards]);
 
-  return useMemo(() => ({ ...state, repair }), [state, repair]);
+  return useMemo(() => ({ ...state, repair, refreshCards }), [state, repair, refreshCards]);
 }

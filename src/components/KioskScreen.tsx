@@ -444,7 +444,20 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
         fetchApproval(fp, n);
         // Posledné razenie a to, či má držiteľ PIN, sú len informácie navyše: bez servera sa nezobrazia a tlačidlá fungujú tak či tak.
         void kioskTap(d.key, fp).then((tap) => {
-          if (n !== seq.current || !tap.ok || !tap.value.known) return;
+          if (!tap.ok) return;
+          if (!tap.value.known) {
+            // Server kartu už nepozná (napr. ju správca zrušil): kópia zoznamu je stará. Obnoví sa hneď a tlačidlá zmiznú.
+            d.refreshCards();
+            if (n !== seq.current) return;
+            const { claimCode, expiresAt } = tap.value;
+            setScreen((s) =>
+              s.kind === "known" && s.fp === fp
+                ? { kind: "unknown", claimCode, expiresAt, short }
+                : s,
+            );
+            return;
+          }
+          if (n !== seq.current) return;
           const { lastPunch: last, hasPin } = tap.value;
           setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
         });

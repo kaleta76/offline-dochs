@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.0.0
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -17,7 +17,7 @@ Option Explicit
 ' - OtvorOknoUzavierky      : Otvorí okno pre zadaný mesiac.
 ' - Uz_ObnovUI()            : Znova načíta zoznam zamestnancov a súhrn.
 ' - Uz_MesPredUI / Uz_MesDalsiUI / Uz_OznacVsetkychUI / Uz_ZrusOznacenieUI : Ovládanie zoznamu.
-' - Uz_UzavriUI()           : Uzavrie mesiac označeným zamestnancom.
+' - Uz_UzavriUI()           : Uzavrie mesiac označeným zamestnancom. Od 1.1.0 najprv ukáže razenia na kontrolu a HR ich musí potvrdiť.
 ' - Uz_OtvorMesiacUI()      : Znova otvorí uzavretý mesiac označeným zamestnancom (dôvod je povinný).
 ' - Uz_OveritUI() / Uz_OveritVsetkoUI() : Kontrola integrity uzavretých mesiacov.
 ' - Uz_ZavriUI / Uz_PoZatvoreniUI : Zatvorenie okna.
@@ -257,6 +257,7 @@ Public Function Uz_UzavriUI() As Boolean
     On Error GoTo Chyba
     Dim frm As Form, lRok As Long, lMes As Long, vOC As Variant, v As Variant, strPotv As String, strPozn As String
     Dim nOk As Long, nChyb As Long, strChyby As String, strE As String, nAno As Long, nNav As Long, strUpoz As String, n As Long
+    Dim strKontrola As String, nKontrola As Long, strSubor As String
 
     Set frm = Forms(FRM_UZ)
     If Not ZvolenyMesiac(frm, lRok, lMes) Then Exit Function
@@ -280,6 +281,17 @@ Public Function Uz_UzavriUI() As Boolean
         Exit Function
     End If
     strPozn = Trim$(CStr(Nz(frm!txtUzDovod.Value, "")))
+
+    ' neoverené a odložené razenia, razenia mimo dochádzky, dni s dvomi zdrojmi: HR ich pred uzavretím potvrdí
+    strKontrola = mod_12_TerminalPriprava.KontrolaPredUzavierkou(lRok, lMes, vOC, nKontrola)
+    If nKontrola > 0 Then
+        strSubor = CurrentProject.Path & "\kontrola_pred_uzavierkou_" & Format$(lRok, "0000") & Format$(lMes, "00") & ".txt"
+        Call mod_00_Common.UlozUTF8Sustor(strSubor, "Kontrola pred uzávierkou " & lMes & "/" & lRok & ", " & Format$(Now, "yyyy\-mm\-dd hh:nn") & vbCrLf & vbCrLf & strKontrola)
+        If MsgBox("Pred uzavretím skontrolujte " & nKontrola & " položiek:" & vbCrLf & vbCrLf & Left$(strKontrola, 500) & IIf(Len(strKontrola) > 500, "...", "") & vbCrLf & vbCrLf & _
+                  "Celý zoznam: " & strSubor & vbCrLf & vbCrLf & "Skontrolovali ste ich a potvrdzujete, že sa majú započítať tak, ako sú?", _
+                  vbExclamation + vbYesNo + vbDefaultButton2, NADPIS_MSG) <> vbYes Then Exit Function
+        Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "INFO", "Kontrola pred uzávierkou " & lMes & "/" & lRok & " potvrdená, položiek " & nKontrola & ", potvrdil " & mod_00_Common.Uzivatel())
+    End If
 
     For Each v In vOC
         nAno = nAno + mod_09_AutoOprava.PocetAnomalii(CInt(lRok), CInt(lMes), CStr(v), "CHYBA")

@@ -1,14 +1,14 @@
 {
-  "balik": "1.0.3",
-  "vytvorene": "2026-12-01 13:22:27",
+  "balik": "1.0.4",
+  "vytvorene": "2026-12-28 03:24:40",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
     "kl_00_Spolocne": {
       "subor": "moduly/kl_00_Spolocne.bas",
-      "verzia": "1.0.3",
-      "sha256": "b921933cfbab2a5e4a374eadd955d77182ba478ca9522e0477ba6d9c29257258",
-      "obsah_sha256": "85946a281dd585c087876fa4ad7e007ca990cab95eb1201f4909acad4cc0189e"
+      "verzia": "1.0.4",
+      "sha256": "8f2973af4d34b3b43a3b389b4b8c0fda16f5c94527d2ed8437c4eae880f16c7f",
+      "obsah_sha256": "fafce949a2847f3d141bd30805c4f6dfdd7c5ac84a6a539adea4a1d9056c554f"
     },
     "kl_01_Identita": {
       "subor": "moduly/kl_01_Identita.bas",
@@ -18,9 +18,9 @@
     },
     "kl_02_Protokol": {
       "subor": "moduly/kl_02_Protokol.bas",
-      "verzia": "1.0.0",
-      "sha256": "a694aee44d02c06aae0a2b99b9d49cf1e5f7ffba3c3e8bf449151f7f7753b8ee",
-      "obsah_sha256": "e9a8dbe9f0202a2c2630e7610f309968bb16d14a56f1e4afb2f8791779ea3edf"
+      "verzia": "1.1.0",
+      "sha256": "d96b09668e367997fd64f12508f2adfffc23b710d39363b1f2a653dec60a59f5",
+      "obsah_sha256": "3650839ee52ccf35f5fb784919dc5e50ebc663708e5b2b36812f06a5aa21b3c7"
     },
     "kl_03_Fronta": {
       "subor": "moduly/kl_03_Fronta.bas",
@@ -30,9 +30,9 @@
     },
     "kl_04_Konfig": {
       "subor": "moduly/kl_04_Konfig.bas",
-      "verzia": "1.0.0",
-      "sha256": "f42eb231ad374a5129cc09b96b37395570799aaa8a99da51a2825e4deb2c8e62",
-      "obsah_sha256": "555b4cbedfa7aa83260a100348193dc22d89c5b2c4296fcb0053e1ada453211a"
+      "verzia": "1.1.0",
+      "sha256": "0e3a51012b02d4b816374b7fcf310be84b73522375651cb1f1b80616ab4f3c06",
+      "obsah_sha256": "2d59c9b001ec646ab3576c990f5b62e3ac33e22c0986ece707f29af727f88ceb"
     },
     "kl_05_Razenie": {
       "subor": "moduly/kl_05_Razenie.bas",
@@ -54,9 +54,9 @@
     },
     "kl_08_Samotest": {
       "subor": "moduly/kl_08_Samotest.bas",
-      "verzia": "1.0.2",
-      "sha256": "ab2162fd4ce36bc1a1dd6bb95b88dee9ac5ff79ce1f71cbe691ff2ec344c4ec8",
-      "obsah_sha256": "b1b7776ef9af0eb43e1a4acde40786197ce06ab0cc13c949cbf3e45d6011033f"
+      "verzia": "1.0.3",
+      "sha256": "1e0f8cc930db76cbea45e793fc9d097fbdac4384d74ab5f9125a29f31c746b12",
+      "obsah_sha256": "927568e666c2d1bd90304a24c31286dd4de781f4d6ad628fa692afc5f9537138"
     }
   }
 }

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.0.1
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -26,7 +26,12 @@ Option Explicit
 '        KlientRazenia.Poznamka a v reporte). Počíta sa ako ostatné. Odmietnutý súbor ide do chybne s dôvodom a dá sa po oprave
 '        (napr. doplnení LoginAD) vrátiť do prijem.
 '
+'        ODLOŽENÉ RAZENIE (1.1.0): odlozene=1 hovorí len klient, čas razenia sa pri ňom nedá overiť časom súboru. Ak súbor vznikol neskôr
+'        než dovoľuje KlientMaxOdchylkaMin, razenie sa započíta, ale ako NEOVERENÉ, a HR ho potvrdí pred uzávierkou mesiaca.
+'        KÓDY (1.1.0): prijme sa každý kód, ktorý je v TerminalMapaKodov (aj vlastné tlačidlá HR), nie len pevný zoznam.
+'
 '        Prevod na prerušenia a smer Z/K robí mod_19_TerminalImport.PrevedRazeniaKlienta (to isté párovanie ako pri termináli).
+'        Po zápise sa celý deň spáruje znova aj s razeniami z terminálu a kiosku (PreparujDni), takže na poradí príjmu nezáleží.
 '        Súbor prijatý skôr (rovnaké id) sa nevloží druhýkrát.
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
@@ -35,6 +40,7 @@ Option Explicit
 ' - PripravPriecinky()                       : Vytvorí podpriečinky v KlientPriecinok; vráti text s odporúčanými právami.
 ' - PrijmiKlientskeRazenia(nanecisto)        : Skontroluje a prevezme súbory z prijem; vráti textový report.
 ' - GenerujKonfiguraciuKlienta()             : Zapíše konfiguracia\klient_konfig.txt (tlačidlá podľa číselníka prerušení).
+' - PocetCakajucichSuborov(rok, mesiac)       : Koľko súborov z daného mesiaca čaká v prijem (kontrola pred uzávierkou).
 ' - UkazVlastnika(cesta)                     : Pomôcka: ako Windows ukazuje vlastníka súboru (na zistenie, či sedí s prihlasovacím menom).
 '===============================================================================
 
@@ -42,7 +48,6 @@ Private Const MAX_BAJTOV As Long = 2048
 Private Const NEDOKONCENY_SEK As Long = 300
 Private Const HLAVICKA_RZN As String = "DOCHSRZN;1"
 Private Const KONIEC_RZN As String = "#END"
-Private Const KODY_RZN As String = "|WORK|DOCTOR|TRIP|FAMILY|LEAVE|SICK|PRIV|ERRAND|"
 
 Private Type TKlient
     Subor As String           ' názov súboru
@@ -85,10 +90,17 @@ End Sub
 Public Sub ZabezpecTabulky(ByRef db As DAO.Database)
     If Not mod_00_Common.TabulkaExistujeDB(db, "KlientRazenia") Then
         db.Execute "CREATE TABLE KlientRazenia (ID AUTOINCREMENT PRIMARY KEY, PrijateKedy DATETIME, Subor TEXT(120), ExterneID TEXT(40), " & _
-                   "OsobneCislo TEXT(20), LoginWindows TEXT(64), Pocitac TEXT(63), Kod TEXT(12), Smer TEXT(3), CasRazenia DATETIME, " & _
+                   "OsobneCislo TEXT(20), LoginWindows TEXT(64), Pocitac TEXT(63), Kod TEXT(20), Smer TEXT(3), CasRazenia DATETIME, " & _
                    "CasUtc TEXT(20), Odlozene YESNO, Overenie TEXT(12), Stav TEXT(12), Poznamka TEXT(255), Vlastnik TEXT(100))", dbFailOnError
         db.Execute "CREATE INDEX idxKR_ExterneID ON KlientRazenia (ExterneID)", dbFailOnError
         db.Execute "CREATE INDEX idxKR_Stav ON KlientRazenia (Stav)", dbFailOnError
+    ElseIf db.TableDefs("KlientRazenia").Fields("Kod").Size < 20 Then
+        ' vlastné kódy tlačidiel majú až 20 znakov (1.1.0); ak sa pole nedá rozšíriť, kód sa v zázname skráti a príjem pokračuje
+        On Error Resume Next
+        db.Execute "ALTER TABLE KlientRazenia ALTER COLUMN Kod TEXT(20)", dbFailOnError
+        If Err.Number <> 0 Then Call mod_00_Common.ZapisLog("mod_22_KlientRazenia.ZabezpecTabulky", "WARN", "Pole Kod sa nepodarilo rozšíriť: " & Err.Description)
+        db.TableDefs.Refresh
+        On Error GoTo 0
     End If
 End Sub
 
@@ -402,8 +414,7 @@ Private Function RozoberObsah(ByRef b() As Byte, ByVal lN As Long, ByVal strNazo
     If Not PlatnyText(CStr(dic("oc")), 1, 20, "") Then RozoberObsah = "oc má byť 1 až 20 písmen alebo číslic": Exit Function
     If Not PlatnyText(CStr(dic("login")), 1, 64, "._-") Then RozoberObsah = "login má neplatné znaky alebo dĺžku": Exit Function
     If Not PlatnyText(CStr(dic("pc")), 1, 63, "._-") Then RozoberObsah = "pc má neplatné znaky alebo dĺžku": Exit Function
-    If Not PlatnyText(CStr(dic("kod")), 1, 20, "") Then RozoberObsah = "kód má neplatné znaky": Exit Function
-    If InStr(1, KODY_RZN, "|" & CStr(dic("kod")) & "|", vbBinaryCompare) = 0 Then RozoberObsah = "kód '" & CStr(dic("kod")) & "' nie je zo zoznamu WORK, DOCTOR, TRIP, FAMILY, LEAVE, SICK, PRIV, ERRAND": Exit Function
+    If Not mod_19_TerminalImport.JeTvarKodu(CStr(dic("kod"))) Then RozoberObsah = "kód má byť 1 až 20 veľkých písmen, číslic alebo podčiarkovníkov a začínať písmenom": Exit Function
     If StrComp(CStr(dic("smer")), "IN", vbBinaryCompare) <> 0 And StrComp(CStr(dic("smer")), "OUT", vbBinaryCompare) <> 0 Then RozoberObsah = "smer musí byť IN alebo OUT": Exit Function
     If StrComp(CStr(dic("odlozene")), "0", vbBinaryCompare) <> 0 And StrComp(CStr(dic("odlozene")), "1", vbBinaryCompare) <> 0 Then RozoberObsah = "odlozene musí byť 0 alebo 1": Exit Function
     If Not JeVerzia(CStr(dic("klient"))) Then RozoberObsah = "klient má neplatnú verziu": Exit Function
@@ -647,9 +658,16 @@ Private Sub PripravSubor(ByRef r As TKlient, ByVal strPrijem As String, ByVal st
                 If Abs(lRozdiel) > mMaxOdchylkaMin Then Call Neoverene(r, "čas razenia sa líši od času vytvorenia súboru o " & Abs(lRozdiel) & " min")
             Else
                 If lRozdiel < -mMaxOdchylkaMin Then Call Neoverene(r, "odložené razenie je novšie než súbor o " & Abs(lRozdiel) & " min")
-                If lRozdiel > mMaxOdlozenieDni * 1440 Then Call Neoverene(r, "odložené razenie je staré " & (lRozdiel \ 1440) & " dní")
+                If lRozdiel > mMaxOdlozenieDni * 1440 Then
+                    Call Neoverene(r, "odložené razenie je staré " & (lRozdiel \ 1440) & " dní")
+                ElseIf lRozdiel > mMaxOdchylkaMin Then
+                    ' "odložené" tvrdí len klient; skutočný čas razenia potvrdí HR pred uzávierkou
+                    Call Neoverene(r, "odložené razenie, na server prišlo o " & lRozdiel & " min neskôr")
+                End If
             End If
         End If
+    ElseIf r.Odlozene Then
+        Call Neoverene(r, "odložené razenie (kontrola času je vypnutá)")
     End If
 
     ' razenia dnešného dňa čakajú: párovanie príchodu, obeda a odchodu potrebuje celý deň
@@ -660,11 +678,7 @@ Private Sub PripravSubor(ByRef r As TKlient, ByVal strPrijem As String, ByVal st
         End If
     End If
 
-    ' razenie za deň, ktorý sa už prevzal: poradie (obed alebo odchod) sa mohlo posunúť, treba skontrolovať
-    If DCount("*", "KlientRazenia", "OsobneCislo = " & mod_00_Common.SqlText(r.Osc) & " AND Stav = 'PRIJATE' AND CasRazenia >= " & _
-              mod_00_Common.SqlDatum(Int(r.Lokalny)) & " AND CasRazenia < " & mod_00_Common.SqlDatum(Int(r.Lokalny) + 1)) > 0 Then
-        Call Neoverene(r, "doručené po prevzatí razení toho dňa, skontrolujte poradie v editore dňa")
-    End If
+    ' razenie za deň, ktorý sa už prevzal, nie je problém: celý deň sa po zápise spáruje znova (mod_19_TerminalImport.PreparujDni)
     r.Stav = "PRIJATE"
 End Sub
 
@@ -679,12 +693,13 @@ Private Sub ZapisKlientRazenia(ByRef db As DAO.Database, ByRef r As TKlient, ByV
     If Len(r.Osc) > 0 Then rs!OsobneCislo = Left$(r.Osc, 20)
     If Len(r.LoginWin) > 0 Then rs!LoginWindows = Left$(r.LoginWin, 64)
     If Len(r.Pocitac) > 0 Then rs!Pocitac = Left$(r.Pocitac, 63)
-    If Len(r.Kod) > 0 Then rs!Kod = Left$(r.Kod, 12)
+    If Len(r.Kod) > 0 Then rs!Kod = Left$(r.Kod, CLng(rs.Fields("Kod").Size))
     If Len(r.Smer) > 0 Then rs!Smer = Left$(r.Smer, 3)
     If r.Lokalny > 0 Then rs!CasRazenia = r.Lokalny
     If Len(r.CasUtc) > 0 Then rs!CasUtc = Left$(r.CasUtc, 20)
     rs!Odlozene = r.Odlozene
-    rs!Overenie = Left$(r.Overenie, 12)
+    ' odmietnuté razenie sa do dochádzky nedostalo, overenie preň nemá zmysel (N7)
+    If strStav = "PRIJATE" Then rs!Overenie = Left$(r.Overenie, 12)
     rs!Stav = Left$(strStav, 12)
     If Len(r.Poznamka) > 0 Then rs!Poznamka = Left$(r.Poznamka, 255)
     If Len(r.Vlastnik) > 0 Then rs!Vlastnik = Left$(r.Vlastnik, 100)
@@ -826,7 +841,7 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
     If nBezPresunu > 0 Then Pis rep, "UPOZORNENIE: " & nBezPresunu & " súborov sa nepodarilo presunúť (práva na priečinky spracovane a chybne?). Pri ďalšom behu sa rozpoznajú ako duplicity."
     If nVlastnikNezist > 0 Then Pis rep, "UPOZORNENIE: vlastníka sa nepodarilo zistiť pri " & nVlastnikNezist & " súboroch (pozri UkazVlastnika). Ak sa to opakuje, nastavte KlientKontrolaVlastnika = VYPNUTE."
     If nNeov > 0 Then
-        Pis rep, "NEOVERENÉ razenia (počítajú sa, ale skontrolujte ich pred uzávierkou mesiaca):"
+        Pis rep, "NEOVERENÉ razenia (počítajú sa, HR ich potvrdí pred uzávierkou mesiaca):"
         kolko = 0
         For i = 0 To nSub - 1
             If r(i).Stav = "PRIJATE" And r(i).Overenie = "unverified" Then
@@ -852,7 +867,7 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
         If kolko > 20 Then Pis rep, "  ... ďalších " & (kolko - 20)
     End If
     If bNanecisto Then
-        Pis rep, "Prehľad prevodu (poradie: súbor):"
+        Pis rep, "Prehľad prevodu (poradie: súbor; len zo súborov klientov, naostro sa deň spáruje aj s razeniami z terminálu a kiosku):"
         kolko = 0
         For i = 0 To nSub - 1
             If r(i).Stav = "PRIJATE" Then
@@ -873,6 +888,22 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
 Chyba:
     PrijmiKlientskeRazenia = rep & "CHYBA príjmu: " & Err.Number & " " & Err.Description
     Call mod_00_Common.ZapisLog("mod_22_KlientRazenia.PrijmiKlientskeRazenia", "ERROR", Err.Description)
+End Function
+
+' Počet súborov .rzn v priečinku prijem s razením z daného mesiaca (podľa názvu súboru). 0 aj vtedy, keď klient nie je nastavený.
+Public Function PocetCakajucichSuborov(ByVal lRok As Long, ByVal lMes As Long) As Long
+    Dim strZaklad As String, strNazov As String
+    On Error GoTo Chyba
+    strZaklad = ZakladPriecinok()
+    If Len(strZaklad) = 0 Then Exit Function
+    strNazov = Dir(strZaklad & "\prijem\" & Format$(lRok, "0000") & Format$(lMes, "00") & "*.rzn")
+    Do While Len(strNazov) > 0
+        PocetCakajucichSuborov = PocetCakajucichSuborov + 1
+        strNazov = Dir
+    Loop
+    Exit Function
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_22_KlientRazenia.PocetCakajucichSuborov", "WARN", "Priečinok prijem nie je dostupný: " & Err.Description)
 End Function
 
 '===============================================================================
@@ -919,8 +950,9 @@ Public Function GenerujKonfiguraciuKlienta() As String
                               "ORDER BY TerminalPoradie, Cislo;", dbOpenSnapshot)
     Do While Not rs.EOF
         c = CLng(Nz(rs!Cislo, 0))
-        If dicKod.Exists(c) Then
-            strKod = CStr(dicKod(c))
+        strKod = ""
+        If dicKod.Exists(c) Then strKod = CStr(dicKod(c))
+        If mod_19_TerminalImport.JeTvarKodu(strKod) And strKod <> "WORK" Then
             strText = Replace(mod_10_Konfiguracia.TextTlacidla(CStr(Nz(rs!TerminalText, "")), CStr(Nz(rs!Nazov, ""))), ";", ",")
             strText = Left$(strText, 24)
             strIkona = LCase$(Trim$(CStr(Nz(rs!TerminalIkona, ""))))
@@ -942,7 +974,7 @@ Public Function GenerujKonfiguraciuKlienta() As String
     End If
     Call mod_00_Common.UlozUTF8Sustor(strCesta & "\klient_konfig.txt", s)
     GenerujKonfiguraciuKlienta = "Konfigurácia klienta uložená: " & strCesta & "\klient_konfig.txt (tlačidiel prerušení: " & n & ")." & _
-        IIf(nBezKodu > 0, vbCrLf & "UPOZORNENIE: prerušenia " & Trim$(strBezKodu) & " majú tlačidlo, ale chýba im kód v TerminalMapaKodov, v klientovi nebudú.", "")
+        IIf(nBezKodu > 0, vbCrLf & "UPOZORNENIE: prerušenia " & Trim$(strBezKodu) & " majú tlačidlo, ale nemajú platný kód v TerminalMapaKodov, v klientovi nebudú.", "")
     Exit Function
 Chyba:
     GenerujKonfiguraciuKlienta = "CHYBA konfigurácie klienta: " & Err.Number & " " & Err.Description

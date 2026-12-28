@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.0.2
+'@Verzia 1.0.3
 Option Compare Database
 Option Explicit
 
@@ -196,7 +196,7 @@ End Sub
 ' tlačidlá KOD=text oddelené |, odchod_bez_dovodu, vytvorene, čísla preskočených riadkov.
 Private Sub TestKonfigu()
     Call Pis("--- konfigurácia: rozbor klient_konfig.txt")
-    Call OverKonfig("vzor", "DOCHSKLIENT;1~vytvorene=2026-11-15T08:00:00~odchod_bez_dovodu=OBED~tlacidlo=1;DOCTOR;Lekár;stethoscope~tlacidlo=2;TRIP;Služobne;briefcase~tlacidlo=3;NIECO;Neznámy kód;x~tlacidlo=4;FAMILY;Tento text je dlhší než dvadsaťštyri znakov;x~tlacidlo=5;PRIV~buduci_kluc=hodnota~riadok bez rovnitka~tlacidlo=6;DOCTOR;Lekár druhýkrát;x~tlacidlo=7;ERRAND;Pochôdzka;~tlacidlo=x;SICK;Choroba;x~tlacidlo=8;WORK;Práca;x~#END~", _
+    Call OverKonfig("vzor", "DOCHSKLIENT;1~vytvorene=2026-11-15T08:00:00~odchod_bez_dovodu=OBED~tlacidlo=1;DOCTOR;Lekár;stethoscope~tlacidlo=2;TRIP;Služobne;briefcase~tlacidlo=3;nieco;Neznámy kód;x~tlacidlo=4;FAMILY;Tento text je dlhší než dvadsaťštyri znakov;x~tlacidlo=5;PRIV~buduci_kluc=hodnota~riadok bez rovnitka~tlacidlo=6;DOCTOR;Lekár druhýkrát;x~tlacidlo=7;ERRAND;Pochôdzka;~tlacidlo=x;SICK;Choroba;x~tlacidlo=8;WORK;Práca;x~#END~", _
         4, "DOCTOR=Lekár|TRIP=Služobne|DOCTOR=Lekár druhýkrát|ERRAND=Pochôdzka", "OBED", "2026-11-15T08:00:00", "6,7,8,10,13,14")
     Call OverKonfig("bez tlačidiel", "DOCHSKLIENT;1~vytvorene=2026-11-15T08:00:00~odchod_bez_dovodu=ODCHOD~#END~", 0, "", "ODCHOD", "2026-11-15T08:00:00", "")
     Call OverKonfig("len hlavička a koniec, bez posledného konca riadka", "DOCHSKLIENT;1~#END", 0, "", "OBED", "", "")
@@ -205,6 +205,7 @@ Private Sub TestKonfigu()
     Call OverKonfig("text presne 24 znakov", "DOCHSKLIENT;1~tlacidlo=1;LEAVE;123456789012345678901234;~tlacidlo=2;LEAVE;1234567890123456789012345;~#END~", 1, "LEAVE=123456789012345678901234", "OBED", "", "3")
     Call OverKonfig("najviac 12 tlačidiel", "DOCHSKLIENT;1~tlacidlo=1;DOCTOR;A1;~tlacidlo=2;DOCTOR;A2;~tlacidlo=3;DOCTOR;A3;~tlacidlo=4;DOCTOR;A4;~tlacidlo=5;DOCTOR;A5;~tlacidlo=6;DOCTOR;A6;~tlacidlo=7;DOCTOR;A7;~tlacidlo=8;DOCTOR;A8;~tlacidlo=9;DOCTOR;A9;~tlacidlo=10;DOCTOR;A10;~tlacidlo=11;DOCTOR;A11;~tlacidlo=12;DOCTOR;A12;~tlacidlo=13;DOCTOR;A13;~tlacidlo=14;TRIP;A14;~#END~", _
         12, "DOCTOR=A1|DOCTOR=A2|DOCTOR=A3|DOCTOR=A4|DOCTOR=A5|DOCTOR=A6|DOCTOR=A7|DOCTOR=A8|DOCTOR=A9|DOCTOR=A10|DOCTOR=A11|DOCTOR=A12", "OBED", "", "")
+    Call OverKonfig("vlastné kódy HR", "DOCHSKLIENT;1~tlacidlo=1;LUNCH;Obed;x~tlacidlo=2;NEPLATENE_2;Neplatené voľno;x~tlacidlo=3;WORK;Práca;x~tlacidlo=4;2KURZ;Kurz;x~tlacidlo=5;KURZ-3;Kurz;x~tlacidlo=6;ABCDEFGHIJKLMNOPQRSTU;Dlhý;x~#END~", 2, "LUNCH=Obed|NEPLATENE_2=Neplatené voľno", "OBED", "", "4,5,6,7")
     Call OverKonfig("zlá hlavička", "DOCHSKLIENT;2~tlacidlo=1;DOCTOR;Lekár;x~#END~", -1, "", "", "", "")
     Call OverKonfig("hlavička malými písmenami", "dochsklient;1~#END~", -1, "", "", "", "")
     Call OverKonfig("bez konca (nedopísaný súbor)", "DOCHSKLIENT;1~tlacidlo=1;DOCTOR;Lekár;x~", -1, "", "", "", "")
@@ -251,7 +252,7 @@ Private Sub TestStavuDna()
     Call OverStav("rozhoduje utc, nie poradie v zozname", "2026-11-03T10:30:05;2026-11-03T11:30:05;WORK;OUT|2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN", "MIMO;11:30", "", "Mimo práce od 11:30")
     Call OverStav("zmena času: rozhoduje utc", "2026-10-25T00:50:00;2026-10-25T02:50:00;WORK;IN|2026-10-25T01:10:00;2026-10-25T02:10:00;WORK;OUT", "MIMO;02:10", "", "Mimo práce od 02:10")
     Call OverStav("rovnaké utc: neskoršie v zozname", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;OUT", "MIMO;07:31", "", "Mimo práce od 07:31")
-    Call OverStav("neplatné položky sa ignorujú", "nieco|2026-11-03T06:31:12;2026-11-03T07:31:12;NIECO;IN|2026-13-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;VON", "ZIADNE", "", "Dnes ešte bez razenia")
+    Call OverStav("neplatné položky sa ignorujú", "nieco|2026-11-03T06:31:12;2026-11-03T07:31:12;nieco;IN|2026-13-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;VON", "ZIADNE", "", "Dnes ešte bez razenia")
 
     Call Pis("--- razenie: otázky pred razením")
     Call OverOtazku("prvý príchod", "", "WORK", "IN", "2026-11-03T06:31:12", "")
@@ -278,7 +279,7 @@ Private Sub TestStavuDna()
     Call Pis("--- razenie: ostatné pravidlá")
     Call Zaznam(kl_05_Razenie.PlatnyPosun(60) And kl_05_Razenie.PlatnyPosun(120) And Not kl_05_Razenie.PlatnyPosun(0) And Not kl_05_Razenie.PlatnyPosun(180) And Not kl_05_Razenie.PlatnyPosun(-300), "posun oproti UTC: len 60 a 120 minút")
     Call Zaznam(kl_05_Razenie.PovoleneRazenie("WORK", "IN") And kl_05_Razenie.PovoleneRazenie("WORK", "OUT") And kl_05_Razenie.PovoleneRazenie("DOCTOR", "OUT") And _
-                Not kl_05_Razenie.PovoleneRazenie("DOCTOR", "IN") And Not kl_05_Razenie.PovoleneRazenie("NIECO", "OUT") And Not kl_05_Razenie.PovoleneRazenie("WORK", "VON"), "povolené dvojice kód/smer")
+                Not kl_05_Razenie.PovoleneRazenie("DOCTOR", "IN") And Not kl_05_Razenie.PovoleneRazenie("nieco", "OUT") And kl_05_Razenie.PovoleneRazenie("NEPLATENE_2", "OUT") And Not kl_05_Razenie.PovoleneRazenie("WORK", "VON"), "povolené dvojice kód/smer")
     Call Zaznam(kl_05_Razenie.NazovRazenia("WORK", "IN", "") = "Príchod" And kl_05_Razenie.NazovRazenia("WORK", "OUT", "") = "Odchod" And kl_05_Razenie.NazovRazenia("DOCTOR", "OUT", "Lekár") = "Lekár", "názvy razení pre zoznam Dnes")
 End Sub
 
@@ -338,11 +339,14 @@ Private Sub TestProtokolu()
     Call OverVektor("polnoc", "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9", "9000001", "test.zam1", "PC-TEST", "WORK", "OUT", "2026-01-01T00:30:00", "2025-12-31T23:30:00", 0, "1.0.0", _
         Array("DOCHSRZN;1", "id=0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9", "oc=9000001", "login=test.zam1", "pc=PC-TEST", "kod=WORK", _
               "smer=OUT", "cas=2026-01-01T00:30:00", "utc=2025-12-31T23:30:00", "odlozene=0", "klient=1.0.0", "#END"))
+    Call OverVektor("vlastny_kod", "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0FA", "9000001", "test.zam1", "PC-TEST", "NEPLATENE_2", "OUT", "2026-12-22T10:00:00", "2026-12-22T09:00:00", 0, "1.0.4", _
+        Array("DOCHSRZN;1", "id=0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0FA", "oc=9000001", "login=test.zam1", "pc=PC-TEST", "kod=NEPLATENE_2", _
+              "smer=OUT", "cas=2026-12-22T10:00:00", "utc=2026-12-22T09:00:00", "odlozene=0", "klient=1.0.4", "#END"))
 
     Call Pis("--- protokol: zlé vzory (kontrola ich musí odmietnuť)")
     Call OverZlyVzor("bez_konca", "#END~", "", "", "KONIEC")
     Call OverZlyVzor("hlavicka", "DOCHSRZN;1", "DOCHSRZN;2", "", "HLAVICKA")
-    Call OverZlyVzor("kod", "kod=WORK", "kod=NIECO", "", "HODNOTA")
+    Call OverZlyVzor("kod", "kod=WORK", "kod=nieco", "", "HODNOTA")
     Call OverZlyVzor("smer", "smer=IN", "smer=VON", "", "HODNOTA")
     Call OverZlyVzor("cas", "cas=2026-11-03T07:31:12", "cas=2026-13-03T07:31:12", "", "CAS")
     Call OverZlyVzor("utc_posun", "utc=2026-11-03T06:31:12", "utc=2026-11-03T04:31:12", "", "CAS")

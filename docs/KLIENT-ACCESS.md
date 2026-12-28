@@ -2,7 +2,7 @@
 
 Spôsob, ako zamestnanci razia príchody, odchody a prerušenia **priamo z Accessu na svojom pracovnom počítači**, bez webového terminálu a bez akéhokoľvek servera mimo organizácie. Je určený pre prostredie, kde sa smie používať len Access a Excel (pokyn č. 19/2015, pozri `docs/` v súkromných poznámkach a odpoveď SOC z 12. 11. 2026): všetko beží v infraštruktúre organizácie.
 
-> **Stav:** strana HR (balík 2.22.1) a klient `DochadzkaKlient.accdb` (balík 1.0.7, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne, HR 2.19.2 a klient 1.0.5 tam 28. 12. 2026 (okrem spresnenej otázky pri odchode bez príchodu); klient 1.0.7 a firemná sieť sú **neoverené**. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
+> **Stav:** strana HR (balík 2.23.2) a klient `DochadzkaKlient.accdb` (balík 1.0.8, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne, HR 2.19.2 a klient 1.0.5 tam 28. 12. 2026 (okrem spresnenej otázky pri odchode bez príchodu); klient 1.0.7 tam prešiel 28. 12. 2026; klient 1.0.8 (len poradie v zozname Dnes) a firemná sieť sú **neoverené**. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
 
 ## Rozhodnutia (12. 11. 2026)
 

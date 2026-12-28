@@ -1,6 +1,6 @@
 {
   "balik": "2.23.0",
-  "vytvorene": "2026-12-28 21:00:45",
+  "vytvorene": "2026-12-28 21:04:49",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -136,8 +136,8 @@
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",
       "verzia": "1.4.2",
-      "sha256": "79cbb9c9f7620d0c4469f5e2b807b9d81a0aae6d1840617587305da776fb7148",
-      "obsah_sha256": "6664f732cf8de76058434795e0a0193f862e06f8104d27e66db6169bd24edd94"
+      "sha256": "d4e673a1ef624e2025f7109af9127781c5962df29d4fd665adc9a803619f6339",
+      "obsah_sha256": "c490dc561a5d4c6f8a68e3d2d513c590cff89697662086b9013fe13be182bc4c"
     },
     "mod_21_RezimyVypoctu": {
       "subor": "moduly/mod_21_RezimyVypoctu.bas",

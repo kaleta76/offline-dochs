@@ -25,5 +25,11 @@ export function useKioskIdle(opts: {
     return () => clearTimeout(t);
   }, [touched, busy, enabled, showingResult, idleMs, resultMs]);
   const touch = useCallback(() => setTouched((n) => n + 1), []);
+  // Dotyk kdekoľvek na obrazovke je činnosť, nielen ťuknutie na tlačidlo: kto číta dlhý zoznam, nesmie o obrazovku prísť.
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener("pointerdown", touch, true);
+    return () => window.removeEventListener("pointerdown", touch, true);
+  }, [enabled, touch]);
   return { touch };
 }

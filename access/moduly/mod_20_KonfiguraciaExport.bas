@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_20_KonfiguraciaExport"
-'@Verzia 1.3.0
+'@Verzia 1.4.0
 Option Compare Database
 Option Explicit
 
@@ -448,23 +448,18 @@ Private Function SekciaKodyRazeni(ByRef db As DAO.Database) As String
     SekciaKodyRazeni = s
 End Function
 
-' Sviatky na rok a rok + 1 (pevné a pohyblivé podľa stĺpca Rok), rovnaký výber ako v NacitajKontextMesiaca.
+' Voľné dni - sviatky na rok a rok + 1, rovnaký výber ako v NacitajKontextMesiaca (mod_23_Sviatky). Sviatok, ktorý v danom roku
+' nie je voľný, sa neexportuje: terminál by ho inak počítal ako deň bez fondu. Príplatok terminál nepočíta, preto sa neposiela.
 Private Function SekciaSviatky(ByRef db As DAO.Database, ByVal iRok As Integer) As String
-    Dim rs As DAO.Recordset, dicSv As Object, k As Variant, r As Integer, bRok As Boolean, s As String, b As Boolean
+    Dim dicSv As Object, dicRok As Object, k As Variant, vSv As Variant, r As Integer, s As String, b As Boolean
     Set dicSv = CreateObject("Scripting.Dictionary")
-    If mod_00_Common.TabulkaExistujeDB(db, "Sviatky") Then
-        bRok = mod_00_Common.PoleExistujeDB(db, "Sviatky", "Rok")
-        For r = iRok To iRok + 1
-            Set rs = db.OpenRecordset("SELECT Den, Mesiac, Nazov FROM Sviatky" & IIf(bRok, " WHERE Rok IS NULL OR Rok = " & r, "") & ";", dbOpenSnapshot)
-            Do While Not rs.EOF
-                On Error Resume Next
-                dicSv(Format$(DateSerial(r, CLng(rs!Mesiac), CLng(rs!Den)), "yyyy-mm-dd")) = CStr(Nz(rs!Nazov, ""))
-                On Error GoTo 0
-                rs.MoveNext
-            Loop
-            rs.Close
-        Next r
-    End If
+    For r = iRok To iRok + 1
+        Set dicRok = mod_23_Sviatky.NacitajSviatky(db, r)
+        For Each k In dicRok.Keys
+            vSv = dicRok(k)
+            If CBool(vSv(SV_VOLNY)) Then dicSv(Format$(DateSerial(r, CLng(k) \ 100, CLng(k) Mod 100), "yyyy-mm-dd")) = CStr(vSv(SV_NAZOV))
+        Next k
+    Next r
     s = "  ""holidays"": [" & vbCrLf
     b = True
     For Each k In dicSv.Keys

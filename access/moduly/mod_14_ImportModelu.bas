@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_14_ImportModelu"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -195,7 +195,7 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
     On Error GoTo Chyba
     Dim db As DAO.Database, dbSrc As DAO.Database, wsp As DAO.Workspace
     Dim dicZdroj As Object, tdf As DAO.TableDef, v As Variant, p() As String
-    Dim lVerzia As Long, sb As String, strVys As String, lPrid As Long, lZdr As Long, lCelkom As Long
+    Dim lVerzia As Long, sb As String, strVys As String, lPrid As Long, lZdr As Long, lCelkom As Long, lUpr As Long
     Dim bTrans As Boolean, strNeznam As String, bChyba As Boolean
 
     If Len(strCesta) = 0 Then
@@ -293,6 +293,11 @@ Public Function ImportZoStarsejDatabazy(ByVal strCesta As String, Optional ByVal
                 sb = sb & p(0) & ": " & strVys & vbCrLf
                 Exit For
             Else
+                ' predvolené sviatky už v cieli existujú, preto sa úpravy HR (voľný deň, príplatok) prenášajú osobitne
+                If p(0) = "Sviatky" And iRezim = 1 And Not mod_18_Uzavierka.ExistujeUzavrety() Then
+                    lUpr = mod_23_Sviatky.PrenesUpravy(db, PREDPONA_LINKU & "Sviatky")
+                    If lUpr > 0 Then strVys = strVys & ", prenesené úpravy HR: " & lUpr
+                End If
                 lCelkom = lCelkom + lPrid
                 sb = sb & p(0) & ": " & lPrid & " z " & lZdr & " - " & strVys & vbCrLf
             End If

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.3.3
+'@Verzia 1.4.0
 Option Compare Database
 Option Explicit
 
@@ -265,6 +265,7 @@ Private Sub SeedPrerusenia()
     Riadok "KROK", "Pravidlá výpočtu", "V časti 2b nastavte razený obed (skutočný čas, najmenej alebo vždy presne zadané minúty), či odchod bez dôvodu z terminálu znamená obed alebo odchod, zaokrúhlenie prvého príchodu a posledného odchodu a kam sa dopĺňa zabudnuté razenie. Razený obed (najmenej alebo vždy presne) sa upraví len v dni, keď práca spolu s obedom dosiahne limit Obed od z časti 2 (predvolene 360 minút, teda od 6:00 vrátane); kratšia zmena nárok na prestávku nemá a obed sa počíta skutočným časom. Tlačidlá Predvoľba len vyplnia polia; uložíte ich tlačidlom Uložiť pravidlá. Predvolené hodnoty dávajú doterajší výpočet; uzavreté mesiace sa neprepočítajú."
     Riadok "KROK", "Časový profil strediska", "V časti 3 nastavte základný čas, pružný čas ráno a popoludní, službu cestou a obedné okno (od {-} do, trvanie v minútach). Uložte tlačidlom Uložiť časový profil strediska."
     Riadok "KROK", "Pracovné fondy a pravidlá prerušení", "Tlačidlo Pracovné fondy... otvorí editor fondov (dĺžka dňa, pružný čas, rôzne dni v týždni), tlačidlo Pravidlá prerušení... editor pravidiel, napríklad obed najskôr o 11:00 a najdlhšie 30 minút. V oboch oknách môžete vybrať zamestnanca, pozrieť históriu verzií (platné od mesiaca), zistiť, kto nastavenie používa, a použiť predvolené hodnoty."
+    Riadok "MOZNOST", "Sviatky", "Tlačidlo Sviatky... otvorí zoznam sviatkov zvoleného roka. Pri každom dni sú dve oddelené vlastnosti: voľný deň (denný fond 0) a príplatok za sviatok. Bez úpravy platí zákon, napríklad 8. 5. a 15. 9. 2026 sú pracovné dni s príplatkom. Úprava platí len pre zvolený rok a neprepíše ju ani doplnenie konfigurácie, ani import. V mesiaci, ktorý má niekto uzavretý, sa sviatok zmeniť nedá."
     Riadok "TIP", "Komu sa fond a pravidlá priraďujú", "Editory menia číselníky. Ktorý zamestnanec má ktorý fond a ktorú šablónu pravidiel, nastavíte na karte 2 Zamestnanci, aj pre vybranú skupinu."
     Riadok "TIP", "Kedy to robiť", "Stačí raz pred prvým výpočtom, potom len pri zmene pravidiel. Zmena parametrov sa prejaví pri novom prepočte (karta 6)."
     Riadok "TIP", "Súvis s terminálom", "Kódy začiatku a konca prerušení sa exportom (karta 7) dostanú do konfigurácie terminálu. Musia sa zhodovať s kódmi, ktoré terminál pípa."

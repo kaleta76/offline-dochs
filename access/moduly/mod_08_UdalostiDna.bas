@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.5.1
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -81,7 +81,8 @@ End Type
 Public Type TKontextMesiaca
     Fond(1 To 31) As Long     ' denný fond v minútach (0 = nepracovný deň/sviatok)
     Typ(1 To 31) As String    ' typ dňa: PP, PV, VN, SP, ...
-    Sviatok(1 To 31) As Boolean
+    Sviatok(1 To 31) As Boolean        ' voľný deň - sviatok (fond 0)
+    PriplatokSviatok(1 To 31) As Boolean  ' za nariadenú prácu patrí príplatok za sviatok (aj v pracovný deň)
     PocetDni As Long
 End Type
 
@@ -1004,7 +1005,7 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
     Dim lFond As Long, lSab As Long, lKal As Long, lDlzkaDna As Long, lMesFond As Long, bPodlaDna As Boolean, aTyz(1 To 7) As Long
     Dim lUvazok As Long, nPrac As Long
     Dim rs As DAO.Recordset, d As Date, i As Long, iDen As Integer
-    Dim kalZnak(1 To 31) As String, bSv(1 To 31) As Boolean
+    Dim kalZnak(1 To 31) As String, bSv(1 To 31) As Boolean, bPripl(1 To 31) As Boolean, dicSv As Object, vK As Variant, vSv As Variant
     Dim dOd As Date, dDoExkl As Date, strPref As String, strSuf As String, strTyp As String
 
     dOd = DateSerial(iRok, iMesiac, 1)
@@ -1026,20 +1027,18 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
         rs.Close
     End If
 
-    If mod_00_Common.TabulkaExistujeDB(db, "Sviatky") Then
-        Dim strRokPod As String
-        If mod_00_Common.PoleExistujeDB(db, "Sviatky", "Rok") Then strRokPod = " AND (Rok IS NULL OR Rok = " & iRok & ")"
-        Set rs = db.OpenRecordset("SELECT Den FROM Sviatky WHERE Mesiac = " & iMesiac & strRokPod & ";", dbOpenSnapshot)
-        Do While Not rs.EOF
-            i = CLng(rs!Den)
-            If i >= 1 And i <= 31 Then bSv(i) = True
-            rs.MoveNext
-        Loop
-        rs.Close
-    End If
+    Set dicSv = mod_23_Sviatky.NacitajSviatky(db, iRok, iMesiac)
+    For Each vK In dicSv.Keys
+        i = CLng(vK) Mod 100
+        vSv = dicSv(vK)
+        bSv(i) = CBool(vSv(SV_VOLNY))
+        bPripl(i) = CBool(vSv(SV_PRIPLATOK))
+        ' kalendár zo starého systému môže mať písmeno S aj pre sviatok, ktorý v tomto roku voľný nie je: rozhoduje číselník
+        If Not bSv(i) And kalZnak(i) = "S" Then kalZnak(i) = ""
+    Next vK
 
     For i = 1 To 31
-        k.Fond(i) = 0: k.Typ(i) = "": k.Sviatok(i) = False
+        k.Fond(i) = 0: k.Typ(i) = "": k.Sviatok(i) = False: k.PriplatokSviatok(i) = False
     Next i
     For i = 1 To k.PocetDni
         d = DateSerial(iRok, iMesiac, i)
@@ -1050,6 +1049,7 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
         strTyp = strPref & strSuf
         k.Typ(i) = strTyp
         k.Sviatok(i) = bSv(i)
+        k.PriplatokSviatok(i) = bPripl(i)
         If strPref = "P" And Not bSv(i) Then
             If bPodlaDna Then k.Fond(i) = aTyz(iDen) Else k.Fond(i) = lDlzkaDna
             nPrac = nPrac + 1

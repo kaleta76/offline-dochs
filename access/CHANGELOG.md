@@ -1,5 +1,29 @@
 # Dochádzka – zmeny
 
+## Balík 2.20.0
+Sviatky po rokoch: voľný deň a príplatok sú dve oddelené vlastnosti dňa. Doteraz boli 8. 5., 1. 9., 15. 9. a 17. 11. voľné každý rok.
+- **Nový modul `mod_23_Sviatky` 1.0.0**: jediné miesto, ktoré rozhoduje o sviatkoch; používa ho výpočet (`mod_08`) aj export pre terminál (`mod_12`, `mod_20`). Bez úpravy HR platí zákon č. 241/1993 Z. z. (§ 2 ods. 3 a § 4b):
+
+  | Deň | voľný deň | príplatok |
+  |---|---|---|
+  | 8. 5. a 15. 9. | v roku 2026 nie, inak áno | áno |
+  | 1. 9. (od 2024) a 17. 11. (od 2025) | nie | nie |
+  | ostatné sviatky | áno | áno |
+- **Okno Sviatky** (karta 5, tlačidlo „Sviatky...“, `mod_UI_Sviatky` 1.0.0): HR pre zvolený rok zmení obe vlastnosti, pridá deň alebo úpravu zruší. Úprava platí len pre ten rok. V mesiaci, ktorý má niekto uzavretý, sa sviatok zmeniť nedá.
+- **Tabuľka `Sviatky`** dostane stĺpce `VolnyDen` a `PriplatokSviatok` (prázdne = podľa zákona, 0 = nie, 1 = áno). Existujúce riadky sa nemenia.
+- **Úpravy HR sa neprepíšu**: doplnenie predvolenej konfigurácie ani import z DBF ich nemení, import zo staršej databázy ich prenesie. Po importe z DBF sa Veľkej noci zo starého číselníka priradí rok (predtým ostala voľným dňom každý rok, kým sa konfigurácia nedoplnila).
+- **Kalendár zo starého systému** s písmenom S pre deň, ktorý v danom roku voľný nie je, sa počíta ako pracovný deň.
+- **Uzavreté mesiace sa nemenia**: ak bol deň v uzavretom mesiaci voľný, pri prvom spustení sa preň zapíše výnimka roka „voľný deň = áno“ (v LogImportu „ostáva voľným dňom“), aby kontrola integrity nehlásila zmenu. Platí potom pre všetkých zamestnancov v tom mesiaci.
+- **Export pre terminál**: sviatok, ktorý v danom roku nie je voľný, sa neposiela. Tvar súboru ani `contract/` sa nemení. Príplatok terminál nepočíta.
+- **Čo treba po aktualizácii urobiť**: prepočítať neuzavreté mesiace 5, 9 a 11 (rok 2026, pri 1. 9. od 2024 a 17. 11. od 2025) a vytvoriť novú konfiguráciu pre terminál. Fond týchto mesiacov stúpne o príslušné dni, saldo sa tým zmení.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_sviatky.py`; funkcie zákona a Veľkej noci prešli aj spustením v LibreOffice Basic.
+- **Neoverené v skutočnom Accesse**: okno Sviatky, pridanie stĺpcov, importy a zachovanie uzavretých mesiacov. Skúška na kópii databázy:
+  1. Karta 5, Sviatky..., rok 2026: 8. 5. a 15. 9. „nie / áno“, 1. 9. a 17. 11. „nie / nie“; rok 2027: 8. 5. a 15. 9. „áno / áno“.
+  2. Zamestnanec 9000001 s fondom 7:30: máj 2026 má 8. 5. typ PP a fond 7:30, máj 2027 má 8. 5. typ SV a fond 0.
+  3. V roku 2026 nastavte 17. 11. ako voľný deň, spustite INICIALIZOVAŤ PREDVOLENÚ KONFIGURÁCIU a import kalendára z DBF: úprava ostane. „Zrušiť úpravu“ vráti zákon.
+  4. Pred aktualizáciou uzavrite september 2026 skúšobnému zamestnancovi, potom aktualizujte: 1. 9. a 15. 9. 2026 ostanú voľné, kontrola integrity nehlási rozdiel a okno Sviatky v septembri zmenu odmietne.
+  5. Export konfigurácie: v `holidays` nie je 2026-05-08, 2026-09-01, 2026-09-15 ani 2026-11-17, je tam 2027-05-08 a 2027-09-15.
+
 ## Balík 2.19.2
 - **Import z terminálu pri diere v reťazi** (`mod_19_TerminalImport` 1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa už nezastaví. Razenie sa prijme a označí na kontrolu, ako hovorí `contract/CHANGELOG.md` (1.0.1). Import naďalej zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
 - **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.5.0): vypíše aj razenia „na kontrolu“. V tabuľke `TerminalInbox` pribudne stĺpec `Kontrola` (doplní sa sám pri prvom použití).

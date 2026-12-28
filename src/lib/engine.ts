@@ -343,9 +343,10 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
 
     if (e.c === WORK_NO && e.dir === "Z") {
       if (working && wReturned) {
-        wFrom = e.at;
+        // the arrival in the minute of the return is the return itself; a later one never shortens the restored work
+        if (e.at <= wFrom) wResumed = false;
+        else anomalies.push(e.at - wFrom <= R.duplicateWindow ? "DUPLICATE" : "DOUBLE_ARRIVAL");
         wReturned = false;
-        wResumed = false; // a punched arrival replaces the restored work
       } else if (working) {
         anomalies.push("DOUBLE_ARRIVAL");
       } else {

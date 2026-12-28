@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.25.0
+**Mení výpočet dňa** (nález D1 z auditu 29. 12. 2026). Rovnaká zmena je v aplikácii (`src/lib/engine.ts`), nasadiť treba oboje.
+- **Druhý príchod po návrate z prerušenia** (`mod_08_UdalostiDna` 1.8.0): práca beží od návratu a deň dostane hlásenie „duplicita“ alebo „dvojitý príchod“. Predtým sa práca začala počítať až od druhého príchodu, bez hlásenia. Príklad: 7:00 príchod, obed 11:30 až 12:00, znova Príchod 13:00, odchod 15:30 dá 8:00, predtým 7:00.
+- Príchod v tej istej minúte ako návrat a skutočný príchod po automaticky doplnenom návrate sa počítajú ako doteraz.
+- **Otvorené mesiace**: pri prepočte sa takýmto dňom zvýši odpracovaný čas. Uzavreté mesiace sa nemenia.
+- **Údaje z Ordatu**: ak starý systém zapisoval koniec prerušenia a o pár minút skutočný príchod, výsledok sa môže líšiť od podpísaných zostáv. Pred nasadením porovnať jeden mesiac.
+- **Overené mimo Accessu**: `tools/test_nadcas.py` (skutočný `SpracujDen` v LibreOffice Basic), testy aplikácie.
+- **Neoverené v skutočnom Accesse** a na údajoch z Ordatu.
+
 ## Balík 2.24.0
 Opravy z auditu pred ostrým nasadením 29. 12. 2026. Výpočet dňa, zaokrúhľovanie ani podoba uzávierky sa nemenia. Pribudnú položky v kontrole pred uzávierkou.
 - **Čas razenia z terminálu** (`mod_19_TerminalImport` 1.8.0): razenie, ktoré prišlo na server o viac než 60 minút neskôr, alebo má čas viac než 5 minút dopredu, sa započíta ako doteraz, ale dostane značku na kontrolu. Hranicu mení nastavenie `TerminalOdchylkaMin` (0 = vypnuté). Dlhší výpadok siete označí aj poctivé razenia.

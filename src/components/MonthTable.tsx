@@ -32,6 +32,8 @@ export function MonthTable({
   /** Názov razenia pre zobrazenie (kódy z Accessu pod názvom, nie ako „SKOLENIE OUT“); predvolene pevné názvy aplikácie. */
   labelFor?: (code: string, direction: string) => string;
 }) {
+  // Na úzkej obrazovke (mobil) ostanú Deň, Záznamy, Spolu a Saldo, aby sa saldo zmestilo bez posúvania; výkaz a tlač sú úplné.
+  const wideOnly = compact ? "" : "max-sm:hidden print:table-cell";
   return (
     <div className="overflow-x-auto print:overflow-visible">
       {data.unverifiedCount > 0 && (
@@ -47,8 +49,8 @@ export function MonthTable({
           <tr className="border-b-2 border-foreground text-left text-xs uppercase tracking-wider">
             <th className="py-2 pr-2">Deň</th>
             <th className="py-2 pr-2">Záznamy</th>
-            <th className="py-2 pr-2 text-right">Práca</th>
-            <th className="py-2 pr-2 text-right">Dopočet</th>
+            <th className={`py-2 pr-2 text-right ${wideOnly}`}>Práca</th>
+            <th className={`py-2 pr-2 text-right ${wideOnly}`}>Dopočet</th>
             <th className="py-2 pr-2 text-right">Spolu</th>
             <th className="py-2 text-right">Saldo</th>
           </tr>
@@ -74,7 +76,7 @@ export function MonthTable({
                   {(hideVoided ? d.punches.filter((p) => !p.voided) : d.punches).map((p, i) => (
                     <Fragment key={i}>
                       <span
-                        className={`mr-2 whitespace-nowrap text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
+                        className={`mr-2 whitespace-nowrap max-sm:inline-block max-sm:whitespace-normal text-xs ${p.voided ? "text-muted-foreground line-through" : ""}`}
                         title={p.voided ? "Razenie je zneplatnené a nepočíta sa" : undefined}
                       >
                         {labelFor(p.code, p.direction)} <span className="num">{hm(p.time)}</span>
@@ -147,8 +149,10 @@ export function MonthTable({
                     </span>
                   )}
                 </td>
-                <td className="num py-1.5 pr-2 text-right">{d.workMin ? fmtMin(d.workMin) : ""}</td>
-                <td className="num py-1.5 pr-2 text-right">
+                <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
+                  {d.workMin ? fmtMin(d.workMin) : ""}
+                </td>
+                <td className={`num py-1.5 pr-2 text-right ${wideOnly}`}>
                   {d.creditMin ? fmtMin(d.creditMin) : ""}
                 </td>
                 <td className="num py-1.5 pr-2 text-right font-semibold">
@@ -169,8 +173,8 @@ export function MonthTable({
               Spolu (fond {data.days.some((d) => d.future) ? "do dnes " : ""}
               {fmtMin(data.totals.expected)})
             </td>
-            <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.work)}</td>
-            <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.credit)}</td>
+            <td className={`num py-2 pr-2 text-right ${wideOnly}`}>{fmtMin(data.totals.work)}</td>
+            <td className={`num py-2 pr-2 text-right ${wideOnly}`}>{fmtMin(data.totals.credit)}</td>
             <td className="num py-2 pr-2 text-right">{fmtMin(data.totals.total)}</td>
             <td
               className={`num py-2 text-right ${data.totals.balance < 0 ? "text-destructive" : "text-success"}`}

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_24_Nadcas"
-'@Verzia 1.0.1
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -33,7 +33,7 @@ Option Explicit
 ' - UlozVyrovnanie(...)                      : Voľby HR (odpočet zo sobôt a nedieľ, hodiny náhradného voľna).
 ' - UlozPrikaz(...) / ZrusPrikaz(...)        : Príkazy na nadčas (nemažú sa, len sa zrušia).
 ' - Upozornenia(...) / ChybaPredUzavretim(...) : Kontroly pred uzávierkou.
-' - NadcasNaFond(...) / NcHM(...) / NcNaPreplatenie(...) : Hodnoty pre zostavy a editor.
+' - NadcasNaFond(...) / NcHM(...) / NcSpolu(...) / NcNaPreplatenie(...) : Hodnoty pre zostavy a editor.
 ' - NaplnVykaz(...)                          : Pripraví riadky mesačného výkazu.
 '===============================================================================
 
@@ -117,6 +117,7 @@ Public Function ZoznamNastaveni() As Variant
         "NocOd|Noc od (HH:MM)|22:00", "NocDo|Noc do (HH:MM)|06:00", _
         "Prestavka|Prestávka cez víkend a sviatok sa odpočítava (0 = nie, 1 = áno)|0", "Zaokruhlenie|Celé hodiny za mesiac (0 = začatá sa neráta, 1 = začatá sa ráta, 2 = od polovice)|0", _
         "PriplatkyZaFond|Príplatky aj za nadčas použitý na chýbajúci fond (0 = nie, 1 = áno)|1", "VsetkyDni|Výkaz vypíše každý deň mesiaca (0 = len dni s údajmi, 1 = všetky)|0", _
+        "KontoOd|Konto voľna od mesiaca (M.RRRR, prázdne = konto sa nevedie)|", _
         "Utvar|Názov útvaru v hlavičke|", "Nadpis|Nadpis výkazu|Výkaz nadčasov a príplatkov", _
         "Sadzba1|Sadzba: nadčas v pracovný deň (%)|30", "Sadzba2|Sadzba: nadčas sobota, nedeľa (%)|60", _
         "SadzbaNoc|Sadzba: príplatok za noc (%)|25", "SadzbaSobNed|Sadzba: príplatok za sobotu a nedeľu (%)|30", _
@@ -158,6 +159,8 @@ Private Function ChybaNastavenia(ByVal strKluc As String, ByVal strHodnota As St
             If strHodnota <> "0" And strHodnota <> "1" And strHodnota <> "2" Then ChybaNastavenia = "Zadajte 0, 1 alebo 2."
         Case "Sadzba1", "Sadzba2", "SadzbaNoc", "SadzbaSobNed", "SadzbaSviatok"
             If Not IsNumeric(strHodnota) Then ChybaNastavenia = "Zadajte číslo (percentá)."
+        Case "KontoOd"
+            ChybaNastavenia = mod_26_KontoVolna.ChybaZaciatku(strHodnota)
         Case "Strana2Text", "Strana2Polia"
             If Len(strHodnota) > 2000 Then ChybaNastavenia = "Text môže mať najviac 2000 znakov."
         Case Else
@@ -169,12 +172,14 @@ End Function
 Public Function UlozNcNastavenie(ByVal strKluc As String, ByVal strHodnota As String) As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, strE As String
+    If strKluc = "KontoOd" Then strHodnota = Trim$(strHodnota)
     strE = ChybaNastavenia(strKluc, Trim$(strHodnota))
     If Len(strE) > 0 Then UlozNcNastavenie = strE: Exit Function
     Set db = CurrentDb
     Call ZabezpecTabulky(db)
     If strHodnota = PredvolenaHodnota(strKluc) Then
         db.Execute "DELETE FROM " & TBL_NAST & " WHERE Kluc = " & mod_00_Common.SqlText(strKluc) & ";", dbFailOnError
+        If strKluc = "KontoOd" Then Call mod_26_KontoVolna.PoZmeneZaciatku
         Exit Function
     End If
     Set rs = db.OpenRecordset("SELECT * FROM " & TBL_NAST & " WHERE Kluc = " & mod_00_Common.SqlText(strKluc) & ";", dbOpenDynaset)
@@ -189,6 +194,7 @@ Public Function UlozNcNastavenie(ByVal strKluc As String, ByVal strHodnota As St
     rs!ZmeneneDna = Now
     rs.Update
     rs.Close
+    If strKluc = "KontoOd" Then Call mod_26_KontoVolna.PoZmeneZaciatku
     Exit Function
 Chyba:
     UlozNcNastavenie = "Nastavenie sa nepodarilo uložiť: " & Err.Description
@@ -675,6 +681,7 @@ Public Function UlozVyrovnanie(ByVal strOC As String, ByVal iRok As Long, ByVal 
     rs.Update
     rs.Close
     Call PrepocitajMesiacNadcasu(db, strOC, iRok, iMes)
+    Call mod_26_KontoVolna.PrepocitajKonto(db, strOC, iRok, iMes)
     Exit Function
 Chyba:
     UlozVyrovnanie = "Vyrovnanie sa nepodarilo uložiť: " & Err.Description
@@ -848,8 +855,20 @@ Public Function NadcasNaFond(ByVal vOC As Variant, ByVal iRok As Long, ByVal iMe
     NadcasNaFond = PoleMesiaca("Fond1Min + Fond2Min", vOC, iRok, iMes)
 End Function
 
+' Celé hodiny mesiaca a k nim nevyčerpané voľno v minútach ako text: 4 alebo 4:30.
+Public Function NcSpolu(ByVal vHod As Variant, ByVal vMin As Variant) As String
+    If CLng(Nz(vMin, 0)) Mod 60 = 0 Then
+        NcSpolu = CStr(CLng(Nz(vHod, 0)) + CLng(Nz(vMin, 0)) \ 60)
+    Else
+        NcSpolu = NcHM(CLng(Nz(vHod, 0)) * 60 + CLng(Nz(vMin, 0)))
+    End If
+End Function
+
+' Hodiny na preplatenie: nadčas mesiaca a nevyčerpané voľno za nadčas z konta.
 Public Function NcNaPreplatenie(ByVal vOC As Variant, ByVal iRok As Long, ByVal iMes As Long) As String
-    NcNaPreplatenie = Format$(PoleMesiaca("Preplatit1Hod + Preplatit2Hod", vOC, iRok, iMes), "00") & ":00"
+    Dim l As Long
+    l = PoleMesiaca("Preplatit1Hod + Preplatit2Hod", vOC, iRok, iMes) * 60 + mod_26_KontoVolna.NvPreplatene(vOC, iRok, iMes)
+    NcNaPreplatenie = Format$(l \ 60, "00") & ":" & Format$(l Mod 60, "00")
 End Function
 
 '===============================================================================
@@ -869,16 +888,21 @@ End Function
 Public Function NaplnVykaz(ByVal vZoznam As Variant, ByVal iRok As Long, ByVal iMes As Long) As Long
     Dim db As DAO.Database, rs As DAO.Recordset, rsV As DAO.Recordset, vOC As Variant, d As Date, i As Long, nDni As Long, bVsetky As Boolean, bData As Boolean
     Dim s1 As String, s2 As String, sN As String, sS As String, sV As String, l1 As Long, l2 As Long, lN As Long, lS As Long, lV As Long, sD As String
-    Dim lVz As Long, lVk As Long, strDov As String
+    Dim lVz As Long, lVk As Long, strDov As String, bKonto As Boolean, lPrep As Long, n As Long
     Set db = CurrentDb
     Call ZabezpecTabulky(db)
     db.Execute "DELETE FROM " & TBL_VYKAZ & ";", dbFailOnError
     bVsetky = (NcNastavenie("VsetkyDni") = "1")
+    bKonto = mod_00_Common.TabulkaExistujeDB(db, "NVMesiac")
     nDni = Day(DateSerial(iRok, iMes + 1, 0))
     Set rsV = db.OpenRecordset(TBL_VYKAZ, dbOpenDynaset, dbAppendOnly)
     For Each vOC In vZoznam
-        If DCount("*", TBL_MESIAC, "OsobneCislo = " & mod_00_Common.SqlText(CStr(vOC)) & " AND Rok = " & iRok & " AND Mesiac = " & iMes) > 0 And _
-           DCount("*", TBL_DNI, KritMesiaca(CStr(vOC), iRok, iMes)) > 0 Then
+        ' nevyčerpané voľno po lehote sa vykáže aj zamestnancovi, ktorý v tomto mesiaci nadčas nemal
+        lPrep = 0
+        If bKonto Then lPrep = CLng(Nz(DLookup("Prep1Min + Prep2Min + Prep3Min", "NVMesiac", "OsobneCislo = " & mod_00_Common.SqlText(CStr(vOC)) & " AND Rok = " & iRok & " AND Mesiac = " & iMes), 0))
+        n = 0
+        If lPrep > 0 Or (DCount("*", TBL_MESIAC, "OsobneCislo = " & mod_00_Common.SqlText(CStr(vOC)) & " AND Rok = " & iRok & " AND Mesiac = " & iMes) > 0 And _
+           DCount("*", TBL_DNI, KritMesiaca(CStr(vOC), iRok, iMes)) > 0) Then
             NaplnVykaz = NaplnVykaz + 1
             Set rs = db.OpenRecordset("SELECT D.*, P.Dovod FROM " & TBL_DNI & " AS D LEFT JOIN " & TBL_PRIKAZY & " AS P ON D.PrikazID = P.ID WHERE D.OsobneCislo = " & _
                                       mod_00_Common.SqlText(CStr(vOC)) & " AND D.Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes, 1)) & " AND D.Datum < " & _
@@ -913,6 +937,7 @@ Public Function NaplnVykaz(ByVal vZoznam As Variant, ByVal iRok As Long, ByVal i
                     rsV!Rok = iRok
                     rsV!Mesiac = iMes
                     rsV!Datum = d
+                    n = n + 1
                     rsV!DenText = i & ". " & DenSkratka(d)
                     If l1 > 0 Then rsV!Cas1 = Left$(s1, 100): rsV!Hod1 = NcHM(l1)
                     If l2 > 0 Then rsV!Cas2 = Left$(s2, 100): rsV!Hod2 = NcHM(l2)
@@ -924,6 +949,16 @@ Public Function NaplnVykaz(ByVal vZoznam As Variant, ByVal iRok As Long, ByVal i
                 End If
             Next i
             rs.Close
+            If n = 0 Then                   ' zostava potrebuje aspoň jeden riadok
+                rsV.AddNew
+                rsV!OsobneCislo = CStr(vOC)
+                rsV!Rok = iRok
+                rsV!Mesiac = iMes
+                rsV!Datum = DateSerial(iRok, iMes, 1)
+                rsV!DenText = "-"
+                rsV!Dovod = "nevyčerpané voľno"
+                rsV.Update
+            End If
         End If
     Next vOC
     rsV.Close

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.8.0
+'@Verzia 2.9.0
 Option Compare Database
 Option Explicit
 
@@ -586,9 +586,9 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     frm!lblSpolu.Caption = Ed_HM(lOdprSum) & "/" & lOdprDni
     frm!lblSviatky.Caption = Ed_HM(lSviatkyMin) & "/" & lSviatkyDni
     frm!lblUznNad.Caption = Ed_HM(lUznSum)
-    frm!lblNVmm.Caption = "00:00"
+    frm!lblNVmm.Caption = mod_26_KontoVolna.NvZaciatok(strOC, iRok, iMes)
     frm!lblNV.Caption = Ed_HM(lNVsum)
-    frm!lblPrenosNV.Caption = "00:00"
+    frm!lblPrenosNV.Caption = mod_26_KontoVolna.NvKoniec(strOC, iRok, iMes)
     lSaldoSum = lSaldoSum + mod_24_Nadcas.NadcasNaFond(strOC, iRok, iMes)      ' chýbajúci fond vyrovnaný z nariadeného nadčasu
     frm!lblStav.Caption = Ed_HMZ(lSaldoSum)
     frm!lblStav.ForeColor = IIf(lSaldoSum < 0, RGB(180, 0, 0), RGB(0, 110, 0))

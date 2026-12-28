@@ -1,6 +1,6 @@
 {
-  "balik": "2.21.2",
-  "vytvorene": "2026-12-28 14:54:48",
+  "balik": "2.22.0",
+  "vytvorene": "2026-12-28 15:02:38",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -9,9 +9,9 @@
   "moduly": {
     "modMesaatnaDochadzka": {
       "subor": "moduly/modMesaatnaDochadzka.bas",
-      "verzia": "2.10.0",
-      "sha256": "d90a6f7a8b3076955c3018aa783965e95336dc00365a6d1120884b7d08dfd240",
-      "obsah_sha256": "9ee0a3e02b6c50a0a0de46012f9dc3111b79fbf6ea7fd529c56a357d965e2b5b"
+      "verzia": "2.11.0",
+      "sha256": "fc734170a104142374595a22b4bd0701985ee5c0964891a4e72a6dd88948d667",
+      "obsah_sha256": "b2287bf9c4ff929f196f03a17d24856d4c15828dcba303e3af8dd52544c97d96"
     },
     "mod_00_Common": {
       "subor": "moduly/mod_00_Common.bas",
@@ -21,9 +21,9 @@
     },
     "mod_01_SystemInit": {
       "subor": "moduly/mod_01_SystemInit.bas",
-      "verzia": "2.10.0",
-      "sha256": "a252f539300c82cc12571eddc3ee752c36366424394f4e60f95330c0b71e7869",
-      "obsah_sha256": "ff1cc6b19bdbca2005d0653c4f9cf81fc08c07a105307425781bf7595d1bd151"
+      "verzia": "2.10.1",
+      "sha256": "bb7c4b37e8727f63777dcb5b951381aacf35c0efbbaf8edd51e7dc7745cbf464",
+      "obsah_sha256": "ce18fe6e849cd249cb01a3e70085a7c2faaff1e81309d6083499377ad5b95f97"
     },
     "mod_02_DBFImport": {
       "subor": "moduly/mod_02_DBFImport.bas",
@@ -51,9 +51,9 @@
     },
     "mod_05_UI_AttendanceEditor": {
       "subor": "moduly/mod_05_UI_AttendanceEditor.bas",
-      "verzia": "2.8.0",
-      "sha256": "c80b098777ba848a76d972092a32554b5c0c054c29b377793c05f5f4a3132e5b",
-      "obsah_sha256": "7af1295686cb459d1281218adbdb1cbcbd667e1c9178059be9c386894b80dfb0"
+      "verzia": "2.9.0",
+      "sha256": "2b18f6fb18356bff88a98dea38e06d7b63afbfa4dd70614bdfed2e19d4c7d52c",
+      "obsah_sha256": "7997976b655eba406c4197c244fb2facb5bf3d0f19a868aca3aeadb1d87c8a06"
     },
     "mod_06_AdminTools": {
       "subor": "moduly/mod_06_AdminTools.bas",
@@ -87,9 +87,9 @@
     },
     "mod_12_TerminalPriprava": {
       "subor": "moduly/mod_12_TerminalPriprava.bas",
-      "verzia": "1.7.0",
-      "sha256": "189eaaadccb579efa657b7ea6ed58faae754dcf12d358155ecf627e71393e123",
-      "obsah_sha256": "1837175a2ade3886740f636a1a6ceb7d19553f6683433a3a3012deceb09c03b9"
+      "verzia": "1.7.1",
+      "sha256": "bcfc1d1cd348aa44c1145ed39d9bbb7a16856cfb46bf1c8912863f954f94e3ee",
+      "obsah_sha256": "85fcf5cfe61c07df792c2433ff197d8b294936376784b8d551cf1893e1060f62"
     },
     "mod_13_Instalacia": {
       "subor": "moduly/mod_13_Instalacia.bas",
@@ -99,9 +99,9 @@
     },
     "mod_14_ImportModelu": {
       "subor": "moduly/mod_14_ImportModelu.bas",
-      "verzia": "1.3.0",
-      "sha256": "03c48b95f8418ff483b60213073222ebc2efe94ee9d007bd66861f7a3af4b308",
-      "obsah_sha256": "017d8255b59ef718572a193ec17350918f160655714e59c8aeff6dbd41b936f7"
+      "verzia": "1.3.1",
+      "sha256": "cd5c4b650d43a6511331778f8153f6b0433f79f27677d40774667bc736ae80d7",
+      "obsah_sha256": "e4613746a1721c335c9c4d92011281ce664c0cfb892657c21f810def340ac989"
     },
     "mod_15_Zamestnanci": {
       "subor": "moduly/mod_15_Zamestnanci.bas",
@@ -123,15 +123,15 @@
     },
     "mod_18_Uzavierka": {
       "subor": "moduly/mod_18_Uzavierka.bas",
-      "verzia": "1.1.1",
-      "sha256": "5772074cfbab909158df733ec59a2d6f22ba401a3312c76555d6241f23a27acb",
-      "obsah_sha256": "e87249d3535d226397b3b662333f100ed7d66a132658d51c5a348d20362a443d"
+      "verzia": "1.2.0",
+      "sha256": "1788b130e156fca0a66d0c56056678028e4398423878afec2b1ccfc42befc4cd",
+      "obsah_sha256": "841bbcbe767968425802f36ba8b95809bbaf156f4b334216791735e81d54bd1c"
     },
     "mod_19_TerminalImport": {
       "subor": "moduly/mod_19_TerminalImport.bas",
-      "verzia": "1.7.0",
-      "sha256": "5eafd32d8e1bc93f83d2b1378983476a4cd944d876f3db63793595b25571f4ad",
-      "obsah_sha256": "7c4acac0a8e89b274cf848418b33da1ba64f71a132c93ea0e808197c24d09602"
+      "verzia": "1.7.1",
+      "sha256": "2ae64c5bbdff67e97f1bb972522c5247b2c7773dd8098490dac665cc88e9ff22",
+      "obsah_sha256": "a39e27f143d1b2c53a65dbea3c4da3f35435595c83d3ffd0ee80b567747c5db3"
     },
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",
@@ -159,15 +159,21 @@
     },
     "mod_24_Nadcas": {
       "subor": "moduly/mod_24_Nadcas.bas",
-      "verzia": "1.0.1",
-      "sha256": "ad48a425f09ce8d601a74f06b57b96a2a6921bd1bc109e6b04371a32a9c57414",
-      "obsah_sha256": "ced9f7ca9529b5f511e4f73e49d00cf3b538ff9997b99b16f4991178fc306196"
+      "verzia": "1.1.0",
+      "sha256": "c4f9d381b8924fb67cafc05bf9f5bafe521cc281109aff7192965f7411e70672",
+      "obsah_sha256": "bfee8311752dbce204ac4738d65f4f776a00fcd6142137e7267efc21a6874ab8"
     },
     "mod_25_NadcasVykaz": {
       "subor": "moduly/mod_25_NadcasVykaz.bas",
-      "verzia": "1.0.3",
-      "sha256": "5190142abfc46705f7dbb37aabed8ebd468d58f514a6d9370839be220fbaa021",
-      "obsah_sha256": "47bc794ed5e37d7086bcd513d33ec3b20aa6c2edbf92e8ffe1b393cd0e7f6978"
+      "verzia": "1.1.0",
+      "sha256": "1a3de74872ee2ec7012bf3e4addc0b17306a5a94d40b385222877459513eee06",
+      "obsah_sha256": "d4dac7b2ba3c2d5fb5cf56a8d7cfd59ba3ecc406f88c745638e77c6cbc695557"
+    },
+    "mod_26_KontoVolna": {
+      "subor": "moduly/mod_26_KontoVolna.bas",
+      "verzia": "1.0.0",
+      "sha256": "ba780e35339e43334c36875b047b6dadb5b0382e9a78b8777bb4cf5b09fb401c",
+      "obsah_sha256": "6b9b8be5837def255876e900ed839132b3dfe24b742131d01de6c78c41f7c854"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",
@@ -175,23 +181,29 @@
       "sha256": "896e0a35c09cee30ff4e4b7a1947497aff53150800b66c71f1729b9393bb92e1",
       "obsah_sha256": "c1d07ea7954f46464a04938c42a8a5fc37bd6567ffd3f68b12d403c6cbedadbc"
     },
+    "mod_UI_KontoVolna": {
+      "subor": "moduly/mod_UI_KontoVolna.bas",
+      "verzia": "1.0.0",
+      "sha256": "2530c89139173bc75281348a1b5fedb4ca57112c04e2425f2fb4b132584df33a",
+      "obsah_sha256": "f8fd86e4385fff540a60a963acf516b6cc41de3e136b7e31d82aed69c1e666fb"
+    },
     "mod_UI_Nadcas": {
       "subor": "moduly/mod_UI_Nadcas.bas",
-      "verzia": "1.0.1",
-      "sha256": "60466a3e459649f00c0379ecff86abb40656017651e339b0e8327a0981b329b3",
-      "obsah_sha256": "997aecfdf7d742271c9a075e56ab95068fd5e32cea90a861dfbaf9da2a41f34d"
+      "verzia": "1.1.0",
+      "sha256": "255b42437badfaf4fdd6ddc779c6afc8fefd3feebdceaa74ff265fd270e15540",
+      "obsah_sha256": "bfcaf102efa2ec9b4901d2e8f4d3d65bf4c3f20ababc26325832a35999289caa"
     },
     "mod_UI_Pomocnik": {
       "subor": "moduly/mod_UI_Pomocnik.bas",
-      "verzia": "1.2.3",
-      "sha256": "7331696c65defbfa9440d3ed9bee18201ae5e61db92dcbe5d4523789fa717866",
-      "obsah_sha256": "22510177768de97a8b0cf7cdbdfa7351c8615360080110663b5dcb3ee8b90c35"
+      "verzia": "1.2.4",
+      "sha256": "b21af6ddb5de9847e1b7d32a50b4c1cba4d7fa3771aa0a2a2073e9ba87f5ad45",
+      "obsah_sha256": "ac2f642fc3ef9b019bef784e8846fb245fd2cfcce1792a205309b8d2f4ff90b4"
     },
     "mod_UI_PomocnikTexty": {
       "subor": "moduly/mod_UI_PomocnikTexty.bas",
-      "verzia": "1.5.1",
-      "sha256": "16635fd124fd80aa1e23545eaae11d03505989032a891534827100959ad77cd9",
-      "obsah_sha256": "1caff03e6be8537d8eebfc9a867872260f487773d0f9e58c1e25c2b2ea703e6f"
+      "verzia": "1.6.0",
+      "sha256": "b21334db82361c120956667a39c03baa776452900ad3657b5158b0774fadffb5",
+      "obsah_sha256": "bf1c05a9678a3c2b3e79ebd7ec8f01bb34f786a3b77b94161300622a60917490"
     },
     "mod_UI_Sablony": {
       "subor": "moduly/mod_UI_Sablony.bas",
@@ -249,9 +261,9 @@
     },
     "mod_UI_Tab_Vypocet": {
       "subor": "moduly/mod_UI_Tab_Vypocet.bas",
-      "verzia": "2.10.0",
-      "sha256": "67e7c9ea2476bad67b48e5f6f54f6219b9683b7fb6bfedb9beb35ae516c6122a",
-      "obsah_sha256": "39b7a98dfcd32c3193e6c15db56b5655c1dd8e9ff360c1ae8947264fe77bfe3f"
+      "verzia": "2.11.0",
+      "sha256": "199a9ab97438c6a64ee63c9299b29f271377d4e6f1bf8712de3fe6e69d7c2151",
+      "obsah_sha256": "172cb1f32453d540027a8887abe85852f7d63066c2df82f401fa01f2addb5f30"
     },
     "mod_UI_Tab_Zamestnanci": {
       "subor": "moduly/mod_UI_Tab_Zamestnanci.bas",

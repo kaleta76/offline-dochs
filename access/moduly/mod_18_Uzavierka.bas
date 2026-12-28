@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_18_Uzavierka"
-'@Verzia 1.1.1
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -462,6 +462,17 @@ Public Function SpocitajSucty(ByRef db As DAO.Database, ByVal strOC As String, B
         Call HashRs(rs, "M", Array("ChybaFondMin", "Fond1Min", "Fond2Min", "NV1Hod", "NV2Hod", "Preplatit1Hod", "Preplatit2Hod", "NocHod", "SobNedHod", "SviatokHod", "NVSviatokHod"))
         rs.Close
     End If
+    ' konto náhradného voľna: riadky majú len zamestnanci s kontom, kódy ostatných a starších uzávierok sa nemenia
+    If mod_00_Common.TabulkaExistujeDB(db, "NVMesiac") And mod_00_Common.TabulkaExistujeDB(db, "NVPohyby") Then
+        Set rs = db.OpenRecordset("SELECT * FROM NVMesiac WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & _
+                                  " AND Rok = " & iRok & " AND Mesiac = " & iMes & ";", dbOpenSnapshot)
+        Call HashRs(rs, "K", Array("ZaciatokMin", "Vznik1Min", "Vznik2Min", "Vznik3Min", "RucneMin", "CerpaneMin", "NekryteMin", "Prep1Min", "Prep2Min", "Prep3Min", "Koniec1Min", "Koniec2Min", "Koniec3Min"))
+        rs.Close
+        Set rs = db.OpenRecordset("SELECT * FROM NVPohyby WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & _
+                                  " AND Rok = " & iRok & " AND Mesiac = " & iMes & " ORDER BY Typ, VznikYM, Druh;", dbOpenSnapshot)
+        Call HashRs(rs, "P", Array("Typ", "VznikYM", "Druh", "Minuty"))
+        rs.Close
+    End If
     sVyp = HashVysledok()
 
     ' 3. parametre
@@ -603,6 +614,9 @@ Public Function Uzavri(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As 
     End If
     Uzavri = mod_24_Nadcas.ChybaPredUzavretim(db, strOC, iRok, iMes)
     If Len(Uzavri) > 0 Then Exit Function
+    Call mod_26_KontoVolna.PrepocitajKonto(db, strOC, iRok, iMes)       ' zmena v predošlom mesiaci sa prejaví v kontrolnom kóde
+    Uzavri = mod_26_KontoVolna.ChybaPredUzavretim(db, strOC, iRok, iMes)
+    If Len(Uzavri) > 0 Then Exit Function
 
     strSuc = SpocitajSucty(db, strOC, iRok, iMes, sRaz, sVyp, sPar, strSn)
     If strSuc = "CHYBA" Then Uzavri = "Kontrolné súčty sa nepodarilo vypočítať (pozrite protokol).": Exit Function
@@ -665,6 +679,8 @@ Public Function Otvor(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As L
         rs.Close
         Otvor = "Mesiac nie je uzavretý.": Exit Function
     End If
+    Otvor = mod_26_KontoVolna.ChybaPredOtvorenim(db, strOC, iRok, iMes)
+    If Len(Otvor) > 0 Then rs.Close: Exit Function
     rs.Edit
     rs!Stav = UZ_OTVORENY
     rs!OtvorenyDna = Now

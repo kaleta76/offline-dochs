@@ -104,18 +104,19 @@ export function AppShell() {
         />
       )}
       <header className="no-print border-b-4 border-primary bg-secondary text-secondary-foreground">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <div className="flex flex-col gap-1">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 sm:py-3">
+          <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-none sm:flex-col sm:items-start sm:gap-1">
             <span className="text-lg font-black uppercase tracking-tight">Dochádzka</span>
-            <span className="max-w-64 break-words text-xs text-secondary-foreground/60">{organization?.name}</span>
+            <span className="order-last w-full break-words text-xs sm:order-none sm:w-auto sm:max-w-64 text-secondary-foreground/60">{organization?.name}</span>
             {organization?.is_test && <span className="w-fit rounded-sm bg-warning px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warning-foreground">Testovacia organizácia</span>}
           </div>
-          <nav className="flex flex-1 flex-wrap gap-1">
+          {/* Na mobile je menu v jednom rade pod názvom (ikona nad textom), aby lišta nezabrala štvrtinu obrazovky. */}
+          <nav className="order-last flex w-full gap-1 sm:order-none sm:w-auto sm:flex-1 sm:flex-wrap">
             {nav.filter((n) => n.show).map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
-                className="flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-semibold text-secondary-foreground/75 hover:bg-sidebar-accent hover:text-secondary-foreground"
+                className="flex flex-1 flex-col items-center gap-0.5 whitespace-nowrap rounded-sm px-0.5 py-1.5 text-[11px] font-semibold sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm text-secondary-foreground/75 hover:bg-sidebar-accent hover:text-secondary-foreground"
                 activeProps={{ className: "bg-primary !text-primary-foreground hover:bg-primary" }}
               >
                 <n.icon className="h-4 w-4" />

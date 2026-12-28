@@ -85,9 +85,13 @@ function KioskTelefon() {
       ) : step.kind === "done" ? (
         <div className="space-y-3">
           <p role="status" className="text-lg font-bold">
-            Potvrdené. Na kiosku „{step.kiosk}“ skontrolujte osobné číslo a vyberte razenie.
+            Kód je odoslaný. Na kiosku „{step.kiosk}“ počkajte na svoje osobné číslo a vyberte
+            razenie.
           </p>
-          <p className="text-sm text-muted-foreground">Mobil nič nezaznamenal.</p>
+          <p className="text-sm text-muted-foreground">
+            Ak kiosk vaše číslo neukáže, nie ste prihlásení. Skúste to znova. Mobil nič
+            nezaznamenal.
+          </p>
           <Button variant="outline" onClick={() => setStep({ kind: "code" })}>
             Prihlásiť sa znova
           </Button>
@@ -127,7 +131,7 @@ function KioskTelefon() {
             }}
           >
             <label className="block space-y-1">
-              <span className="text-sm font-semibold">Alebo opíšte kód z kiosku (6 číslic)</span>
+              <span className="text-sm font-semibold">Kód z kiosku (6 číslic)</span>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}

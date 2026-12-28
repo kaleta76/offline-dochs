@@ -47,6 +47,31 @@ describe("DevicesPanel own-device approval", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Schváliť ako primárne" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("approve_device", { _id: "own-device", _as_backup: false }));
   });
+
+  it("zrušenie: prázdny dôvod sa ohlási, Zrušiť v okne nič neurobí, s dôvodom sa zariadenie zruší", async () => {
+    const promptMock = vi.fn();
+    const alertMock = vi.fn();
+    vi.stubGlobal("prompt", promptMock);
+    vi.stubGlobal("alert", alertMock);
+    try {
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DevicesPanel uid="owner" />
+      </QueryClientProvider>);
+      const button = await screen.findByRole("button", { name: "Zrušiť" });
+      promptMock.mockReturnValueOnce(null);
+      fireEvent.click(button);
+      expect(alertMock).not.toHaveBeenCalled();
+      promptMock.mockReturnValueOnce("  ");
+      fireEvent.click(button);
+      expect(alertMock).toHaveBeenCalledWith(expect.stringContaining("dôvod je povinný"));
+      expect(rpc).not.toHaveBeenCalled();
+      promptMock.mockReturnValueOnce(" strata ");
+      fireEvent.click(button);
+      await waitFor(() => expect(rpc).toHaveBeenCalledWith("revoke_device", { _id: "own-device", _reason: "strata" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("DevicesPanel device changes", () => {

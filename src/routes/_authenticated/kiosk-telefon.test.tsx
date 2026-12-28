@@ -63,7 +63,7 @@ describe("stránka Prihlásenie na kiosku", () => {
     expect(claimCalls()).toEqual([["phone_login_claim", { _code: "123456", _confirm: false }]]);
 
     fireEvent.click(screen.getByRole("button", { name: "Áno, prihlásiť" }));
-    expect(await screen.findByText(/Potvrdené/)).toBeInTheDocument();
+    expect(await screen.findByText(/Kód je odoslaný/)).toBeInTheDocument();
     expect(claimCalls()[1]).toEqual(["phone_login_claim", { _code: "123456", _confirm: true }]);
     expect(mocks.rpc.mock.calls.some(([fn]) => /punch/.test(String(fn)))).toBe(false);
   });

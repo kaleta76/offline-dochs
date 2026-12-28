@@ -153,7 +153,7 @@ function Team() {
       // Výsledok mesiaca sa uloží spolu s uzávierkou (jedna transakcia) a uzavretý mesiac sa už neprepočítava. Počíta sa z čerstvo
       // načítaných razení; databáza porovná ich počet s vlastným a pri nezhode uzávierku nevykoná.
       const fresh = await loadMonth(userId, ym.y, ym.m);
-      if (fresh.closedAt) throw new Error("Mesiac je už uzavretý.");
+      if (fresh.closedAt || fresh.hrClosed) throw new Error("Mesiac je už uzavretý.");
       await closeMonth(userId, ym.y, ym.m, monthResult(fresh));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["team"] }),
@@ -254,7 +254,9 @@ function Team() {
                   <td className="py-2 text-right">
                     <div className="flex justify-end gap-2">
                       <Link to="/vykaz/$userId/$ym" params={{ userId: p.id, ym: `${ym.y}-${ym.m}` }} className="rounded-sm border-2 border-foreground px-2 py-1 text-xs font-bold">Výkaz A4</Link>
-                      {m.closedAt ? (
+                      {m.hrClosed ? (
+                        <span className="rounded-sm bg-muted px-2 py-1 text-xs font-bold">Uzavreté v HR{m.hrClosed.outsideCount > 0 && <span className="block text-warning-foreground">mimo uzávierky: {m.hrClosed.outsideCount}</span>}</span>
+                      ) : m.closedAt ? (
                         <>
                           <span className="rounded-sm bg-muted px-2 py-1 text-xs font-bold" title={m.snapshot?.matches === false ? "Kontrolný prepočet sa líši od uloženého výsledku; platí uložený." : undefined}>Uzavretý{m.snapshot?.matches === false ? " *" : ""}</span>
                           {isAdmin && (

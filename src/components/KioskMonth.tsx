@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { KioskAbsence } from "@/components/KioskAbsence";
+import { HrDay } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
 import { fmtMin } from "@/lib/engine";
@@ -293,12 +294,18 @@ export function KioskMonth({
           </div>
 
           <div className="space-y-1 text-sm text-muted-foreground" data-testid="month-notes">
-            {view.closed ? (
+            {view.hrClosed ? (
+              <p className="font-semibold">
+                Uzavreté v HR. Čísla sú konečné z HR, zmeny hláste HR.
+                {view.hrClosed.outsideCount > 0 &&
+                  ` Razenia, ktoré HR nezarátalo: ${view.hrClosed.outsideCount}.`}
+              </p>
+            ) : view.closed ? (
               <p>Mesiac je uzavretý. Čísla sú z uzávierky.</p>
             ) : (
               <p>
-                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka, PN a iné neprítomnosti
-                zadané len v HR sa tu nezobrazia.
+                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa
+                tu ukáže, až keď HR pošle údaje.
               </p>
             )}
             {view.unconfirmedDays > 0 && (
@@ -461,7 +468,7 @@ function DayLine({
           {d.punches.map((p) => (
             <Fragment key={p.id}>
               <span
-                className={`whitespace-nowrap ${p.voided ? "text-muted-foreground line-through" : ""}`}
+                className={`whitespace-nowrap ${p.voided || p.replaced ? "text-muted-foreground line-through" : ""}`}
                 data-testid={`punch-${p.id}`}
               >
                 {labelFor(p.code, p.direction)}{" "}
@@ -470,6 +477,9 @@ function DayLine({
                   "celý deň"
                 ) : (
                   <span className="num font-bold">{hm(p.time)}</span>
+                )}
+                {p.outside && !p.replaced && (
+                  <span className="ml-1 text-sm font-semibold">(mimo uzávierky)</span>
                 )}
                 {p.voidPending && (
                   <span className="ml-1 text-sm font-semibold">(čaká na zneplatnenie)</span>
@@ -487,6 +497,7 @@ function DayLine({
               )}
             </Fragment>
           ))}
+          {d.hr && <HrDay items={d.hr} />}
           {d.open && !d.future && (
             <span className="text-sm font-bold text-destructive">
               {d.anomalies?.includes("UNFINISHED_INTERRUPTION") ? "chýba návrat" : "chýba odchod"}

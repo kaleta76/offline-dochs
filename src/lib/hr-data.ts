@@ -1,0 +1,194 @@
+// Údaje z HR Accessu v mesiaci zamestnanca a prijatie súboru dochs_closures.json (kontrakt 1.7.0, migrácia 0040).
+//  * Mesiac uzavretý v HR má čísla z HR; aplikácia ich neprepočítava, len zobrazí.
+//  * Za deň, ku ktorému HR poslalo neprítomnosť, platí HR a celodenné razenia z aplikácie sa v ten deň nepočítajú.
+// Súbor kontroluje a zapisuje len databáza (import_hr_data); tu je iba čítanie jej odpovedí.
+import { z } from "zod";
+import { supabase } from "@/integrations/supabase/client";
+import type { DayResult } from "./engine";
+import { isMissingFunction } from "./rpc-helpers";
+
+const min = z.number().int();
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Kľúč `hr` v odpovedi `settings_for_month` a `kiosk_month_settings`; starší server ho neposiela. */
+export const hrMonthSchema = z.object({
+  closure: z
+    .object({
+      changed_at: z.string(),
+      report_code: z.string().nullable(),
+      worked_min: min,
+      expected_min: min,
+      balance_min: min,
+      days: z
+        .array(z.object({ day: min, worked_min: min, expected_min: min, balance_min: min }))
+        .nullable(),
+      outside: z.array(z.number()),
+    })
+    .nullable(),
+  absences: z.array(
+    z.object({
+      day: daySchema,
+      items: z.array(z.object({ interruption: min, minutes: min })),
+    }),
+  ),
+});
+export type HrMonth = z.infer<typeof hrMonthSchema>;
+
+/** Neprítomnosť z HR v riadku dňa; prázdny zoznam = HR neprítomnosť z aplikácie neuznalo. */
+export interface HrDayItem {
+  /** kód terminálu (LEAVE, SICK, …), alebo `#číslo`, keď ho druh nemá */
+  code: string;
+  label: string;
+  minutes: number;
+}
+
+const namesSchema = z.array(z.looseObject({ code: z.number(), name: z.string() })).catch([]);
+const mapSchema = z.array(z.looseObject({ code: z.string(), interruption: z.number() })).catch([]);
+
+/** Číslo prerušenia z HR -> kód a názov podľa konfigurácie platnej pre mesiac. */
+export function hrItemNames(
+  config: Record<string, unknown>,
+): (n: number) => { code: string; label: string } {
+  const names = new Map(namesSchema.parse(config["interruptions"]).map((i) => [i.code, i.name]));
+  const codes = new Map(
+    mapSchema.parse(config["terminal_code_map"]).map((m) => [m.interruption, m.code]),
+  );
+  return (n) => ({ code: codes.get(n) ?? `#${n}`, label: names.get(n) ?? `Prerušenie č. ${n}` });
+}
+
+/**
+ * Deň s neprítomnosťou z HR. `rest` je deň vypočítaný bez celodenných razení z aplikácie. Neprítomnosť na celý fond je celý deň
+ * (rovnako ako celodenné razenie), kratšia sa pripočíta k ostatnému.
+ */
+export function applyHrAbsence(rest: DayResult, items: readonly HrDayItem[]): DayResult {
+  const sum = items.reduce((a, i) => a + i.minutes, 0);
+  if (sum === 0) return rest;
+  const whole = sum >= rest.expectedMin;
+  const byCode: Record<string, number> = whole ? {} : { ...rest.byCode };
+  for (const i of items) if (i.minutes > 0) byCode[i.code] = (byCode[i.code] ?? 0) + i.minutes;
+  if (whole)
+    return {
+      ...rest,
+      workMin: 0,
+      privMin: 0,
+      breakMin: 0,
+      creditMin: sum,
+      totalMin: sum,
+      balanceMin: sum - rest.expectedMin,
+      byCode,
+      open: false,
+      anomalies: [],
+    };
+  return {
+    ...rest,
+    creditMin: rest.creditMin + sum,
+    totalMin: rest.totalMin + sum,
+    balanceMin: rest.balanceMin + sum,
+    byCode,
+  };
+}
+
+interface MonthNumbers {
+  days: (DayResult & { date: Date })[];
+  totals: { work: number; credit: number; total: number; expected: number; balance: number };
+}
+/**
+ * Mesiac uzavretý v HR: čísla dní a súčty z HR. Rozdelenie na prácu a dopočet HR neposiela, preto ho obrazovky v takom mesiaci
+ * neukazujú. Súbor bez čísel po dňoch (kontrakt 1.6.0) zmení len súčty.
+ */
+export function applyHrClosure<T extends MonthNumbers>(
+  m: T,
+  c: NonNullable<HrMonth["closure"]>,
+): T {
+  const byDay = c.days && new Map(c.days.map((d) => [d.day, d]));
+  return {
+    ...m,
+    days: m.days.map((d) => {
+      const quiet = { ...d, open: false, anomalies: [], unconfirmed: null };
+      if (!byDay) return quiet;
+      const x = byDay.get(d.date.getDate());
+      return {
+        ...quiet,
+        workMin: x?.worked_min ?? 0,
+        creditMin: 0,
+        privMin: 0,
+        breakMin: 0,
+        totalMin: x?.worked_min ?? 0,
+        expectedMin: x?.expected_min ?? 0,
+        balanceMin: x?.balance_min ?? 0,
+      };
+    }),
+    totals: {
+      work: c.worked_min,
+      credit: 0,
+      total: c.worked_min,
+      expected: c.expected_min,
+      balance: c.balance_min,
+    },
+  };
+}
+
+// --- prijatie súboru v Správe -------------------------------------------------------------------
+export const HR_MAX_FILE_BYTES = 20_000_000;
+
+const importSchema = z.object({
+  status: z.enum(["preview", "imported"]),
+  version: z.string(),
+  closed: min,
+  reopened: min,
+  closures_unchanged: min,
+  outside: min,
+  absences: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      older: z.boolean(),
+      new: min,
+      changed: min,
+      removed: min,
+      total: min,
+    })
+    .nullable(),
+  unknown_count: min,
+  unknown: z.array(z.string()),
+});
+export type HrImportResult = z.infer<typeof importSchema>;
+
+export interface HrImportClient {
+  rpc(
+    fn: string,
+    args: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message: string; code?: string | null } | null }>;
+}
+
+/** Text súboru -> dokument; nič iné než tvar súboru sa tu neposudzuje. */
+export function parseHrFile(text: string): { doc: Record<string, unknown> } | { error: string } {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    return { error: "Súbor sa nedá prečítať. Vyberte dochs_closures.json z HR Accessu." };
+  }
+  if (typeof doc !== "object" || doc === null || !("closures_version" in doc))
+    return {
+      error:
+        "Toto nie je súbor údajov z HR. Vyberte dochs_closures.json (karta 7, Údaje pre aplikáciu).",
+    };
+  return { doc: doc as Record<string, unknown> };
+}
+
+export async function importHrData(
+  doc: unknown,
+  dryRun: boolean,
+  client: HrImportClient = supabase as unknown as HrImportClient,
+): Promise<HrImportResult> {
+  const { data, error } = await client.rpc("import_hr_data", { _doc: doc, _dry_run: dryRun });
+  if (error) {
+    if (isMissingFunction(error))
+      throw new Error("Databáza ešte nevie prijať údaje z HR. Najprv treba spustiť migráciu 0040.");
+    throw new Error(error.message);
+  }
+  const parsed = importSchema.safeParse(data);
+  if (!parsed.success)
+    throw new Error("Neočakávaná odpoveď databázy, nič sa nepovažuje za zapísané.");
+  return parsed.data;
+}

@@ -22,13 +22,25 @@ b = MalUzByt(CasZNastavenia(cas), CasZNastavenia(posledny), lTol)
 TMal = 0
 If b Then TMal = 1
 End Function
+Public Function TMes(n As String) As String
+Dim p As String, l As Long
+l = MesiacZNazvuSuboru(n, p)
+TMes = l & "|" & p
+End Function
+Public Function TVznik(a As String, b As String, c As String) As String
+TVznik = CasVznikuSuboru(a, b, c)
+End Function
+Public Function TText(m As String, i As String, s As String, k As String) As String
+TText = TextCasuSuboru(m, i, s, k)
+End Function
 """
 
 
 def zdroj():
     m19, m22 = tn.modul("mod_19_TerminalImport"), tn.modul("mod_22_KlientRazenia")
     s = "Option VBASupport 1\n"
-    s += "".join(tn.cast(m19, "Function", n) for n in ("OdchylkaMinut", "TextOdchylky"))
+    s += "".join(tn.cast(m19, "Function", n) for n in ("OdchylkaMinut", "TextOdchylky", "MesiacZNazvuSuboru", "CasVznikuSuboru"))
+    s += tn.cast(tn.modul("mod_12_TerminalPriprava"), "Function", "TextCasuSuboru")
     s += "".join(tn.cast(m22, "Function", n) for n in ("CasZNastavenia", "MalUzByt"))
     return s + VOLANIA
 
@@ -74,6 +86,34 @@ class KontrolyPrijmu(unittest.TestCase):
         self.assertEqual(self.volaj("TMal", "2026-12-28 08:55:00", posledny, 10), 0)  # mohlo byť práve na ceste
         self.assertEqual(self.volaj("TMal", "2026-12-28 15:30:00", posledny, 10), 0)
         self.assertEqual(self.volaj("TMal", "2026-12-28 07:00:00", "", 10), 0)  # prvý príjem po aktualizácii
+
+    def test_mesiac_z_nazvu(self):
+        for nazov, ma in (
+            ("punches_202612.csv", "202612|"),
+            ("Punches_202612 (1).csv", "202612|"),
+            ("punches_20261229_2030.csv", "-1|2026-12-29 20:30:00"),
+            ("punches_202613.csv", "0|"),
+            ("punches_20261229.csv", "0|"),
+            ("december.csv", "0|"),
+            ("voids_202612.csv", "0|"),
+        ):
+            self.assertEqual(self.volaj("TMes", nazov), ma, nazov)
+
+    def test_cas_vzniku(self):
+        teraz = "2027-01-02 08:05:00"
+        self.assertEqual(self.volaj("TVznik", "2026-12-28 15:10:00", "", teraz), "2026-12-28 15:10:00")
+        # prírastok uložený neskôr (napr. z e-mailu): platí čas z názvu
+        self.assertEqual(self.volaj("TVznik", "2027-01-02 08:00:00", "2026-12-28 15:10:00", teraz), "2026-12-28 15:10:00")
+        self.assertEqual(self.volaj("TVznik", "2027-03-01 00:00:00", "", teraz), "")
+        self.assertEqual(self.volaj("TVznik", "", "2026-12-28 15:10:00", teraz), "")
+
+    def test_upozornenie_pred_uzavierkou(self):
+        koniec, imp = "2027-01-01 00:00:00", "2027-01-02 08:00:00"
+        self.assertIn("vznikol 2026-12-28 15:10, pred koncom", self.volaj("TText", "12/2026", imp, "2026-12-28 15:10:00", koniec))
+        self.assertIn("pred koncom", self.volaj("TText", "12/2026", imp, "2026-12-31 23:59:59", koniec))
+        self.assertEqual(self.volaj("TText", "12/2026", imp, koniec, koniec), "")
+        self.assertIn("Nevie sa", self.volaj("TText", "12/2026", imp, "", koniec))
+        self.assertIn("sa importoval 2026-12-28", self.volaj("TText", "12/2026", "2026-12-28 16:00:00", "", koniec))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.8.0
+'@Verzia 1.9.0
 Option Compare Database
 Option Explicit
 
@@ -37,6 +37,9 @@ Option Explicit
 '        alebo má čas viac než 5 minút pred časom servera, sa prijme a dostane značku Kontrola. Počíta sa ako ostatné. Opravy
 '        schválené vedúcim sa nekontrolujú. Rozdiel sa počíta z časov, ktoré chráni hash záznamu, nie zo stĺpca drift_minutes.
 '
+'        ČAS SÚBORU (1.9.0): pri ostrom importe sa uloží, kedy vznikol najnovší súbor za mesiac (čas súboru vo Windows). Kontrola pred
+'        uzávierkou podľa neho pozná súbor stiahnutý pred koncom mesiaca. Uloženie prílohy z e-mailu tento čas zmení, vtedy to nezistí.
+'
 '        ZNEPLATNENÉ RAZENIA (kontrakt v1.1, voids_RRRRMM.csv): razenie, ktoré zamestnanec zneplatnil v terminále (napr. duplicita) a vedúci
 '        schválil, sa v Accesse NEMAŽE: riadok DochadzkaImport dostane Platnost = False a DovodNeplatnosti = 'ZNEPLATNENE_V_TERMINALI'.
 '        Zneplatnenia sa ukladajú do TerminalZneplatnenia a použijú sa, až keď je razenie v dochádzke a mesiac nie je uzavretý.
@@ -54,6 +57,7 @@ Option Explicit
 ' - ZabezpecTabulky(db)                      : Vytvorí TerminalMapaKodov (s predvoľbou) a TerminalMapaOsob.
 ' - NastavPredvolbuMapovania(db)             : Zapíše predvolené mapovanie siedmich kódov terminála na prerušenia.
 ' - ImportujSubor(cesta, nanecisto, prisne)  : Overí a importuje súbor; vráti textový report.
+' - MesiacZNazvuSuboru(nazov, peciatka) / CasVznikuSuboru(...) : Ktorý mesiac súbor nesie a kedy vznikol (pre kontrolu pred uzávierkou).
 ' - PrevedRazeniaKlienta(...)                : Párovanie razení z klienta v Accesse (mod_22_KlientRazenia) rovnako ako pri termináli.
 ' - PreparujDni(db, dni)                      : Znova spáruje dni (slovník "osobné číslo|RRRR-MM-DD") zo všetkých zdrojov; vráti report.
 ' - PreparujMesiac(rok, mesiac)              : To isté pre všetky dni mesiaca s razeniami z terminála alebo klienta (dni prijaté pred 1.5.0).
@@ -874,6 +878,73 @@ Chyba:
     Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujMesiac", "ERROR", Err.Description)
 End Function
 
+' Mesiac z názvu súboru z terminála: RRRRMM = punches_RRRRMM.csv (aj "(1)" od prehliadača), -1 = prírastok punches_RRRRMMDD_HHMM.csv
+' (nesie všetky mesiace), 0 = z názvu sa nedá určiť. Pri prírastku vráti v strPeciatka čas vytvorenia, ktorý je v názve.
+Public Function MesiacZNazvuSuboru(ByVal strNazov As String, ByRef strPeciatka As String) As Long
+    Dim s As String, n As Long, lM As Long
+    strPeciatka = ""
+    If LCase$(Left$(strNazov, 8)) <> "punches_" Then Exit Function
+    s = Mid$(strNazov, 9)
+    Do While n < Len(s)
+        If InStr("0123456789", Mid$(s, n + 1, 1)) = 0 Then Exit Do
+        n = n + 1
+    Loop
+    If n <> 6 And n <> 8 Then Exit Function
+    lM = CLng(Val(Mid$(s, 5, 2)))
+    If lM < 1 Or lM > 12 Then Exit Function
+    If n = 6 Then
+        MesiacZNazvuSuboru = CLng(Val(Left$(s, 6)))
+        Exit Function
+    End If
+    If Mid$(s, 9, 1) <> "_" Or Not IsNumeric(Mid$(s, 10, 4)) Then Exit Function
+    strPeciatka = Left$(s, 4) & "-" & Mid$(s, 5, 2) & "-" & Mid$(s, 7, 2) & " " & Mid$(s, 10, 2) & ":" & Mid$(s, 12, 2) & ":00"
+    MesiacZNazvuSuboru = -1
+End Function
+
+' Kedy súbor vznikol: čas poslednej zmeny vo Windows, pri prírastku skorší z neho a z času v názve. "" = nedá sa určiť
+' (čas sa nezistil alebo je viac než 5 minút v budúcnosti, teda nesedia hodiny). Všetky časy sú text RRRR-MM-DD HH:MM:SS.
+Public Function CasVznikuSuboru(ByVal strZmena As String, ByVal strPeciatka As String, ByVal strTerazPlus5 As String) As String
+    If Len(strZmena) = 0 Then Exit Function
+    If strZmena > strTerazPlus5 Then Exit Function
+    CasVznikuSuboru = strZmena
+    If Len(strPeciatka) > 0 And strPeciatka < strZmena Then CasVznikuSuboru = strPeciatka
+End Function
+
+Private Function CasZmenySuboru(ByVal strCesta As String) As String
+    On Error GoTo Chyba
+    CasZmenySuboru = Format$(FileDateTime(strCesta), "yyyy\-mm\-dd hh\:nn\:ss")
+    Exit Function
+Chyba:
+    CasZmenySuboru = ""
+End Function
+
+' Zapamätá si, kedy vznikol najnovší importovaný súbor za mesiac (kľúč TerminalSuborCas_RRRRMM, prírastok TerminalSuborCas_PRIRASTOK).
+' Číta to kontrola pred uzávierkou: čas importu nestačí, po konci mesiaca sa dá importovať aj súbor stiahnutý skôr.
+Private Sub ZapisCasSuboru(ByVal strCesta As String, ByRef rep As String)
+    On Error GoTo Chyba   ' chyba tu nesmie zastaviť import
+    Dim lYM As Long, strPec As String, strCas As String, strKluc As String, strKoniec As String
+    lYM = MesiacZNazvuSuboru(Mid$(strCesta, InStrRev(strCesta, "\") + 1), strPec)
+    If lYM = 0 Then
+        Pis rep, "SKONTROLUJTE: z názvu súboru sa nedá určiť mesiac (má byť punches_RRRRMM.csv). Kontrola pred uzávierkou si vypýta súbor s pôvodným názvom."
+        Exit Sub
+    End If
+    strCas = CasVznikuSuboru(CasZmenySuboru(strCesta), strPec, Format$(DateAdd("n", 5, Now), "yyyy\-mm\-dd hh\:nn\:ss"))
+    If Len(strCas) = 0 Then
+        Pis rep, "SKONTROLUJTE: čas súboru sa nedá použiť (nezistil sa alebo je v budúcnosti). Kontrola pred uzávierkou si vypýta nový súbor."
+        Exit Sub
+    End If
+    Pis rep, "Súbor vznikol: " & Left$(strCas, 16)
+    strKluc = "TerminalSuborCas_" & IIf(lYM = -1, "PRIRASTOK", CStr(lYM))
+    If strCas > mod_00_Common.GetNastavenie(strKluc, "") Then Call mod_00_Common.SetNastavenie(strKluc, strCas, "Kedy vznikol najnovší importovaný súbor razení z terminála")
+    If lYM > 0 Then
+        strKoniec = Format$(DateSerial(lYM \ 100, lYM Mod 100 + 1, 1), "yyyy\-mm\-dd hh\:nn\:ss")
+        If strCas < strKoniec Then Pis rep, "Súbor vznikol pred koncom mesiaca " & (lYM Mod 100) & "/" & (lYM \ 100) & ". Pred uzávierkou importujte nový, stiahnutý po skončení mesiaca."
+    End If
+    Exit Sub
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_19_TerminalImport.ZapisCasSuboru", "ERROR", Err.Description)
+End Sub
+
 '===============================================================================
 ' Import súboru
 '===============================================================================
@@ -1177,6 +1248,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         Call mod_00_Common.SetNastavenie("TerminalPoslednePunchId", CStr(lMaxId), "Najvyššie punch_id z posledného importu z terminála")
     End If
     Call mod_00_Common.SetNastavenie("TerminalPoslednyImport", Format$(Now, "yyyy\-mm\-dd hh\:nn\:ss"), "Čas posledného importu razení z terminála")
+    Call ZapisCasSuboru(strCesta, rep)
     Pis rep, "Do fronty TerminalInbox: nových " & nImp & ", už existujúcich (external_id) " & nDup
     If nDierNove > 0 Then Pis rep, "Na kontrolu označených " & nOznac & " z " & nDierNove & " nových razení s chýbajúcim predchodcom (vypíše ich kontrola pred uzávierkou)."
     If nOdchNove > 0 Then Pis rep, "SKONTROLUJTE: " & nOdchNove & " nových razení má veľký rozdiel medzi časom zariadenia a servera (vypíše ich kontrola pred uzávierkou)."

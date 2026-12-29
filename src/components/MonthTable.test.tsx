@@ -74,6 +74,21 @@ describe("MonthTable: zneplatnené razenia", () => {
   });
 });
 
+describe("MonthTable: dvojitý príchod", () => {
+  const text = "dvojitý príchod, počíta sa prvý";
+  it("upozorní len v dni, ktorý má druhý príchod", () => {
+    const { unmount } = render(<MonthTable data={data} />);
+    expect(screen.queryByText(text)).toBeNull();
+    unmount();
+    const twice = {
+      ...data,
+      days: [{ ...data.days[0], anomalies: ["DOUBLE_ARRIVAL"] }],
+    } as unknown as MonthData;
+    render(<MonthTable data={twice} />);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
 describe("MonthTable: fond a názvy kódov", () => {
   const withDays = (future: boolean) =>
     ({

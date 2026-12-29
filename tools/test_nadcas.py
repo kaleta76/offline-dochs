@@ -224,6 +224,12 @@ class Nadcas(unittest.TestCase):
     def test_vecerny_nadcas(self):
         self.assertEqual(self.den("Prichod 6:30, Odchod 13:00, Nadcas 18:00, Odchod 21:00"), (90, 450, [], [(1, 1170, 1260, 90, 0, 0, 0)]))
 
+    def test_druhy_prichod_po_navrate_nezmaze_cas(self):
+        # nález D1: návrat na kiosku a neskôr príchod v klientovi; predtým práca začínala až druhým príchodom a bez hlásenia
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 13:00, Odchod 15:30", prikaz=0)[1:3], (480, ["DVOJITY_PRICHOD"]))
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 12:04, Odchod 15:30", prikaz=0)[1:3], (480, ["DUPLICITA"]))
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 12:00, Odchod 15:30", prikaz=0)[1:3], (480, []))
+
     def test_sobota(self):
         self.assertEqual(self.den("Nadcas 8:00, Odchod 13:00", fond=0, tyz=6), (300, 0, [], [(2, 480, 780, 300, 0, 300, 0)]))
 

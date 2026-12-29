@@ -410,6 +410,23 @@ describe("duplicity a poradie razení", () => {
     expect(r.anomalies).toContain("DOUBLE_ARRIVAL");
     expect(r.workMin).toBe(510 - 30);
   });
+  it("druhý príchod po návrate z obeda nezmaže odpracovaný čas a deň ho hlási (nález D1)", () => {
+    const rano = [IN("07:00"), OUT("11:30"), IN("12:00")];
+    const S = { ...M, duplicateWindowMin: 10 };
+    const spravne = computeDay(day([...rano, OUT("15:30")]), S);
+    const neskoro = computeDay(day([...rano, IN("13:00"), OUT("15:30")]), S);
+    expect(neskoro.workMin).toBe(spravne.workMin);
+    expect(neskoro.anomalies).toContain("DOUBLE_ARRIVAL");
+    const hned = computeDay(day([...rano, IN("12:08"), OUT("15:30")]), S);
+    expect(hned.workMin).toBe(spravne.workMin);
+    expect(hned.anomalies).toContain("DUPLICATE");
+  });
+  it("to isté po návrate od lekára", () => {
+    const rano = [IN("07:00"), p("DOCTOR", "OUT", "09:00"), IN("10:00")];
+    const r = computeDay(day([...rano, IN("10:45"), OUT("15:30")]), M);
+    expect(r.workMin).toBe(computeDay(day([...rano, OUT("15:30")]), M).workMin);
+    expect(r.anomalies).toContain("DOUBLE_ARRIVAL");
+  });
   it("razenia v nezoradenom poradí sa zoradia podľa času", () => {
     const r = computeDay(day([OUT("15:30"), IN("07:00")]), M);
     expect(r.workMin).toBe(480);

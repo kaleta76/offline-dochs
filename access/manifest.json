@@ -1,6 +1,6 @@
 {
-  "balik": "2.24.0",
-  "vytvorene": "2026-12-29 00:33:18",
+  "balik": "2.25.0",
+  "vytvorene": "2026-12-29 16:17:35",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -63,9 +63,9 @@
     },
     "mod_08_UdalostiDna": {
       "subor": "moduly/mod_08_UdalostiDna.bas",
-      "verzia": "1.7.0",
-      "sha256": "c86d02fbee37579afc60d28c1b2ea6a785e4528d4f4d37daf354f67d5458a953",
-      "obsah_sha256": "e0c98fdd65143102a820c0217798564cd426ce84fec54396240cf84514a1b46b"
+      "verzia": "1.8.0",
+      "sha256": "af3f1694944cd59e69d1c329cf58a10127b93139842acb20f8447fb5836e6b8b",
+      "obsah_sha256": "601e529df176a124ab4ced36b2f9e9a8ed0130c19a34d415d17f7ea400827ab6"
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
@@ -87,9 +87,9 @@
     },
     "mod_12_TerminalPriprava": {
       "subor": "moduly/mod_12_TerminalPriprava.bas",
-      "verzia": "1.8.0",
-      "sha256": "c9621b0405740a99c8327612191b5ee7d9679db1eabae0a7d64b53b0a712c0aa",
-      "obsah_sha256": "60074f7ad1c7d80731a04195a3f0bb397e4acdf2886b1794b67bca51b342f89d"
+      "verzia": "1.8.1",
+      "sha256": "639510fa5813b8f806739ee8164d255a7b90b4245d0594a4fb240c3d4e2122fd",
+      "obsah_sha256": "8114b0355a53e2be5057812d55a3a5546b7ff5df60dbfae1f76c29d0b8fa4bbf"
     },
     "mod_13_Instalacia": {
       "subor": "moduly/mod_13_Instalacia.bas",

@@ -31,6 +31,7 @@ DNI = [
     ("lekár z klienta, návrat kiosk", "10:30 WORK/IN, 15:30 WORK/OUT", "7:00 WORK/IN, 9:00 DOCTOR/OUT", 390, {2: 90}, []),
     ("lekár z kiosku, návrat klient", "7:00 WORK/IN, 9:00 DOCTOR/OUT", "10:30 WORK/IN, 15:30 WORK/OUT", 390, {2: 90}, []),
     ("obed tlačidlom na kiosku", "11:30 LUNCH/OUT", "7:00 WORK/IN, 12:15 WORK/IN, 15:30 WORK/OUT", 465, {7: 45}, []),
+    ("návrat na kiosku a znova v klientovi", "7:00 WORK/IN, 11:30 WORK/OUT, 12:00 WORK/IN", "13:00 WORK/IN, 15:30 WORK/OUT", 480, {7: 30}, ["DVOJITY_PRICHOD"]),
     ("dvojitý príchod", "7:00 WORK/IN", "7:10 WORK/IN, 15:30 WORK/OUT", 480, {}, ["DVOJITY_PRICHOD"]),
 ]
 

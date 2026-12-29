@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
-import { fmtMin } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
 import type { HrDayItem } from "@/lib/hr-data";
 import { hm, labelOf, UNCONFIRMED_TEXT, WEEKDAYS, type MonthData } from "@/lib/month";
 import { unverifiedSummary } from "@/lib/device-trace";
@@ -172,6 +172,11 @@ export function MonthTable({
                       {d.anomalies?.includes("UNFINISHED_INTERRUPTION")
                         ? "chýba návrat"
                         : "chýba odchod"}
+                    </span>
+                  )}
+                  {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
+                    <span className="ml-1 text-xs font-semibold text-warning-foreground">
+                      {DOUBLE_ARRIVAL_TEXT}
                     </span>
                   )}
                   {d.unconfirmed && !d.future && (

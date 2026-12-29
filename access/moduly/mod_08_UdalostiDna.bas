@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.7.0
+'@Verzia 1.8.0
 Option Compare Database
 Option Explicit
 
@@ -710,8 +710,13 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
 
         If c = 1 And smer = "Z" Then
             ' ---------------- PRÍCHOD ----------------
-            If bPraca And bWret Then
-                lWz = cas: bWzAuto = bAuto: bWret = False: bWzRes = False   ' skutočný príchod prepíše obnovenú prácu
+            If bPraca And bWret And (cas <= lWz Or (bWzAuto And Not bAuto)) Then
+                ' príchod v minúte návratu, alebo skutočný príchod namiesto návratu doplneného automaticky
+                lWz = cas: bWzAuto = bAuto: bWret = False: bWzRes = False
+            ElseIf bPraca And bWret Then
+                ' druhý príchod po návrate (napr. kiosk a potom klient): práca beží od návratu, čas sa nestráca
+                Call PridajAnomaliu(r, IIf(cas - lWz <= lim, "DUPLICITA", "DVOJITY_PRICHOD"), cas, 1)
+                bWret = False
             ElseIf bPraca Then
                 Call PridajAnomaliu(r, "DVOJITY_PRICHOD", cas, 1)
             Else

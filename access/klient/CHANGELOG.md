@@ -6,7 +6,7 @@
 - **Spúšťač** (`Spusti-Dochadzku.cmd`): skopírovaný klient sa vymení, až keď jeho SHA-256 sedí s `verzia.txt`. Inak ostane stará verzia a skúsi sa to pri ďalšom spustení. Ak počítač odtlačok zistiť nevie, správa sa ako predtým a zapíše to do `spustac.log`.
 - **Nový spúšťač sa na počítače nedostane sám.** Na každom treba raz spustiť `Vytvor-Odkaz.cmd` zo servera. Dovtedy funguje starý spúšťač bez kontroly.
 - **Zostavovač**: keď Access neskončí alebo sa databáza nedá zatvoriť, skončí s kódom 9, nič nepublikuje a nezapíše `verzia.txt`. Zapisuje aj návratový kód Accessu.
-- **Neoverené vo Windows a v Accesse.** Skúška: aktualizácia z 1.0.8, zámerne zmenený `sha256` vo `verzia.txt` (musí ostať stará verzia), nedopísaný súbor v prijem a dve ďalšie razenia.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): 5 zostavení bez pádu, aktualizácia z 1.0.8, zmenený `sha256` vo `verzia.txt`, nedopísaný súbor v prijem a ďalšie razenia.
 
 ## Balík 1.0.8
 

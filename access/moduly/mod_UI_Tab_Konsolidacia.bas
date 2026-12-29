@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Konsolidacia"
-'@Verzia 2.5.1
+'@Verzia 2.5.2
 Option Compare Database
 Option Explicit
 
@@ -119,6 +119,7 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     ctl.BoundColumn = 1
 
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 6350, 9500, 300)
+    ctl.Name = "lblAoPosudenie"
     ctl.Caption = "Na ručné posúdenie (opraviť v editore dochádzky, záložka 4):"
     ctl.FontBold = True
 

@@ -1,9 +1,19 @@
 # Dochádzka – zmeny
 
+## Balík 2.27.0
+Aplikácia a kiosk vedia o príkazoch na nadčas (kontrakt 1.9.0) a tri opravy karty 3. Výpočet nadčasu, výkazy ani uzávierka sa nemenia.
+- **Údaje pre aplikáciu** (`mod_27_UdajePreAplikaciu` 1.2.0): súbor `dochs_closures.json` má navyše dni s platným príkazom na nadčas od zvoleného mesiaca, len osobné číslo a deň. Zrušený príkaz v ňom nie je. Časť sa pridá, len keď HR niekedy príkaz zadala.
+- **Poradie nasadenia:** najprv migrácia 0046 na serveri, potom aplikácia a nakoniec tento balík. Server bez nej súbor s príkazmi odmietne celý.
+- **Nezmyselné odhady** (`mod_09_AutoOprava` 1.7.0): pri príchode po konci okna práce sa navrhoval odchod po polnoci (napr. 26:54) a vo voľný deň odchod v čase príchodu, teda 0 hodín. Také dni sa už nenavrhujú, sú v zozname na ručné posúdenie. Pri najbližšej analýze neuzavretého mesiaca sa staré takéto opravy, **aj schválené**, označia ako zastarané.
+- **Upozornenie na prepočet**: po schválení, zamietnutí alebo vrátení vybranej opravy okno povie, že sa zmena prejaví až po prepočte mesiaca. Ukáže sa raz za otvorenie databázy.
+- **Odrezané texty** (`mod_UI_Tab_Konsolidacia` 2.5.2): počet na ručné posúdenie je pri dolnom zozname, popisy opráv sú kratšie. Už uložené opravy majú starý popis.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; odhady opráv a riadok príkazu v LibreOffice Basic (`tools/test_nepritomnosti.py`).
+- **Neoverené v skutočnom Accesse.** Skúška: príkaz na viac dní a zrušený príkaz, súbor overiť cez `contract/tools/verify_closures.py`; karta 3 s príchodom o 18:54 bez odchodu a s príchodom v nedeľu bez odchodu.
+
 ## Balík 2.26.1
 - **Karta 3, prázdne zoznamy** (`mod_09_AutoOprava` 1.6.2): zoznam opráv aj „Na ručné posúdenie“ boli vždy prázdne, hoci riadok nad nimi ukazoval počet. Názov stĺpca „Os. číslo“ má bodku, ktorú Access v dopyte nedovolí. Stĺpec sa volá „Osobné číslo“. Výpočet, návrhy ani ich uplatňovanie sa nemenia.
 - `tools/kontrola_vba.py` takýto názov stĺpca odteraz odmietne.
-- **Neoverené v skutočnom Accesse.** Skúška: karta 3, mesiac s opravami a s dňami na posúdenie; oba zoznamy majú toľko riadkov, koľko ukazuje text nad nimi.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): oba zoznamy sa plnia, filter, schválenie a zamietnutie; 0 pádov.
 
 ## Balík 2.26.0
 Razenia z klienta uvidí zamestnanec v aplikácii a na kiosku (kontrakt 1.8.0). Výpočet, príjem ani uzávierka sa nemenia.

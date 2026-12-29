@@ -1,16 +1,18 @@
 Attribute VB_Name = "mod_27_UdajePreAplikaciu"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
 '===============================================================================
 ' MODUL: mod_27_UdajePreAplikaciu
-' POPIS: Súbor dochs_closures.json pre aplikáciu na razenie (kontrakt 1.8.0, smer Access -> terminál):
+' POPIS: Súbor dochs_closures.json pre aplikáciu na razenie (kontrakt 1.9.0, smer Access -> terminál):
 '          - uzávierky mesiacov: stav, súčty, čísla po dňoch a zoznam razení z terminála, ktoré Access zarátal,
 '          - neprítomnosti na celé dni (prerušenia s príznakom Len celý deň, napr. dovolenka a nemoc), ktoré vznikli alebo sa
 '            zmenili v Accesse. Čo prišlo z aplikácie a HR to nezmenila, sa neposiela, aby sa nič nezapočítalo dvakrát.
 '          - platné razenia z klienta v Accesse (1.1.0), aby ich zamestnanec videl v aplikácii a na kiosku. Časť sa pridá, len keď
 '            HR z klienta aspoň jedno razenie prijala.
+'          - dni s platným príkazom na nadčas (1.2.0): len osobné číslo a deň, nikdy číslo spisu ani dôvod. Časť sa pridá, len keď HR
+'            niekedy príkaz zadala; zrušený príkaz v nej nie je, takže v aplikácii zmizne.
 '        Súbor obsahuje všetko od zvoleného mesiaca a len zamestnancov, ktorí už razili cez aplikáciu, kiosk alebo klienta. Zamestnanec
 '        je len osobné číslo (číslo SAP). Druh neprítomnosti je údaj o zdraví: súbor sa po nahratí má zmazať.
 '        Čísla uzavretého mesiaca sa neprepočítavajú, berú sa z tabuliek výpočtu; mesiac, ktorý sa od uzavretia zmenil
@@ -317,12 +319,47 @@ Private Function RiadokRazenia(ByVal strPN As String, ByVal dCas As Date, ByVal 
 End Function
 
 '-------------------------------------------------------------------------------
+' Pole overtime_orders.days: dni od mesiaca lOd do lDo, na ktoré má zamestnanec platný príkaz na nadčas.
+'-------------------------------------------------------------------------------
+Private Function SekciaPrikazy(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal lOd As Long, ByVal lDo As Long, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, s As String, strOC As String, strR As String, dic As Object, d As Date, dZac As Date, dKon As Date
+    Set dic = CreateObject("Scripting.Dictionary")
+    dZac = DateSerial((lOd - 1) \ 12, (lOd - 1) Mod 12 + 1, 1)
+    dKon = DateSerial((lDo - 1) \ 12, (lDo - 1) Mod 12 + 2, 0)
+    Set rs = db.OpenRecordset("SELECT OsobneCislo, DatumOd, DatumDo FROM NadcasPrikazy WHERE Zruseny = False AND DatumOd <= " & mod_00_Common.SqlDatum(dKon) & _
+                              " AND DatumDo >= " & mod_00_Common.SqlDatum(dZac) & " ORDER BY OsobneCislo, DatumOd;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(Nz(rs!OsobneCislo, "")))
+        If dicOsoby.Exists(strOC) Then
+            d = CDate(rs!DatumOd)
+            If d < dZac Then d = dZac
+            Do While d <= CDate(rs!DatumDo) And d <= dKon
+                strR = RiadokPrikazu(CStr(dicOsoby(strOC)), d)
+                If Not dic.Exists(strR) Then
+                    dic(strR) = True
+                    s = s & IIf(n > 0, "," & vbCrLf, "") & "      " & strR
+                    n = n + 1
+                End If
+                d = DateAdd("d", 1, d)
+            Loop
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaPrikazy = s
+End Function
+
+Private Function RiadokPrikazu(ByVal strPN As String, ByVal d As Date) As String
+    RiadokPrikazu = "{ ""personnel_number"": """ & strPN & """, ""date"": """ & Format$(d, "yyyy\-mm\-dd") & """ }"
+End Function
+
+'-------------------------------------------------------------------------------
 ' Zostaví celý súbor od mesiaca iRok/iMes. Pri chybe vráti "" (dôvod v SpravaUdajov), nikdy čiastočný súbor.
 '-------------------------------------------------------------------------------
 Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As String
     Dim db As DAO.Database, strOrg As String, dicOsoby As Object, lOd As Long, lDo As Long, vMax As Variant, strCisla As String
     Dim sUz As String, sNep As String, nUz As Long, nRaz As Long, nOtv As Long, nNep As Long, s As String, d As Date
-    Dim bKlient As Boolean, sKl As String, nKl As Long
+    Dim bKlient As Boolean, sKl As String, nKl As Long, bPrik As Boolean, sPr As String, nPr As Long, lDoPr As Long
     On Error GoTo Chyba
     mSprava = ""
     Set db = CurrentDb
@@ -360,6 +397,18 @@ Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As Stri
     If mod_00_Common.TabulkaExistujeDB(db, "KlientRazenia") Then bKlient = (DCount("*", "KlientRazenia", "Stav = 'PRIJATE'") > 0)
     If bKlient Then sKl = SekciaKlient(db, dicOsoby, lOd, lDo, nKl)
 
+    ' príkazy na nadčas bývajú aj na budúce dni, preto majú vlastný posledný mesiac; aj tu platí, že starší server neznámu časť odmietne
+    If mod_00_Common.TabulkaExistujeDB(db, "NadcasPrikazy") Then bPrik = (DCount("*", "NadcasPrikazy") > 0)
+    If bPrik Then
+        lDoPr = lDo
+        vMax = DMax("DatumDo", "NadcasPrikazy", "Zruseny = False")
+        If Not IsNull(vMax) Then
+            If Year(CDate(vMax)) * 12 + Month(CDate(vMax)) > lDoPr Then lDoPr = Year(CDate(vMax)) * 12 + Month(CDate(vMax))
+        End If
+        If lDoPr > lOd + MAX_MESIACOV - 1 Then lDoPr = lOd + MAX_MESIACOV - 1
+        sPr = SekciaPrikazy(db, dicOsoby, lOd, lDoPr, nPr)
+    End If
+
     d = Now
     s = "{" & vbCrLf & "  ""schema_version"": 1," & vbCrLf & _
         "  ""closures_version"": """ & Format$(d, "yyyy\.mm\.dd\.hhnn") & """," & vbCrLf & _
@@ -374,11 +423,17 @@ Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As Stri
         s = s & "  ""client_punches"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDo) & """," & vbCrLf & _
             "    ""items"": [" & vbCrLf & sKl & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
     End If
-    s = s & "  ""counts"": { ""closures"": " & nUz & ", ""counted_punches"": " & nRaz & IIf(Len(strCisla) > 0, ", ""absence_days"": " & nNep, "") & IIf(bKlient, ", ""client_punches"": " & nKl, "") & " }" & vbCrLf & "}"
+    If bPrik Then
+        s = s & "  ""overtime_orders"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDoPr) & """," & vbCrLf & _
+            "    ""days"": [" & vbCrLf & sPr & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
+    End If
+    s = s & "  ""counts"": { ""closures"": " & nUz & ", ""counted_punches"": " & nRaz & IIf(Len(strCisla) > 0, ", ""absence_days"": " & nNep, "") & IIf(bKlient, ", ""client_punches"": " & nKl, "") & _
+        IIf(bPrik, ", ""overtime_order_days"": " & nPr, "") & " }" & vbCrLf & "}"
 
     mSprava = "Od mesiaca " & iMes & "/" & iRok & ", zamestnancov s razeniami: " & dicOsoby.Count & vbCrLf & _
               "Uzavreté mesiace: " & (nUz - nOtv) & ", znova otvorené: " & nOtv & vbCrLf & _
-              "Dni neprítomností zadaných alebo zmenených v HR: " & nNep & vbCrLf & IIf(bKlient, "Razenia z klienta: " & nKl & vbCrLf, "") & mSprava
+              "Dni neprítomností zadaných alebo zmenených v HR: " & nNep & vbCrLf & IIf(bKlient, "Razenia z klienta: " & nKl & vbCrLf, "") & _
+              IIf(bPrik, "Dni s príkazom na nadčas: " & nPr & vbCrLf, "") & mSprava
     GenerujUdajeJSON = s
     Exit Function
 Chyba:

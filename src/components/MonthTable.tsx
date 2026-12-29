@@ -188,6 +188,9 @@ export function MonthTable({
                       {DOUBLE_ARRIVAL_TEXT}
                     </span>
                   )}
+                  {d.windowNote && !d.future && (
+                    <span className="ml-1 text-xs text-muted-foreground">{d.windowNote}</span>
+                  )}
                   {d.unconfirmed && !d.future && (
                     <span
                       className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"

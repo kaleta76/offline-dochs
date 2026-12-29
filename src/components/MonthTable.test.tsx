@@ -106,6 +106,22 @@ describe("MonthTable: dvojitý príchod", () => {
   });
 });
 
+describe("MonthTable: okno práce", () => {
+  const text = "práca sa počíta od 6:30 do 17:00";
+  const withNote = (future: boolean) =>
+    ({
+      ...data,
+      days: [{ ...data.days[0], windowNote: text, future }],
+    }) as unknown as MonthData;
+  it("ukáže poznámku v dni, kde okno orezalo prácu, nie v budúcom dni", () => {
+    const { unmount } = render(<MonthTable data={withNote(false)} />);
+    expect(screen.getByText(text)).toBeTruthy();
+    unmount();
+    render(<MonthTable data={withNote(true)} />);
+    expect(screen.queryByText(text)).toBeNull();
+  });
+});
+
 describe("MonthTable: fond a názvy kódov", () => {
   const withDays = (future: boolean) =>
     ({

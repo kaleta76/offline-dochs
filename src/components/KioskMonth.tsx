@@ -507,6 +507,7 @@ function DayLine({
           {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
             <span className="text-sm font-semibold">{DOUBLE_ARRIVAL_TEXT}</span>
           )}
+          {d.windowNote && !d.future && <span className="text-sm">{d.windowNote}</span>}
           {d.unconfirmed && !d.future && (
             <span
               className="text-xs font-semibold uppercase"

@@ -1,0 +1,534 @@
+#DOCHS-DAVKA;1
+kind=BATCH
+organization_id=0b6f2f0e-5a7e-4b8e-9a43-2c1d5e7a9f01
+stream=HR1
+direction=HR_SRV
+generation=42000000-0000-4000-8000-000000000001
+seq=7
+batch_id=ba7c0001-0000-4000-8000-000000000007
+created_at=2026-12-01T08:00:00Z
+last_processed=5e000000-0000-4000-8000-000000000001;12;ba7c0000-0000-4000-8000-000000000012
+receipt=ba7c0000-0000-4000-8000-000000000012;fedae0474192b3e864f59054acc43cddac7bd0d72091468a3c63cb00dcd0fd21;PROCESSED;2026-12-01T07:15:00Z;7;1;0;0;-
+file=dochs_closures.json;2482;abcfc952030b4c91820458778b191658a65e9ef622ebe865547010f6f5a1093d
+file=dochs_config.json;17122;8fc682ba4fc9ce810b84a71a220f7eee37ed25db4a61d01841f2129a510c6056
+header_sha256=e1174430b7da810da72c2c7eed18e619e0d6993323af1a20183be4982b8b6384
+{
+  "schema_version": 1,
+  "closures_version": "2026.11.20.0830",
+  "generated_at": "2026-11-20T08:30:00",
+  "organization_id": "0b6f2f0e-5a7e-4b8e-9a43-2c1d5e7a9f01",
+  "closures": [
+    {
+      "personnel_number": "00123456",
+      "year": 2026,
+      "month": 11,
+      "state": "CLOSED",
+      "state_seq": 1,
+      "changed_at": "2026-11-20T08:12:40",
+      "report_code": "A1B2C3D4E5F6",
+      "totals": { "worked_min": 484, "expected_min": 450, "balance_min": 34 },
+      "days": [{ "day": 2, "worked_min": 484, "expected_min": 450, "balance_min": 34 }],
+      "counted_punches": [
+        "a0000000-0000-4000-8000-000000000101",
+        "a0000000-0000-4000-8000-000000000103",
+        "a0000000-0000-4000-8000-000000000104",
+        "a0000000-0000-4000-8000-000000000105"
+      ]
+    },
+    {
+      "personnel_number": "1234567",
+      "year": 2026,
+      "month": 11,
+      "state": "CLOSED",
+      "state_seq": 1,
+      "changed_at": "2026-11-20T08:14:05",
+      "totals": { "worked_min": 438, "expected_min": 450, "balance_min": -12 },
+      "counted_punches": [
+        "a0000000-0000-4000-8000-000000000102",
+        "a0000000-0000-4000-8000-000000000106",
+        "a0000000-0000-4000-8000-000000000107"
+      ]
+    },
+    {
+      "personnel_number": "00123456",
+      "year": 2026,
+      "month": 10,
+      "state": "REOPENED",
+      "state_seq": 2,
+      "changed_at": "2026-11-19T15:02:11"
+    }
+  ],
+  "absences": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      { "personnel_number": "00123456", "date": "2026-11-23", "items": [{ "interruption": 11, "minutes": 450 }] },
+      { "personnel_number": "00123456", "date": "2026-11-24", "items": [] },
+      { "personnel_number": "1234567", "date": "2026-12-28", "items": [{ "interruption": 8, "minutes": 225 }] }
+    ]
+  },
+  "client_punches": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "items": [
+      { "personnel_number": "1234567", "at": "2026-12-01T12:03:20", "code": "WORK", "direction": "IN" },
+      { "personnel_number": "1234567", "at": "2026-12-01T15:31:05", "code": "WORK", "direction": "OUT" }
+    ]
+  },
+  "overtime_orders": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      { "personnel_number": "00123456", "date": "2026-11-28" },
+      { "personnel_number": "1234567", "date": "2026-12-01" }
+    ]
+  },
+  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3, "client_punches": 2, "overtime_order_days": 2 }
+}
+{
+  "schema_version": 2,
+  "config_version": "2026.11.04.1200",
+  "generated_at": "2026-11-04T12:00:00",
+  "rok": 2026,
+  "rules": {
+    "work_window_start_min": 360,
+    "work_window_end_min": 1020,
+    "full_day_obstacle_min": 360,
+    "auto_lunch_trigger_min": 360,
+    "auto_lunch_deduct_min": 30,
+    "auto_lunch_enabled": true,
+    "duplicate_punch_window_min": 10,
+    "default_daily_fund_min": 450,
+    "auto_repair_mode": 0,
+    "interruption_check_enabled": true,
+    "lunch_recorded_mode": 1,
+    "lunch_min_min": 30,
+    "unlabeled_out_is_lunch": true,
+    "rounding_in_min": 5,
+    "rounding_out_min": 5,
+    "rounding_mode": 0,
+    "auto_repair_target": 0,
+    "auto_repair_cases": 3,
+    "correction_deadline_day": 5,
+    "early_return_ends_interruption": true
+  },
+  "interruptions": [
+    {
+      "code": 1,
+      "name": "Pracovná doba",
+      "short_name": "Prac.dob",
+      "start_punch_code": 100,
+      "end_punch_code": 101,
+      "is_work": true,
+      "is_lunch": false,
+      "auto_end_of_shift": false,
+      "calc": "WORK",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false
+    },
+    {
+      "code": 2,
+      "name": "Návšteva lekára",
+      "short_name": "LEK",
+      "start_punch_code": 102,
+      "end_punch_code": 103,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": false,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false,
+      "terminal_button": true,
+      "terminal_label": "Lekár",
+      "terminal_order": 1,
+      "terminal_icon": "doctor",
+      "full_day_min": 300
+    },
+    {
+      "code": 4,
+      "name": "Služobné vzdialenie",
+      "short_name": "SLVZ",
+      "start_punch_code": 106,
+      "end_punch_code": 107,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false,
+      "terminal_button": true,
+      "terminal_label": "Služobné vzdialenie",
+      "terminal_order": 4,
+      "terminal_icon": "errand"
+    },
+    {
+      "code": 7,
+      "name": "Obed",
+      "short_name": "OBED",
+      "start_punch_code": 110,
+      "end_punch_code": 111,
+      "is_work": false,
+      "is_lunch": true,
+      "auto_end_of_shift": false,
+      "calc": "LUNCH",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false
+    },
+    {
+      "code": 8,
+      "name": "Dovolenka",
+      "short_name": "DOVOL",
+      "start_punch_code": 116,
+      "end_punch_code": 117,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": true,
+      "terminal_request": true,
+      "needs_approval": true,
+      "full_day_only": true
+    },
+    {
+      "code": 11,
+      "name": "Nemoc",
+      "short_name": "NEMOC",
+      "start_punch_code": 120,
+      "end_punch_code": 121,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false,
+      "terminal_request": true,
+      "full_day_only": true
+    },
+    {
+      "code": 12,
+      "name": "Služobná cesta",
+      "short_name": "SLCE",
+      "start_punch_code": 122,
+      "end_punch_code": 123,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false,
+      "terminal_button": true,
+      "terminal_label": "Služobná cesta",
+      "terminal_order": 3,
+      "terminal_icon": "trip",
+      "terminal_request": true,
+      "needs_approval": true,
+      "counts_to_lunch_base": true
+    },
+    {
+      "code": 13,
+      "name": "Ostatné osobné prekážky",
+      "short_name": "OOP",
+      "start_punch_code": 124,
+      "end_punch_code": 125,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "UNPAID",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false
+    },
+    {
+      "code": 16,
+      "name": "Ošetrenie člena rodiny",
+      "short_name": "OČR",
+      "start_punch_code": 130,
+      "end_punch_code": 131,
+      "is_work": false,
+      "is_lunch": false,
+      "auto_end_of_shift": true,
+      "calc": "COUNTED",
+      "counts_to_fund": false,
+      "counts_to_work": false,
+      "deducts_leave": false,
+      "terminal_button": true,
+      "terminal_label": "Sprievod",
+      "terminal_order": 2,
+      "terminal_icon": "family"
+    }
+  ],
+  "regimes": [
+    {
+      "id": 1,
+      "name": "Krízový režim",
+      "rules": { "work_window_start_min": 0, "work_window_end_min": 1440, "auto_lunch_enabled": false, "rounding_in_min": 0, "rounding_out_min": 0, "auto_repair_mode": 0 },
+      "interruptions": [
+        { "code": 4, "counts_to_lunch_base": true },
+        { "code": 13, "calc": "COUNTED", "full_day_min": 480 }
+      ]
+    }
+  ],
+  "punch_codes": [
+    { "code": 100, "interruption": 1, "direction": "Z", "label": "Príchod" },
+    { "code": 101, "interruption": 1, "direction": "K", "label": "Odchod" },
+    { "code": 102, "interruption": 2, "direction": "Z", "label": "Lekár - odchod" },
+    { "code": 103, "interruption": 2, "direction": "K", "label": "Lekár - príchod" },
+    { "code": 106, "interruption": 4, "direction": "Z", "label": "Sl.vzdial-odchod" },
+    { "code": 107, "interruption": 4, "direction": "K", "label": "Sl.vzdia-príchod" },
+    { "code": 110, "interruption": 7, "direction": "Z", "label": "Obed-odchod" },
+    { "code": 111, "interruption": 7, "direction": "K", "label": "Obed-príchod" },
+    { "code": 116, "interruption": 8, "direction": "Z", "label": "Dovolenka-odch." },
+    { "code": 117, "interruption": 8, "direction": "K", "label": "Dovolenka-prích." },
+    { "code": 120, "interruption": 11, "direction": "Z", "label": "Nemoc-odchod" },
+    { "code": 121, "interruption": 11, "direction": "K", "label": "Nemoc-príchod" },
+    { "code": 122, "interruption": 12, "direction": "Z", "label": "Služ.cest-odchod" },
+    { "code": 123, "interruption": 12, "direction": "K", "label": "Služ.cest-prích." },
+    { "code": 124, "interruption": 13, "direction": "Z", "label": "Ost.os.prek.-od." },
+    { "code": 125, "interruption": 13, "direction": "K", "label": "Ost.os.prek.-pr." },
+    { "code": 130, "interruption": 16, "direction": "Z", "label": "Ošetr. ČR-odchod" },
+    { "code": 131, "interruption": 16, "direction": "K", "label": "Ošetr.ČR-príchod" }
+  ],
+  "holidays": [
+    { "date": "2026-01-01", "name": "Deň vzniku Slovenskej republiky" },
+    { "date": "2026-01-06", "name": "Zjavenie Pána (Traja králi)" },
+    { "date": "2026-04-03", "name": "Veľký piatok" },
+    { "date": "2026-04-06", "name": "Veľkonočný pondelok" },
+    { "date": "2026-05-01", "name": "Sviatok práce" },
+    { "date": "2026-05-08", "name": "Deň víťazstva nad fašizmom" },
+    { "date": "2026-07-05", "name": "Sviatok sv. Cyrila a Metoda" },
+    { "date": "2026-08-29", "name": "Výročie SNP" },
+    { "date": "2026-09-01", "name": "Deň Ústavy Slovenskej republiky" },
+    { "date": "2026-09-15", "name": "Sedembolestná Panna Mária" },
+    { "date": "2026-11-01", "name": "Sviatok všetkých svätých" },
+    { "date": "2026-11-17", "name": "Deň boja za slobodu a demokraciu" },
+    { "date": "2026-12-24", "name": "Štedrý deň" },
+    { "date": "2026-12-25", "name": "Prvý sviatok vianočný" },
+    { "date": "2026-12-26", "name": "Druhý sviatok vianočný" },
+    { "date": "2027-01-01", "name": "Deň vzniku Slovenskej republiky" },
+    { "date": "2027-01-06", "name": "Zjavenie Pána (Traja králi)" },
+    { "date": "2027-03-26", "name": "Veľký piatok" },
+    { "date": "2027-03-29", "name": "Veľkonočný pondelok" },
+    { "date": "2027-05-01", "name": "Sviatok práce" },
+    { "date": "2027-05-08", "name": "Deň víťazstva nad fašizmom" },
+    { "date": "2027-07-05", "name": "Sviatok sv. Cyrila a Metoda" },
+    { "date": "2027-08-29", "name": "Výročie SNP" },
+    { "date": "2027-09-01", "name": "Deň Ústavy Slovenskej republiky" },
+    { "date": "2027-09-15", "name": "Sedembolestná Panna Mária" },
+    { "date": "2027-11-01", "name": "Sviatok všetkých svätých" },
+    { "date": "2027-11-17", "name": "Deň boja za slobodu a demokraciu" },
+    { "date": "2027-12-24", "name": "Štedrý deň" },
+    { "date": "2027-12-25", "name": "Prvý sviatok vianočný" },
+    { "date": "2027-12-26", "name": "Druhý sviatok vianočný" }
+  ],
+  "period": {
+    "from_month": "2026-10",
+    "to_month": "2026-11"
+  },
+  "terminal_code_map": [
+    { "code": "WORK", "interruption": 1 },
+    { "code": "DOCTOR", "interruption": 2 },
+    { "code": "TRIP", "interruption": 12 },
+    { "code": "FAMILY", "interruption": 16 },
+    { "code": "LEAVE", "interruption": 8 },
+    { "code": "SICK", "interruption": 11 },
+    { "code": "PRIV", "interruption": 13 },
+    { "code": "ERRAND", "interruption": 4 }
+  ],
+  "funds": [
+    { "id": 1, "name": "Pevný 7:30", "type": 1 },
+    { "id": 2, "name": "Voľný, 150 h mesačne", "type": 4 },
+    { "id": 3, "name": "Krátky piatok", "type": 1 }
+  ],
+  "templates": [
+    {
+      "id": 1,
+      "name": "Štandard",
+      "months": [
+        {
+          "month": "2026-10",
+          "rules": [
+            {
+              "interruption": 2,
+              "disabled": false,
+              "allowed_from_min": [0, 0, 0, 0, 0, 0, 0],
+              "allowed_to_min": [1440, 1440, 1440, 1440, 1440, 1440, 1440],
+              "max_duration_min": [240, 240, 240, 240, 240, 0, 0],
+              "min_duration_min": 0,
+              "min_worked_before_min": 0
+            },
+            {
+              "interruption": 7,
+              "disabled": false,
+              "allowed_from_min": [660, 660, 660, 660, 660, 660, 660],
+              "allowed_to_min": [810, 810, 810, 810, 810, 810, 810],
+              "max_duration_min": [60, 60, 60, 60, 60, 60, 60],
+              "min_duration_min": 0,
+              "min_worked_before_min": 180
+            },
+            {
+              "interruption": 13,
+              "disabled": false,
+              "allowed_from_min": [420, 420, 420, 420, 420, 0, 0],
+              "allowed_to_min": [960, 960, 960, 960, 960, 1440, 1440],
+              "max_duration_min": [1440, 1440, 1440, 1440, 1440, 1440, 1440],
+              "min_duration_min": 5,
+              "min_worked_before_min": 0
+            }
+          ]
+        },
+        {
+          "month": "2026-11",
+          "rules": [
+            {
+              "interruption": 2,
+              "disabled": false,
+              "allowed_from_min": [0, 0, 0, 0, 0, 0, 0],
+              "allowed_to_min": [1440, 1440, 1440, 1440, 1440, 1440, 1440],
+              "max_duration_min": [180, 180, 180, 180, 180, 0, 0],
+              "min_duration_min": 0,
+              "min_worked_before_min": 0
+            },
+            {
+              "interruption": 7,
+              "disabled": false,
+              "allowed_from_min": [660, 660, 660, 660, 660, 660, 660],
+              "allowed_to_min": [810, 810, 810, 810, 810, 810, 810],
+              "max_duration_min": [60, 60, 60, 60, 60, 60, 60],
+              "min_duration_min": 0,
+              "min_worked_before_min": 180
+            },
+            {
+              "interruption": 13,
+              "disabled": false,
+              "allowed_from_min": [420, 420, 420, 420, 420, 0, 0],
+              "allowed_to_min": [960, 960, 960, 960, 960, 1440, 1440],
+              "max_duration_min": [1440, 1440, 1440, 1440, 1440, 1440, 1440],
+              "min_duration_min": 5,
+              "min_worked_before_min": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Bez obmedzení",
+      "months": [
+        { "month": "2026-10", "rules": [] },
+        { "month": "2026-11", "rules": [] }
+      ]
+    }
+  ],
+  "employees": [
+    {
+      "personnel_number": "9000001",
+      "months": [
+        {
+          "month": "2026-10",
+          "employment_pct": 100,
+          "fund_id": 1,
+          "template_id": 1,
+          "calendar_id": 1,
+          "day_types": ["PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV"],
+          "expected_min": [450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0]
+        },
+        {
+          "month": "2026-11",
+          "employment_pct": 100,
+          "fund_id": 1,
+          "template_id": 1,
+          "calendar_id": 1,
+          "day_types": ["SN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "SP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP"],
+          "expected_min": [0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 0, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450]
+        }
+      ]
+    },
+    {
+      "personnel_number": "9000002",
+      "months": [
+        {
+          "month": "2026-10",
+          "employment_pct": 100,
+          "fund_id": 1,
+          "template_id": 1,
+          "calendar_id": 1,
+          "day_types": ["PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV"],
+          "expected_min": [450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0]
+        },
+        {
+          "month": "2026-11",
+          "employment_pct": 50,
+          "fund_id": 1,
+          "template_id": 2,
+          "calendar_id": 1,
+          "day_types": ["SN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "SP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP"],
+          "expected_min": [0, 225, 225, 225, 225, 225, 0, 0, 225, 225, 225, 225, 225, 0, 0, 225, 0, 225, 225, 225, 0, 0, 225, 225, 225, 225, 225, 0, 0, 225]
+        }
+      ]
+    },
+    {
+      "personnel_number": "9000003",
+      "months": [
+        {
+          "month": "2026-10",
+          "employment_pct": 100,
+          "fund_id": 2,
+          "template_id": 2,
+          "calendar_id": 1,
+          "day_types": ["PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV"],
+          "expected_min": [409, 409, 0, 0, 409, 409, 409, 409, 409, 0, 0, 409, 409, 409, 409, 409, 0, 0, 409, 409, 409, 409, 409, 0, 0, 409, 409, 409, 409, 409, 0],
+          "regime_ids": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]
+        },
+        {
+          "month": "2026-11",
+          "employment_pct": 100,
+          "fund_id": 2,
+          "template_id": 2,
+          "calendar_id": 1,
+          "day_types": ["SN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "SP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP"],
+          "expected_min": [0, 450, 450, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450, 0, 450, 450, 450, 0, 0, 450, 450, 450, 450, 450, 0, 0, 450],
+          "regime_ids": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        }
+      ]
+    },
+    {
+      "personnel_number": "9000004",
+      "months": [
+        {
+          "month": "2026-10",
+          "employment_pct": 100,
+          "fund_id": 3,
+          "template_id": 1,
+          "calendar_id": 2,
+          "day_types": ["PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "VP", "VV"],
+          "expected_min": [480, 300, 0, 0, 480, 480, 480, 480, 300, 0, 0, 480, 480, 480, 480, 300, 0, 0, 480, 480, 480, 480, 300, 0, 0, 480, 480, 480, 480, 0, 0],
+          "window_start_min": 420,
+          "window_end_min": 960
+        },
+        {
+          "month": "2026-11",
+          "employment_pct": 100,
+          "fund_id": 3,
+          "template_id": 1,
+          "calendar_id": 2,
+          "day_types": ["SN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP", "SP", "PP", "PP", "PP", "VV", "VN", "PP", "PP", "PP", "PP", "PP", "VV", "VN", "PP"],
+          "expected_min": [0, 480, 480, 480, 480, 300, 0, 0, 480, 480, 480, 480, 300, 0, 0, 480, 0, 480, 480, 300, 0, 0, 480, 480, 480, 480, 300, 0, 0, 480],
+          "window_start_min": 420,
+          "window_end_min": 960
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "employees": 4,
+    "employee_months": 8
+  }
+}

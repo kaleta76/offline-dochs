@@ -98,3 +98,11 @@
 * `overtime_orders` (voliteľné): dni s platným príkazom na nadčas (osobné číslo a deň). Za uvedené mesiace je zoznam úplný. `counts.overtime_order_days` stráži úplnosť.
 * Dôvod: záväzný je Access; nadčas bez príkazu je bežná práca a orezáva sa oknom práce. Zamestnanec má vidieť, či príkaz je, a terminál má počítať rovnako. Schválené vlastníkom 29. 12. 2026.
 * Súbor 1.8.0 ostáva platný. Databáza bez migrácie 0046 súbor s `overtime_orders` odmietne, preto najprv migrácia, potom HR Access.
+
+## 1.10.0 – 2026-12-29 (nový obal; doterajšie súbory sa nemenia)
+* Dávka `davka_*.dochs` nesie doterajšie súbory bez zmeny a pridáva poradie, čas vzniku, generáciu databázy, stav kioskov a potvrdenia (`RECEIVED`, `PROCESSED`, `SUPERSEDED`, `REJECTED`), aj ako samostatný súbor alebo ručný kód.
+* Dôvod: odosielateľ dnes nevie, či druhá strana údaje prevzala, a prijímateľ nevie, kedy súbor vznikol a či je úplný. Schválené vlastníkom 29. 12. 2026.
+* Overovač `tools/verify_batch.py`, zlaté súbory `examples/batch_*_example.dochs`, zostavovač `tools/build_batch_examples.py`, testy `tools/test_verify_batch.py`.
+* Tvar je riadková hlavička a bajty súborov (nie JSON ani ZIP), aby ho Access prečítal bez ďalšieho programu.
+* Terminál ani Access dávky zatiaľ nevytvárajú ani neprijímajú, je to samostatná práca. Prenos jednotlivých súborov platí ďalej. Šifrovanie a podpis v tejto verzii nie sú.
+* Pred prvým použitím treba: kiosk hlási počet čakajúcich razení, Access prijme prázdny mesiac (`rows=0`).

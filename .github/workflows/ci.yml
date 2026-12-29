@@ -61,6 +61,12 @@ jobs:
         run: python3 -I contract/tools/verify_closures.py contract/examples/closures_example.json --strict
       - name: Testy overovača uzávierok
         run: python3 -I contract/tools/test_verify_closures.py
+      - name: Zlaté súbory dávok zodpovedajú ostatným zlatým súborom (kontrakt 1.10.0)
+        run: |
+          python3 -I contract/tools/build_batch_examples.py --check
+          for f in contract/examples/batch_*.dochs; do python3 -I contract/tools/verify_batch.py "$f" || exit 1; done
+      - name: Testy overovača dávok
+        run: python3 -I contract/tools/test_verify_batch.py
       - name: Kontrola balíka Access (kontrolné súčty modulov, verzie, zakázané súbory)
         run: python3 -I tools/over_access_balik.py
       - name: Testy kontroly balíka Access

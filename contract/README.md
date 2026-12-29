@@ -1,4 +1,4 @@
-# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.6)
+# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.10)
 
 Tento priečinok je **jediné miesto, na ktorom sa dohodne rozhranie** medzi terminálom (tento repozitár, vyvíja ho Lovable agent)
 a lokálnym dochádzkovým systémom v Accesse (vyvíja ho Claude). Zmena súborov tu = zmena dohody, preto ide **iba cez pull request**
@@ -289,3 +289,79 @@ Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).
 
 **Nasadenie 1.6.0.** Návrh je na schválenie vlastníkom (zmena `contract/`). Zavedenie je samostatná práca: terminál súbor prijme a zosúladí až po etape 5 (`docs/ARCHITEKTURA.md`, kapitola 5.7),
 Access súbor vytvorí samostatným balíkom. Kým to neexistuje, platí dnešné správanie. Databázová časť (úložisko stavu uzávierok a auditu) je súkromný SQL balík mimo repozitára a treba ju spustiť pred prvým súborom.
+
+## Dávka a potvrdenie `davka_*.dochs` (kontrakt 1.10.0, protokol 1, oba smery)
+Obal, ktorý nesie doterajšie súbory **bez zmeny** a pridáva poradie, čas vzniku a potvrdenie prevzatia. Nezáleží na tom, či súbor prenesie človek alebo program, ani akou cestou.
+Dávky sú **doplnok**: jednotlivé súbory sa dajú ďalej prenášať aj bez nich a terminál ani Access dávku na razenie, výpočet ani uzávierku nepotrebuje. Kde prenos dávkami nie je zapnutý, nesmie na chýbajúcu dávku nič upozorňovať.
+
+Overovač `tools/verify_batch.py`, zlaté súbory `examples/batch_*_example.dochs` (zostavuje ich `tools/build_batch_examples.py`), testy `tools/test_verify_batch.py`.
+
+### Tvar súboru
+Hlavička sú riadky ASCII ukončené `LF`, hneď za ňou sú bajty vložených súborov v poradí riadkov `file`, bez oddeľovača. Súbor sa prenáša ako binárny, najviac 50 MB, hlavička najviac 256 kB.
+Kľúče idú presne v tomto poradí, neznámy alebo chýbajúci kľúč je chyba. Každé `source`, `receipt` a `file` je na vlastnom riadku, polia oddeľuje `;`, najviac 200 riadkov z každého druhu.
+
+| riadok | význam |
+|---|---|
+| `#DOCHS-DAVKA;1` | verzia protokolu; inú verziu prijímateľ odmietne |
+| `kind` | `BATCH` (nesie súbory) alebo `RECEIPT` (len potvrdenia, `seq=0`) |
+| `organization_id` | organizácia v termináli |
+| `stream` | inštancia Accessu (1 až 12 veľkých písmen alebo číslic, napr. `HR1`); každá má vlastné poradie dávok |
+| `direction` | `SRV_HR` alebo `HR_SRV` |
+| `generation` | uuid databázy odosielateľa; po obnove zo zálohy sa zmení |
+| `seq` | poradie v smere, inštancii a generácii, od 1 |
+| `batch_id` | uuid súboru |
+| `created_at` | čas vzniku v UTC; údaje sú úplné k tomuto času |
+| `last_processed` | posledná **spracovaná** dávka druhej strany: `generácia;poradie;batch_id`, alebo `-` |
+| `source` | len `SRV_HR`: `zariadenie;posledné spojenie v UTC alebo -;počet čakajúcich razení alebo ?`, jeden riadok za každý schválený kiosk |
+| `receipt` | `batch_id;SHA-256;výsledok;čas v UTC;nové;už známe;čakajúce;chybné;dôvod` |
+| `file` | `názov;počet bajtov;SHA-256` |
+| `header_sha256` | SHA-256 všetkých bajtov pred týmto riadkom; posledný riadok hlavičky |
+
+Názov súboru je len pomôcka (`davka_HR1_SRV_HR_000012_ba7c0000.dochs`, potvrdenie `potvrdenie_…`), rozhoduje hlavička. Hlavička nesmie obsahovať osobné číslo, meno, názov kiosku ani voľný text.
+
+### Čo dávka nesie
+* **`SRV_HR`**: za každý mesiac dvojicu `punches_RRRRMM.csv` a `voids_RRRRMM.csv`, aj keď je niektorý zoznam prázdny (`rows=0`). Prírastkový súbor v dávke byť nesmie.
+* **`HR_SRV`**: `dochs_closures.json`, `dochs_config.json` alebo oba.
+* Dávka obsahuje **všetko, čo sa zmenilo od poslednej dávky, o ktorej odosielateľ vie, že je `PROCESSED`**, aj v uzavretých mesiacoch. Stratenú dávku preto nahradí ďalšia a na chýbajúce poradie sa nečaká.
+* Opakované odoslanie je **bajtovo ten istý súbor**. Nový obsah je vždy nová dávka s novým `seq` a `batch_id`.
+
+### Prijatie
+1. Overí sa celý obal a organizácia, inštancia, generácia a obsah. Pri chybe sa **nepoužije nič**.
+2. Dávka s `batch_id` a SHA-256, ktorá už bola spracovaná, sa znova nespracuje a vráti sa pôvodné potvrdenie.
+3. Rovnaké `seq` v tej istej generácii s iným `batch_id` alebo iným obsahom je `REJECTED` s dôvodom `DUPLICATE_SEQ`.
+4. Dávka s nižším `seq` než posledná spracovaná v tej istej generácii je `SUPERSEDED` a nepoužije sa ani čiastočne.
+5. Najprv `punches_*`, potom `voids_*`. `PROCESSED` sa vydá až po zápise údajov a spárovaní dní.
+
+### Potvrdenie
+| výsledok | význam | u odosielateľa |
+|---|---|---|
+| `RECEIVED` | súbor je celý a čaká na spracovanie | prevzatá |
+| `PROCESSED` | údaje sú zapísané, počty platia | spracovaná |
+| `SUPERSEDED` | novšia dávka bola spracovaná skôr | prekonaná |
+| `REJECTED` | nepoužila sa, dôvod je `DAMAGED`, `WRONG_ORGANIZATION`, `WRONG_STREAM`, `UNKNOWN_PROTOCOL`, `BAD_SIGNATURE`, `GENERATION`, `DUPLICATE_SEQ`, `CONTENT` alebo `INTERNAL` | odmietnutá |
+
+* SHA-256 je z **celého prijatého súboru** `.dochs`. Výsledok iný než `REJECTED` odosielateľ uzná, len ak sedí s tým, čo poslal. Pri `REJECTED` sa líšiť môže (súbor sa poškodil cestou).
+* `PROCESSED` a `SUPERSEDED` sú konečné. `REJECTED` sa môže po opätovnom doručení zmeniť na `RECEIVED` alebo `PROCESSED`. Neskoršie `RECEIVED` nezmení `PROCESSED`.
+* Počty má len `PROCESSED`: nové, už známe, čakajúce (napríklad uzavretý mesiac) a chybné (napríklad neznáme osobné číslo) záznamy.
+* Ak sa z poškodeného súboru nedá prečítať `batch_id`, potvrdenie nevznikne a odosielateľa upozorní lehota.
+* Potvrdenie sa vráti v najbližšej dávke opačným smerom, v samostatnom súbore `RECEIPT`, alebo ručne kódom. Samotný `RECEIPT` sa nepotvrdzuje. V dávkach sa opakuje, kým druhá strana v `last_processed` neukáže, že dávku s ním spracovala.
+* **Potvrdenie nikdy nič nemaže.** Dávka bez konečného výsledku 3 dni po odoslaní = upozornenie správcovi.
+
+**Ručný kód.** SHA-256 textu `DOCHS-POTVRDENIE|1|<batch_id>|<SHA-256 dávky>|<výsledok>`; z prvých 10 bajtov sa z každého vezme zvyšok po delení 32 a znak z `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, zápis `XXXXX-XXXXX`.
+Pri čítaní sa medzery a pomlčky vynechajú, malé písmená sa zväčšia, `O` je `0`, `I` a `L` sú `1`. Kód nesie len výsledok, bez počtov, a chráni pred omylom, nie pred útočníkom: vie si ho vypočítať každý, kto má samotnú dávku.
+
+### Obnova zo zálohy
+Porovnáva sa `last_processed` z **najnovšej** prijatej hlavičky (nie z prekonanej):
+* je nižšie než dávka, ktorú odosielateľ eviduje ako spracovanú → druhá strana bola obnovená zo zálohy; odosielateľ pošle novú dávku so všetkými mesiacmi, ktoré môžu chýbať;
+* je vyššie než najvyššie vlastné `seq`, alebo ide o neznámu vlastnú generáciu → obnovený bol odosielateľ; ďalšiu dávku smie vytvoriť až s novou `generation`, ktorú potvrdí správca.
+
+Dávku s neznámou generáciou prijímateľ nespracuje, kým ju človek nepotvrdí (`REJECTED`, `GENERATION`). Po potvrdení sa poradie počíta od začiatku a dávky starej generácie sa už neprijmú.
+
+### Záverečná dávka mesiaca
+Dávka `SRV_HR` je záverečná za mesiac, keď ho nesie, vznikla po jeho konci (polnoc `Europe/Bratislava`) a každý kiosk v `source` sa po konci mesiaca spojil a má 0 čakajúcich razení. Neznámy počet (`?`) nestačí.
+Rozhoduje čas vzniku, nie čas prijatia. Razenia, ktoré ostali v mobile bez siete, server nepozná, preto ich nevylúči ani záverečná dávka.
+Access pri uzávierke bez záverečnej dávky **upozorní a vyžiada dôvod**, ktorý uloží k uzávierke; uzávierku nezastaví.
+
+### Ochrana mimo priameho spojenia
+Obal **nie je šifrovaný ani podpísaný**. Obsahuje osobné čísla, časy a dni neprítomnosti pre chorobu, preto sa bez šifrovania smie prenášať len ručne cez prihlásenú aplikáciu a po použití sa zmaže.
+Šifrovanie a podpis pre ostatné cesty budú samostatnou vrstvou okolo celého súboru `.dochs`; SHA-256 v potvrdení ostane z nezašifrovaného súboru.

@@ -166,7 +166,7 @@ export function applyHrClosure<T extends MonthNumbers>(
 // --- prijatie súboru v Správe -------------------------------------------------------------------
 export const HR_MAX_FILE_BYTES = 20_000_000;
 
-const importSchema = z.object({
+export const hrImportSchema = z.object({
   status: z.enum(["preview", "imported"]),
   version: z.string(),
   closed: min,
@@ -209,7 +209,7 @@ const importSchema = z.object({
   unknown_count: min,
   unknown: z.array(z.string()),
 });
-export type HrImportResult = z.infer<typeof importSchema>;
+export type HrImportResult = z.infer<typeof hrImportSchema>;
 
 export interface HrImportClient {
   rpc(
@@ -245,7 +245,7 @@ export async function importHrData(
       throw new Error("Databáza ešte nevie prijať údaje z HR. Najprv treba spustiť migráciu 0040.");
     throw new Error(error.message);
   }
-  const parsed = importSchema.safeParse(data);
+  const parsed = hrImportSchema.safeParse(data);
   if (!parsed.success)
     throw new Error("Neočakávaná odpoveď databázy, nič sa nepovažuje za zapísané.");
   return parsed.data;

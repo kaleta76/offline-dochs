@@ -105,58 +105,7 @@ export function HrDataImport() {
                 ? "Náhľad: čo sa zmení"
                 : "Náhľad: súbor neprináša nič nové."}
           </p>
-          <ul className="list-disc space-y-1 pl-5">
-            <li>
-              Uzavreté mesiace zamestnancov: {result.closed}
-              {result.reopened > 0 && <>, znova otvorené: {result.reopened}</>}
-              {result.closures_unchanged > 0 && <>, bez zmeny: {result.closures_unchanged}</>}
-            </li>
-            {a &&
-              (a.older ? (
-                <li className="text-warning-foreground">
-                  Neprítomnosti sa nepreberú: už sú prijaté z novšieho súboru.
-                </li>
-              ) : (
-                <li>
-                  Dni neprítomností ({a.from} až {a.to}): nové {a.new}, zmenené {a.changed}, zrušené{" "}
-                  {a.removed}
-                </li>
-              ))}
-            {c &&
-              (c.older ? (
-                <li className="text-warning-foreground">
-                  Razenia z klienta sa nepreberú: už sú prijaté z novšieho súboru.
-                </li>
-              ) : (
-                <li>
-                  Razenia z klienta ({c.from} až {c.to}): nové {c.new}, zrušené {c.removed}
-                </li>
-              ))}
-            {o &&
-              (o.older ? (
-                <li className="text-warning-foreground">
-                  Príkazy na nadčas sa nepreberú: už sú prijaté z novšieho súboru.
-                </li>
-              ) : (
-                <li>
-                  Dni s príkazom na nadčas ({o.from} až {o.to}): nové {o.new}, zrušené {o.removed}
-                </li>
-              ))}
-            {result.outside > 0 && (
-              <li className="font-semibold text-warning-foreground">
-                Razenia, ktoré HR v uzavretých mesiacoch nezarátalo: {result.outside}. V mesiaci
-                zamestnanca majú označenie „mimo uzávierky“.
-              </li>
-            )}
-            {result.unknown_count > 0 && (
-              <li>
-                Osobné čísla bez účtu v aplikácii (preskočia sa): {result.unknown_count}
-                {result.unknown.length > 0 && (
-                  <span className="num"> – {result.unknown.join(", ")}</span>
-                )}
-              </li>
-            )}
-          </ul>
+          <HrImportDetails result={result} />
           {result.status === "imported" && (
             <p role="status" className="font-semibold">
               Súbor teraz zmažte z počítača. Obsahuje dni PN, čo je údaj o zdraví.
@@ -165,5 +114,64 @@ export function HrDataImport() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Čo súbor z HR zmení alebo zmenil; používa ho aj prijatie dávky (HrTransfer). */
+export function HrImportDetails({ result }: { result: HrImportResult }) {
+  const a = result.absences;
+  const c = result.client_punches;
+  const o = result.overtime_orders;
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      <li>
+        Uzavreté mesiace zamestnancov: {result.closed}
+        {result.reopened > 0 && <>, znova otvorené: {result.reopened}</>}
+        {result.closures_unchanged > 0 && <>, bez zmeny: {result.closures_unchanged}</>}
+      </li>
+      {a &&
+        (a.older ? (
+          <li className="text-warning-foreground">
+            Neprítomnosti sa nepreberú: už sú prijaté z novšieho súboru.
+          </li>
+        ) : (
+          <li>
+            Dni neprítomností ({a.from} až {a.to}): nové {a.new}, zmenené {a.changed}, zrušené{" "}
+            {a.removed}
+          </li>
+        ))}
+      {c &&
+        (c.older ? (
+          <li className="text-warning-foreground">
+            Razenia z klienta sa nepreberú: už sú prijaté z novšieho súboru.
+          </li>
+        ) : (
+          <li>
+            Razenia z klienta ({c.from} až {c.to}): nové {c.new}, zrušené {c.removed}
+          </li>
+        ))}
+      {o &&
+        (o.older ? (
+          <li className="text-warning-foreground">
+            Príkazy na nadčas sa nepreberú: už sú prijaté z novšieho súboru.
+          </li>
+        ) : (
+          <li>
+            Dni s príkazom na nadčas ({o.from} až {o.to}): nové {o.new}, zrušené {o.removed}
+          </li>
+        ))}
+      {result.outside > 0 && (
+        <li className="font-semibold text-warning-foreground">
+          Razenia, ktoré HR v uzavretých mesiacoch nezarátalo: {result.outside}. V mesiaci
+          zamestnanca majú označenie „mimo uzávierky“.
+        </li>
+      )}
+      {result.unknown_count > 0 && (
+        <li>
+          Osobné čísla bez účtu v aplikácii (preskočia sa): {result.unknown_count}
+          {result.unknown.length > 0 && <span className="num"> – {result.unknown.join(", ")}</span>}
+        </li>
+      )}
+    </ul>
   );
 }

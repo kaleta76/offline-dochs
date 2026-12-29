@@ -9,6 +9,7 @@ import { loadMonth, MONTHS } from "@/lib/month";
 import { MonthPicker } from "@/components/MonthTable";
 import { AccessConfigImport } from "@/components/AccessConfigImport";
 import { HrDataImport } from "@/components/HrDataImport";
+import { HrTransfer } from "@/components/HrTransfer";
 import { SettingsVersions, SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { loadSettingsForMonth } from "@/lib/settings-model";
 import { AccessExport } from "@/components/AccessExport";
@@ -138,6 +139,8 @@ function Admin() {
         openRequest={openRequest}
         operation={
           <>
+            <HrTransfer />
+
             <AccessExport />
 
             <ReportList people={people.data ?? []} loading={people.isPending} failed={!!people.error} />

@@ -22,6 +22,7 @@ import { backoffDelay } from "./offline-queue";
 import {
   KIOSK_PUNCH_FINAL_RESULTS,
   kioskPunch,
+  kioskQueueReport,
   type KioskCall,
   type KioskCallError,
   type KioskPunchInput,
@@ -415,6 +416,7 @@ interface Runtime {
   schedule: (fn: () => unknown, ms: number) => unknown;
   cancel: (handle: unknown) => void;
   onCardRejected?: (() => void) | undefined;
+  onSent?: (() => void) | undefined;
 }
 let runtime: Runtime | null = null;
 let timer: unknown = null;
@@ -457,6 +459,7 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
     timer = rt.schedule(() => triggerKioskSync(), delay);
   } else {
     publish({ failures: 0, lastError: null });
+    if (runtime === rt) rt.onSent?.();
     // Odložené PIN-položky (server hlási veľa zlých PIN-ov z tohto kiosku) sa skúsia znova o niekoľko minút.
     if (report.deferred > 0 && runtime === rt)
       timer = rt.schedule(() => triggerKioskSync(), DEFERRED_RETRY_MS);
@@ -475,6 +478,8 @@ export interface StartKioskSyncOptions {
   cancel?: (handle: unknown) => void;
   /** Volá sa, keď server odmietol razenie kvôli karte; kiosk vtedy hneď obnoví zoznam kariet. */
   onCardRejected?: () => void;
+  /** Volá sa po každom behu bez chyby; kiosk vtedy nahlási serveru počet čakajúcich razení, ak sa zmenil. */
+  onSent?: () => void;
 }
 
 /**
@@ -493,6 +498,7 @@ export function startKioskSync(
     schedule: options.schedule ?? ((fn, ms) => setTimeout(fn, ms)),
     cancel: options.cancel ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>)),
     onCardRejected: options.onCardRejected,
+    onSent: options.onSent,
   };
   const onOnline = () => void triggerKioskSync(true);
   if (typeof window !== "undefined") window.addEventListener("online", onOnline);
@@ -502,4 +508,32 @@ export function startKioskSync(
     clearTimer();
     runtime = null;
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hlásenie počtu čakajúcich razení (migrácia 0047): server podľa neho vie, či je dávka pre HR úplná.
+// ---------------------------------------------------------------------------------------------
+let reported: { key: string; waiting: number } | null = null;
+let reporting: Promise<void> = Promise.resolve();
+
+/**
+ * Nahlási, koľko razení kiosk ešte neodoslal (zaparkované sa už neodošlú, nepočítajú sa). `always` = pravidelné hlásenie, inak len pri
+ * zmene. Hlásenia idú za sebou a počet sa číta až pred odoslaním, aby staršie číslo neprebilo novšie. Chyba razenie nikdy neovplyvní.
+ */
+export function reportKioskQueue(
+  key: string,
+  always: boolean,
+  send: (key: string, waiting: number) => Promise<unknown> = kioskQueueReport,
+): Promise<void> {
+  reporting = reporting.then(async () => {
+    try {
+      const waiting = (await listKioskQueue()).filter((p) => p.state === "pending").length;
+      if (!always && reported?.key === key && reported.waiting === waiting) return;
+      reported = { key, waiting };
+      await send(key, waiting);
+    } catch {
+      /* skúsi sa pri ďalšom pravidelnom hlásení */
+    }
+  });
+  return reporting;
 }

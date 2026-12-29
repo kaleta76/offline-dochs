@@ -162,6 +162,18 @@ describe("KioskMonth: prehľad mesiaca", () => {
     expect(screen.getByText(SAP)).toBeInTheDocument();
   });
 
+  it("mesiac bez HR Accessu: na kiosku nie je nič o HR ani o klientovi", async () => {
+    mount(
+      server({
+        kiosk_month: () =>
+          reply(monthResponse({ settings: forMonthResponse("terminal"), plan: null })),
+      }),
+    );
+    await screen.findByTestId("month-summary");
+    expect(screen.getByTestId("month-notes")).toHaveTextContent("vedúci mesiac uzavrie");
+    expect(screen.getByTestId("month-notes")).not.toHaveTextContent(/HR|Access/);
+  });
+
   it("čakajúce žiadosti sú vidieť a razenie, na ktoré čaká zneplatnenie, je označené", async () => {
     const rpc = server({
       kiosk_month: () =>

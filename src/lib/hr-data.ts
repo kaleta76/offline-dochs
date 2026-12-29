@@ -82,6 +82,8 @@ export function applyHrAbsence(rest: DayResult, items: readonly HrDayItem[]): Da
       byCode,
       open: false,
       anomalies: [],
+      windowNote: null,
+      overtime: false,
     };
   return {
     ...rest,
@@ -108,7 +110,14 @@ export function applyHrClosure<T extends MonthNumbers>(
   return {
     ...m,
     days: m.days.map((d) => {
-      const quiet = { ...d, open: false, anomalies: [], unconfirmed: null };
+      const quiet = {
+        ...d,
+        open: false,
+        anomalies: [],
+        unconfirmed: null,
+        windowNote: null,
+        overtime: false,
+      };
       if (!byDay) return quiet;
       const x = byDay.get(d.date.getDate());
       return {

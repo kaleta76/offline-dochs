@@ -100,6 +100,18 @@ export type Unconfirmed = "no_plan" | "unknown_calc" | "unknown_code";
 /** Hint for the employee when the day has a second arrival; the engine counts from the first one. */
 export const DOUBLE_ARRIVAL_TEXT = "dvojitý príchod, počíta sa prvý";
 
+/** Hint for the employee when a part of the work fell outside the work window and was not counted. */
+export function windowText(startMin: number, endMin: number): string {
+  const from = startMin > 0 ? ` od ${fmtMin(startMin)}` : "";
+  const to = endMin < 1440 ? ` do ${fmtMin(endMin)}` : "";
+  return `práca sa počíta${from}${to}`;
+}
+
+/** Overtime needs an order in HR; without it HR counts the time as ordinary work and the work window cuts it (owner, 29 Dec 2026). */
+export const OVERTIME_HINT = "len s príkazom";
+export const OVERTIME_TEXT =
+  "nadčas platí len s príkazom, inak je to bežná práca a čas mimo okna práce sa nepočíta";
+
 export interface DayResult {
   workMin: number;
   creditMin: number;
@@ -117,6 +129,10 @@ export interface DayResult {
   unconfirmed?: Unconfirmed | null;
   /** The day was topped up to the fund because an interruption had no return. */
   repaired?: boolean;
+  /** Set only when the work window cut a part of the work (overtime and other interruptions are never cut here). */
+  windowNote?: string | null;
+  /** The day has marked overtime: HR counts it only with an order, which the app does not know. */
+  overtime?: boolean;
 }
 
 const WORK_NO = 1;
@@ -546,7 +562,8 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     priv = 0,
     lunchReal = 0,
     base = 0,
-    hasLunch = false;
+    hasLunch = false,
+    cut = false;
   const byCode: Record<string, number> = {};
   const add = (code: string, m: number) => {
     if (m > 0) byCode[code] = (byCode[code] ?? 0) + m;
@@ -556,6 +573,7 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     if (v.c === WORK_NO) {
       const a = Math.max(v.from, R.windowStart),
         b = Math.min(v.to, R.windowEnd);
+      if (a > v.from || b < v.to) cut = true;
       if (b > a) {
         work += b - a;
         if (fundMin > 0)
@@ -638,6 +656,10 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     unconfirmed:
       unconfirmed ?? (anomalies.some((a) => a.startsWith("UNKNOWN_CODE")) ? "unknown_code" : null),
     repaired,
+    overtime:
+      state.openInterruption === OVERTIME_NO ||
+      state.ivs.some((v) => v.c === OVERTIME_NO && v.to > v.from),
+    windowNote: cut ? windowText(R.windowStart, R.windowEnd) : null,
   };
 }
 

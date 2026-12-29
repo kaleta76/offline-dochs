@@ -4,7 +4,7 @@ import { KioskAbsence } from "@/components/KioskAbsence";
 import { HrDay } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
-import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin, OVERTIME_TEXT } from "@/lib/engine";
 import {
   kioskFunctionMissing,
   kioskMonth,
@@ -507,6 +507,10 @@ function DayLine({
           {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
             <span className="text-sm font-semibold">{DOUBLE_ARRIVAL_TEXT}</span>
           )}
+          {d.overtime && !d.future && (
+            <span className="text-sm font-semibold">{OVERTIME_TEXT}</span>
+          )}
+          {d.windowNote && !d.future && <span className="text-sm">{d.windowNote}</span>}
           {d.unconfirmed && !d.future && (
             <span
               className="text-xs font-semibold uppercase"

@@ -72,6 +72,7 @@ import {
   type TerminalAction,
   type TerminalIcon,
 } from "@/lib/terminal-actions";
+import { OVERTIME_HINT } from "@/lib/engine";
 import {
   SOUND_LABELS,
   cycleSoundLevel,
@@ -1014,12 +1015,15 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                   <Button
                     key={`${a.code}:${a.dir}`}
                     disabled={busy}
-                    aria-label={a.label}
+                    aria-label={a.overtime ? `${a.label}, ${OVERTIME_HINT}` : a.label}
                     onClick={() => void punch(a)}
                     className={`h-auto min-h-36 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-6 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:col-span-2 sm:min-h-44" : ""}`}
                   >
                     <Icon className="h-9 w-9 shrink-0" />
                     <span className="w-full break-words">{a.label}</span>
+                    {a.overtime && (
+                      <span className="text-sm font-bold normal-case">{OVERTIME_HINT}</span>
+                    )}
                   </Button>
                 );
               })}

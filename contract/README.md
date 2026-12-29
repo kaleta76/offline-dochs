@@ -247,7 +247,8 @@ zlatý súbor `examples/closures_example.json`, overovač `tools/verify_closures
 | `closures[].days` | od 1.7.0, voliteľne pri `CLOSED`: `day`, `worked_min`, `expected_min`, `balance_min` za každý deň; súčet stĺpcov sa rovná `totals`. Zmena oproti `totals` nie je možná, chybný súčet je chyba súboru |
 | `absences` | od 1.7.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`, `items[]` (`interruption`, `minutes`); pozri nižšie |
 | `client_punches` | od 1.8.0, voliteľne: `from_month`, `to_month` a `items[]` = `personnel_number`, `at`, `code`, `direction`; pozri nižšie |
-| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days`, s `client_punches` aj `client_punches` |
+| `overtime_orders` | od 1.9.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`; pozri nižšie |
+| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days`, s `client_punches` aj `client_punches`, s `overtime_orders` aj `overtime_order_days` |
 
 **Poradie a idempotencia.** Terminál použije záznam, len ak je jeho `state_seq` **väčšie** než číslo, ktoré už má pre toho zamestnanca a mesiac. Rovnaký súbor sa dá preto prijať opakovane a starší súbor
 nič nepokazí. Prijíma sa **celý alebo vôbec**; import smie spraviť len správca organizácie a zapíše sa do auditu (verzia súboru, počty, kto), rovnako ako pri konfigurácii.
@@ -274,6 +275,12 @@ Razenia, ktoré vznikli priamo v Accesse (editor, import z DBF), nemajú `extern
 * za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý; poradie určuje `closures_version`, rovnako ako pri neprítomnostiach;
 * terminál ich drží oddelene od vlastných razení: ukáže ich so značkou a zaráta do orientačného výpočtu, ale nezapíše do hash reťaze, nedovolí ich zneplatniť a **nikdy ich nevráti do Accessu**;
 * pri mesiaci uzavretom v Accesse platia čísla z `totals` a `days`, razenia sú len na prezeranie.
+
+**Príkazy na nadčas (`overtime_orders`, 1.9.0).** Dni, na ktoré má zamestnanec v Accesse platný (nezrušený) príkaz na nadčas.
+* deň v zozname: čas označený ako nadčas (prerušenie č. 3) sa neorezáva oknom práce a čas nad denný fond je uznaný nadčas mimo bežného salda; deň mimo zoznamu: označený čas je bežná práca a oreže sa oknom;
+* za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý, takže zrušený príkaz zmizne; poradie určuje `closures_version`;
+* nesie len osobné číslo a deň, **nikdy číslo spisu, dôvod ani prestávku**. Ak príkaz určuje prestávku vo voľný deň, číslo v termináli sa môže od Accessu o ňu líšiť; záväzný je Access;
+* pri mesiaci uzavretom v Accesse platia čísla z `totals` a `days`.
 
 **Čo súbor zámerne nenesie** (môže pribudnúť v ďalšej verzii po rozhodnutí vlastníka): prenos salda do ďalšieho mesiaca, uznaný nadčas, dôvod otvorenia, kto mesiac uzavrel.
 Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).

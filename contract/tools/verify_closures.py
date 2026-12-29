@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overenie súboru dochs_closures.json (uzávierky, neprítomnosti a razenia z klienta z Accessu pre terminál, kontrakt 1.8.0, schema_version 1).
+"""Overenie súboru dochs_closures.json (uzávierky, neprítomnosti, razenia z klienta a príkazy na nadčas z Accessu pre terminál, kontrakt 1.9.0, schema_version 1).
 
 Použitie:  python3 -I verify_closures.py dochs_closures.json [--strict]
 
@@ -18,6 +18,8 @@ Kontroly (chyby ukončia program kódom 1; --strict zmení aj upozornenia na chy
      minúty dňa spolu najviac 1440; counts.absence_days zodpovedá počtu a je v súbore práve vtedy, keď je v ňom absences.
   8. client_punches (1.8.0, voliteľné): rozsah mesiacov, platný miestny čas v rozsahu, kód a smer, rovnaké razenie len raz;
      counts.client_punches zodpovedá počtu a je v súbore práve vtedy, keď je v ňom client_punches.
+  9. overtime_orders (1.9.0, voliteľné): rozsah mesiacov, deň zamestnanca v rozsahu len raz, žiadny iný údaj;
+     counts.overtime_order_days zodpovedá počtu a je v súbore práve vtedy, keď je v ňom overtime_orders.
 Upozornenie: balance_min sa líši od worked_min − expected_min (Access smie uznávať nadčas inak, preto to nie je chyba);
 mesiac neskorší než čas zostavenia súboru.
 Výstup: kód 0 = v poriadku, 1 = chyba. Nič nemení, len číta. Používa len štandardnú knižnicu Pythonu.
@@ -29,7 +31,7 @@ import re
 import sys
 
 TOP_REQ = ["schema_version", "closures_version", "organization_id", "closures", "counts"]
-TOP_OPT = ["generated_at", "absences", "client_punches"]
+TOP_OPT = ["generated_at", "absences", "client_punches", "overtime_orders"]
 ENTRY_REQ = ["personnel_number", "year", "month", "state", "state_seq", "changed_at"]
 ENTRY_OPT = ["report_code", "totals", "counted_punches", "days"]
 TOTALS_KEYS = ["worked_min", "expected_min", "balance_min"]
@@ -200,6 +202,39 @@ def check_client_punches(a, errs):
     return len(items)
 
 
+def check_overtime_orders(a, errs):
+    """Vráti počet dní (None, ak sa nedá určiť)."""
+    if not exact_keys(a, ["from_month", "to_month", "days"], "overtime_orders", errs):
+        return None
+    lo, hi, days = a["from_month"], a["to_month"], a["days"]
+    if not all(isinstance(m, str) and MONTH_RE.match(m) for m in (lo, hi)) or lo > hi:
+        errs.append("overtime_orders: from_month a to_month musia mať tvar RRRR-MM a from_month nesmie byť neskôr")
+        return None
+    if not isinstance(days, list):
+        errs.append("overtime_orders.days musí byť pole")
+        return None
+    seen = set()
+    for i, d in enumerate(days):
+        w = f"overtime_orders.days[{i}]"
+        if not exact_keys(d, ["personnel_number", "date"], w, errs):
+            continue
+        pn, date = d["personnel_number"], d["date"]
+        if not isinstance(pn, str) or not PN_RE.match(pn):
+            errs.append(f"{w}: personnel_number musí byť text z 1 až 20 znakov 0-9 a písmen")
+        try:
+            ok = isinstance(date, str) and DATE_RE.match(date) and datetime.date.fromisoformat(date)
+        except ValueError:
+            ok = False
+        if not ok:
+            errs.append(f"{w}: date musí byť platný dátum RRRR-MM-DD")
+        elif not (lo <= date[:7] <= hi):
+            errs.append(f"{w}: date {date} je mimo rozsahu {lo} až {hi}")
+        if (str(pn), str(date)) in seen:
+            errs.append(f"{w}: duplicitný príkaz pre osobné číslo {pn} a deň {date}")
+        seen.add((str(pn), str(date)))
+    return len(days)
+
+
 def check(doc, strict=False):
     errs, warns = [], []
     if not isinstance(doc, dict):
@@ -316,6 +351,10 @@ def check(doc, strict=False):
     if "client_punches" in doc:
         want = want | {"client_punches"}
         n_cli = check_client_punches(doc["client_punches"], errs)
+    n_ord = None
+    if "overtime_orders" in doc:
+        want = want | {"overtime_order_days"}
+        n_ord = check_overtime_orders(doc["overtime_orders"], errs)
     counts = doc["counts"]
     if not isinstance(counts, dict) or set(counts) != want:
         errs.append(f"counts musí mať presne kľúče {sorted(want)}")
@@ -329,6 +368,8 @@ def check(doc, strict=False):
 
         if n_cli is not None and counts["client_punches"] != n_cli:
             errs.append(f"counts.client_punches ({counts['client_punches']}) nezodpovedá počtu razení ({n_cli})")
+        if n_ord is not None and counts["overtime_order_days"] != n_ord:
+            errs.append(f"counts.overtime_order_days ({counts['overtime_order_days']}) nezodpovedá počtu dní ({n_ord})")
 
     if strict:
         errs.extend(f"(--strict) {w}" for w in warns)
@@ -365,7 +406,8 @@ def main(argv):
     print(f"V poriadku: {len(doc['closures'])} záznamov ({n_closed} uzavretých, {len(doc['closures']) - n_closed} znova otvorených), "
           f"{doc['counts']['counted_punches']} zarátaných razení, "
           f"{doc['counts'].get('absence_days', 0)} dní neprítomností, "
-          f"{doc['counts'].get('client_punches', 0)} razení z klienta, verzia {doc['closures_version']}"
+          f"{doc['counts'].get('client_punches', 0)} razení z klienta, "
+          f"{doc['counts'].get('overtime_order_days', 0)} dní s príkazom na nadčas, verzia {doc['closures_version']}"
           + (f", {len(warns)} upozornení." if warns else "."))
     return 0
 

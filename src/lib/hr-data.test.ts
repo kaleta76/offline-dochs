@@ -3,7 +3,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn(), fro
 import { forMonthResponse } from "./__fixtures__/settings-fixtures";
 import { hrItemNames, importHrData, parseHrFile } from "./hr-data";
 import { canVoidOnKiosk, kioskMonthView } from "./kiosk-month";
-import { buildMonth, type RawPunch } from "./month";
+import { buildMonth, ordersInfo, type RawPunch } from "./month";
 import { monthResult, parseSettingsForMonth } from "./settings-model";
 
 // November 2026, vymyslené razenia; streda 4. 11. až piatok 6. 11.
@@ -56,6 +56,111 @@ const day = (m: ReturnType<typeof month>, d: number) => m.days[d - 1]!;
 const names = hrItemNames(forMonthResponse("terminal").config);
 /** číslo prerušenia, ktoré má v predvolenom modeli kód PN */
 const SICK = [...Array(40).keys()].find((n) => names(n).code === "SICK")!;
+
+describe("údaje z HR: príkazy na nadčas", () => {
+  const base = forMonthResponse("terminal");
+  const cfg = structuredClone(base.config) as unknown as {
+    rules: Record<string, unknown>;
+    interruptions: Record<string, unknown>[];
+    terminal_code_map: Record<string, unknown>[];
+  };
+  Object.assign(cfg.rules, { work_window_start_min: 390, work_window_end_min: 1020 });
+  cfg.interruptions = [
+    ...cfg.interruptions.filter((i) => i["code"] !== 3),
+    { ...cfg.interruptions.find((i) => i["code"] === SICK), code: 3, name: "Nadčas" },
+  ].map((i) => (i["code"] === 3 ? { ...i, calc: "COUNTED", full_day_only: false } : i));
+  cfg.terminal_code_map = [...cfg.terminal_code_map, { code: "PRER3", interruption: 3 }];
+  // streda 4. 11.: práca 6:30–14:30, nadčas do 20:00
+  const late = [
+    punch(1, "WORK", "IN", at(4, 6, 30)),
+    punch(2, "PRER3", "OUT", at(4, 14, 30)),
+    punch(3, "WORK", "OUT", at(4, 20)),
+  ];
+  const view = (hr: unknown, punches = late) =>
+    buildMonth({
+      year: 2026,
+      month: 11,
+      punches,
+      settings: parseSettingsForMonth({ ...base, config: cfg, hr }),
+      plan: null,
+      pendingVoid: new Set<number>(),
+      profileFund: 7.5,
+      profile: null,
+      now: new Date(2026, 10, 30, 23),
+    });
+  const hr = (days: string[], over = {}) => ({
+    closure: null,
+    absences: [],
+    punches: [],
+    overtime_orders: days,
+    orders_at: "2026-11-05T09:15",
+    ...over,
+  });
+  it("s príkazom sa neoreže a je mimo salda", () => {
+    const m = view(hr(["2026-11-04"]));
+    expect(day(m, 4)).toMatchObject({
+      totalMin: 450,
+      balanceMin: 0,
+      overtimeMin: 330,
+      overtimeNote: "nadčas s príkazom 5:30",
+      windowNote: null,
+    });
+    expect(m.byCode["PRER3"]).toBe(330);
+    expect(ordersInfo(m.ordersAt)).toContain("z 5. 11. 2026 09:15");
+  });
+  it("príkaz na iný deň nestačí; zamestnanec vidí, že chýba", () => {
+    expect(day(view(hr(["2026-11-05"])), 4)).toMatchObject({
+      totalMin: 600,
+      balanceMin: 150,
+      overtimeNote: "chýba príkaz na nadčas, počíta sa ako bežná práca",
+      windowNote: "práca sa počíta od 6:30 do 17:00",
+    });
+  });
+  it("HR príkazy ešte neposlalo alebo server nemá 0046: bežná práca a iný text", () => {
+    for (const x of [null, { closure: null, absences: [] }, hr([], { orders_at: null })]) {
+      const m = view(x);
+      expect(day(m, 4)).toMatchObject({ totalMin: 600, overtimeMin: 0 });
+      expect(day(m, 4).overtimeNote).toContain("HR ešte neposlalo");
+      expect(ordersInfo(m.ordersAt)).toContain("ešte neposlalo");
+    }
+  });
+  it("mesiac bez nadčasu o príkazoch nič nepíše", () => {
+    const m = view(hr(["2026-11-04"]), work(1, 4));
+    expect(day(m, 4).overtimeNote).toBeNull();
+    expect(ordersInfo(m.ordersAt)).toBeNull();
+  });
+  it("pol dňa neprítomnosti z HR dopĺňa fond, uzná sa viac nadčasu", () => {
+    const half = [
+      punch(1, "WORK", "IN", at(4, 12)),
+      punch(2, "PRER3", "OUT", at(4, 15)),
+      punch(3, "WORK", "OUT", at(4, 17, 30)),
+    ];
+    // 12:00–17:30 = 330, neprítomnosť 225, spolu 555, nad fond 105
+    const d = day(view(hr(["2026-11-04"], absence(4, [[SICK, 225]])), half), 4);
+    expect(d).toMatchObject({
+      totalMin: 450,
+      balanceMin: 0,
+      overtimeMin: 105,
+      workMin: 225,
+      overtimeNote: "nadčas s príkazom 1:45",
+      byCode: { WORK: 225, PRER3: 105, SICK: 225 },
+    });
+  });
+  it("mesiac uzavretý v HR má čísla z HR a text o príkaze nemá", () => {
+    const closure = {
+      changed_at: "2026-12-02T08:00:00",
+      report_code: null,
+      worked_min: 450,
+      expected_min: 450,
+      balance_min: 0,
+      days: [{ day: 4, worked_min: 450, expected_min: 450, balance_min: 0 }],
+      outside: [],
+    };
+    const m = view(hr([], { closure }));
+    expect(day(m, 4)).toMatchObject({ totalMin: 450, overtimeNote: null, windowNote: null });
+    expect(m.ordersAt).toBeUndefined();
+  });
+});
 
 describe("údaje z HR: neprítomnosti", () => {
   it("starší server bez údajov z HR: výpočet ako doteraz", () => {

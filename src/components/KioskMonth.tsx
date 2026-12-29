@@ -4,7 +4,7 @@ import { KioskAbsence } from "@/components/KioskAbsence";
 import { HrDay } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
-import { DOUBLE_ARRIVAL_TEXT, fmtMin, OVERTIME_TEXT } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
 import {
   kioskFunctionMissing,
   kioskMonth,
@@ -23,7 +23,7 @@ import {
   MSG_NET,
   punchLabel,
 } from "@/lib/kiosk-month";
-import { hm, UNCONFIRMED_TEXT, WEEKDAYS, type DayRow } from "@/lib/month";
+import { hm, ordersInfo, UNCONFIRMED_TEXT, WEEKDAYS, type DayRow } from "@/lib/month";
 import type { TerminalAction } from "@/lib/terminal-actions";
 import { useKioskIdle } from "@/lib/use-kiosk-idle";
 
@@ -317,6 +317,7 @@ export function KioskMonth({
             {view.unverifiedCount > 0 && (
               <p>Razenia z neschváleného zariadenia: {view.unverifiedCount}. Potvrdí ich vedúci.</p>
             )}
+            {ordersInfo(view.ordersAt) && <p>{ordersInfo(view.ordersAt)}</p>}
             <p>Razenia z klienta v Accesse sa tu ukážu, až keď HR pošle údaje.</p>
           </div>
 
@@ -507,9 +508,7 @@ function DayLine({
           {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
             <span className="text-sm font-semibold">{DOUBLE_ARRIVAL_TEXT}</span>
           )}
-          {d.overtime && !d.future && (
-            <span className="text-sm font-semibold">{OVERTIME_TEXT}</span>
-          )}
+          {d.overtimeNote && <span className="text-sm font-semibold">{d.overtimeNote}</span>}
           {d.windowNote && !d.future && <span className="text-sm">{d.windowNote}</span>}
           {d.unconfirmed && !d.future && (
             <span

@@ -2,6 +2,10 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   computeDay,
   DEFAULT_INTERRUPTIONS,
+  fmtMin,
+  OVERTIME_MISSING,
+  OVERTIME_ORDERED,
+  OVERTIME_UNKNOWN,
   type DayResult,
   type PunchLike,
   type Unconfirmed,
@@ -182,6 +186,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     client: true,
   }));
   const outside = new Set(hrClosure?.outside ?? []);
+  const orders = new Set(settings.hr?.overtime_orders ?? []);
+  const ordersAt = settings.hr?.orders_at ?? null;
   /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
   let remainingMin = 0;
   /** Čas budúcich dní, ktorý je už pokrytý schválenou neprítomnosťou (dovolenka, PN): netreba ho odpracovať, ale ani ešte nie je odpracovaný. */
@@ -224,6 +230,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         punches: ps.filter((p) => !p.voided && !p.replaced),
         fundHours: fund,
         isWorkday: !weekend && !holiday,
+        overtimeOrder: orders.has(key),
         ...(fromPlan
           ? { plan: fromPlan.plan, regime: fromPlan.regime }
           : { planMissing: settings.ownedByAccess }),
@@ -254,6 +261,10 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       punches: ps,
       future,
       hr: fromHr ?? null,
+      overtimeNote:
+        r.overtime && !future
+          ? overtimeText(orders.has(key), ordersAt !== null, r.overtimeMin)
+          : null,
     });
   }
   const sum = (k: keyof DayResult) => days.reduce((a, d) => a + (d[k] as number), 0);
@@ -291,6 +302,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         }
       : null,
     maxDrift,
+    /** Mesiac má označený nadčas: čas súboru z HR, podľa ktorého sú príkazy (null = HR ich ešte neposlalo); undefined = nadčas nie je. */
+    ordersAt: month_.days.some((d) => d.overtimeNote) ? ordersAt : undefined,
     days: month_.days,
     totals: month_.totals,
     byCode: month_.byCode,
@@ -331,6 +344,23 @@ export const UNCONFIRMED_TEXT: Record<Unconfirmed, string> = {
     "Prerušenie má spôsob výpočtu, ktorý terminál nepozná, a nepočíta sa; saldo overí správca.",
   unknown_code: "Razenie s kódom, ktorý model nastavení nepozná, sa nepočíta; saldo overí správca.",
 };
+
+/** Text pri dni s označeným nadčasom. */
+const overtimeText = (ordered: boolean, known: boolean, min: number | undefined) =>
+  ordered
+    ? `${OVERTIME_ORDERED}${min ? ` ${fmtMin(min)}` : ""}`
+    : known
+      ? OVERTIME_MISSING
+      : OVERTIME_UNKNOWN;
+
+/** Odkiaľ aplikácia vie o príkazoch na nadčas; null = v mesiaci nadčas nie je. */
+export function ordersInfo(ordersAt: string | null | undefined): string | null {
+  if (ordersAt === undefined) return null;
+  if (ordersAt === null) return "HR príkazy na nadčas za tento mesiac ešte neposlalo.";
+  const [day = "", time = ""] = ordersAt.split("T");
+  const [y, m, d] = day.split("-").map(Number);
+  return `Príkazy na nadčas sú podľa údajov z HR z ${d}. ${m}. ${y} ${time}. Novší príkaz sa ukáže, až keď HR pošle údaje.`;
+}
 
 export const PUNCH_LABEL: Record<string, string> = {
   "WORK:IN": "Príchod",

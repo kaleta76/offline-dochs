@@ -169,6 +169,20 @@ describe("HrTransfer", () => {
     expect(parsed.sha256).toBe(of("hr_batch_store")[0]!["_sha"]);
   });
 
+  it("kiosk, ktorý sa odmlčal, neukazuje starý počet ako dnešný", async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    m.reply["hr_transfer_overview"] = {
+      ...overview(),
+      kiosks: [
+        { id: "1", label: "Živý", last_contact: at(4), waiting: 0 },
+        { id: "2", label: "Tichý", last_contact: at(30), waiting: 0 },
+      ],
+    };
+    show();
+    expect(await screen.findByText(/Živý/)).toHaveTextContent("neodoslané razenia: 0");
+    expect(screen.getByText(/Tichý/)).toHaveTextContent("nevieme (vtedy 0)");
+  });
+
   it("poškodené stiahnutie sa neuloží", async () => {
     m.reply["hr_transfer_overview"] = overview({}, [sent]);
     m.reply["hr_batch_download"] = { ...sent, sha256: "a".repeat(64), content: "YQ==" };
@@ -254,7 +268,7 @@ describe("HrTransfer", () => {
         },
       ],
     });
-    expect(await screen.findByText(/zmeneným stavom: 2/)).toBeInTheDocument();
+    expect(await screen.findByText(/prišla odpoveď: 2/)).toBeInTheDocument();
     expect(of("hr_batch_accept").map((a) => a["_dry_run"])).toEqual([true, false]);
   });
 

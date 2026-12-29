@@ -307,6 +307,9 @@ export function HrTransfer() {
   );
 }
 
+/** Kiosk sa hlási každých 5 minút; po 15 minútach ticha jeho posledný počet už nič nehovorí. */
+const silent = (iso: string | null) => !iso || Date.now() - Date.parse(iso) > 15 * 60_000;
+
 function Kiosks({
   kiosks,
 }: {
@@ -326,11 +329,18 @@ function Kiosks({
       </p>
       <ul className="mt-1 list-disc pl-5">
         {kiosks.map((k) => (
-          <li key={k.id} className={k.waiting ? "font-semibold text-warning-foreground" : ""}>
+          <li
+            key={k.id}
+            className={
+              k.waiting || silent(k.last_contact) ? "font-semibold text-warning-foreground" : ""
+            }
+          >
             {k.label ?? "kiosk"}: ohlásil sa {time(k.last_contact)},{" "}
             {k.waiting === null
               ? "počet neodoslaných razení nehlási (obnovte stránku kiosku)"
-              : `neodoslané razenia: ${k.waiting}`}
+              : silent(k.last_contact)
+                ? `odvtedy sa neozval, neodoslané razenia nevieme (vtedy ${k.waiting})`
+                : `neodoslané razenia: ${k.waiting}`}
           </li>
         ))}
       </ul>
@@ -514,7 +524,13 @@ function Incoming({ onDone }: { onDone: () => void }) {
           {result.status === "rejected" && reason(result.reason) && (
             <p>Dôvod: {reason(result.reason)}.</p>
           )}
-          {result.status === "receipts" && <p>Dávky so zmeneným stavom: {result.receipts ?? 0}.</p>}
+          {result.status === "receipts" && (
+            <p>
+              {result.receipts
+                ? `Dávky, ku ktorým prišla odpoveď: ${result.receipts}.`
+                : "Neboli v nich nové odpovede."}
+            </p>
+          )}
           {result.closures && <HrImportDetails result={result.closures} />}
           {config && <p>Nastavenia z HR: {describeImportResult(config)}</p>}
           {batch && result.status === "generation" && (

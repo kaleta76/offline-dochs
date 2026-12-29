@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.8.1
+'@Verzia 1.9.0
 Option Compare Database
 Option Explicit
 
@@ -413,20 +413,32 @@ Chyba:
     Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.KontrolaPredUzavierkou", "ERROR", Err.Description)
 End Function
 
-' Boli razenia z terminálu prevzaté až po skončení mesiaca? "" = áno, alebo sa terminál nepoužíva.
+' Vznikol súbor s razeniami z terminálu až po skončení mesiaca? "" = áno, alebo sa terminál nepoužíva.
 Private Function PoslednyImportText(ByVal lRok As Long, ByVal lMes As Long) As String
-    Dim s As String, dKoniec As Date, v As Variant
+    Dim strImport As String, strSubor As String, strPrir As String, v As Variant
     If Len(mod_00_Common.GetNastavenie("TerminalOrganizationId", "")) = 0 Then Exit Function
-    dKoniec = DateSerial(lRok, lMes + 1, 1)
-    s = mod_00_Common.GetNastavenie("TerminalPoslednyImport", "")
-    If Len(s) < 16 Then
+    strImport = mod_00_Common.GetNastavenie("TerminalPoslednyImport", "")
+    If Len(strImport) < 16 Then
         ' databáza spred 1.8.0: posledné razenie prijaté z terminálu
         v = DMax("PrijateKedy", "TerminalInbox", "Left(ExterneID, 3) <> 'KL-'")
         If IsNull(v) Then Exit Function
-        s = Format$(CDate(v), "yyyy\-mm\-dd hh\:nn")
+        strImport = Format$(CDate(v), "yyyy\-mm\-dd hh\:nn\:ss")
     End If
-    If s < Format$(dKoniec, "yyyy\-mm\-dd hh\:nn") Then
-        PoslednyImportText = "Posledný súbor z terminálu sa importoval " & Left$(s, 16) & ", pred koncom mesiaca. Neskoršie razenia v dochádzke nie sú; po skončení mesiaca importujte nový súbor."
+    strSubor = mod_00_Common.GetNastavenie("TerminalSuborCas_" & Format$(lRok, "0000") & Format$(lMes, "00"), "")
+    strPrir = mod_00_Common.GetNastavenie("TerminalSuborCas_PRIRASTOK", "")
+    If strPrir > strSubor Then strSubor = strPrir
+    PoslednyImportText = TextCasuSuboru(lMes & "/" & lRok, strImport, strSubor, Format$(DateSerial(lRok, lMes + 1, 1), "yyyy\-mm\-dd hh\:nn\:ss"))
+End Function
+
+' Časy sú text RRRR-MM-DD HH:MM:SS. strSubor = kedy vznikol najnovší súbor, ktorý nesie razenia mesiaca ("" = nevie sa).
+Public Function TextCasuSuboru(ByVal strMesiac As String, ByVal strImport As String, ByVal strSubor As String, ByVal strKoniec As String) As String
+    If Len(strSubor) > 0 Then
+        If strSubor >= strKoniec Then Exit Function
+        TextCasuSuboru = "Súbor z terminálu za " & strMesiac & " vznikol " & Left$(strSubor, 16) & ", pred koncom mesiaca. Neskoršie razenia v dochádzke nie sú; importujte súbor stiahnutý po skončení mesiaca."
+    ElseIf strImport < strKoniec Then
+        TextCasuSuboru = "Posledný súbor z terminálu sa importoval " & Left$(strImport, 16) & ", pred koncom mesiaca. Neskoršie razenia v dochádzke nie sú; po skončení mesiaca importujte nový súbor."
+    Else
+        TextCasuSuboru = "Nevie sa, kedy vznikol súbor z terminálu za " & strMesiac & ", posledné razenia mesiaca môžu chýbať. Stiahnite nový a importujte ho (už prijaté razenia sa nezdvoja)."
     End If
 End Function
 

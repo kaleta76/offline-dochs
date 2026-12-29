@@ -134,6 +134,13 @@ class Ostatne(unittest.TestCase):
             self.assertEqual(sk.povod_kiosku(f.name), "https://kiosk.example.org:8443")
         self.assertIsNone(sk.povod_kiosku("/neexistuje"))
 
+    def test_vystup_zopakuje_neuspech(self):
+        with tempfile.TemporaryDirectory() as d:
+            prikaz = ["sh", "-c", f"echo x >>{d}/n; [ $(wc -l <{d}/n) -ge 3 ] && echo ok"]
+            self.assertEqual(sk.vystup(prikaz), "ok\n")
+        self.assertEqual(sk.vystup(["false"]), "")
+        self.assertEqual(sk.vystup(["/neexistuje"]), "")
+
     def test_stav_sa_zisti_aj_bez_nastrojov(self):
         self.assertEqual(set(sk.zisti_stav()), {"siete", "internet_cez", "volny_disk_pct", "bezi_minut", "cas_zosuladeny"})
 

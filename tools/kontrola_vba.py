@@ -222,6 +222,10 @@ def nacitaj_modul(cesta):
         except UnicodeEncodeError as e:
             zn = rad[e.start]
             mod.chyby.append(Chyba("CHYBA", nazov, no_r, "znak U+%04X '%s' nie je v kódovej stránke Windows 1250, inštalátor modul odmietne (použite ASCII alebo znak z 1250)" % (ord(zn), zn)))
+        # Access nedovolí v názve stĺpca dopytu znaky . ! ` [ ]; dopyt zlyhá až za behu a zoznam ostane prázdny
+        zly = None if rad.lstrip().startswith("'") else re.search(r"\bAS \[([^\]\"]*[.!`][^\]\"]*)\]", rad, re.I)
+        if zly:
+            mod.chyby.append(Chyba("CHYBA", nazov, no_r, "názov stĺpca [%s] v dopyte nesmie obsahovať bodku, výkričník ani `" % zly.group(1)))
     riadky = logicke_riadky(text)
     cur = None
     v_enum = v_typ = False

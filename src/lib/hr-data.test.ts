@@ -76,12 +76,12 @@ describe("údaje z HR: príkazy na nadčas", () => {
     punch(2, "PRER3", "OUT", at(4, 14, 30)),
     punch(3, "WORK", "OUT", at(4, 20)),
   ];
-  const view = (hr: unknown, punches = late) =>
+  const view = (hr: unknown, punches = late, version: unknown = base.version) =>
     buildMonth({
       year: 2026,
       month: 11,
       punches,
-      settings: parseSettingsForMonth({ ...base, config: cfg, hr }),
+      settings: parseSettingsForMonth({ ...base, version, config: cfg, hr }),
       plan: null,
       pendingVoid: new Set<number>(),
       profileFund: 7.5,
@@ -117,12 +117,25 @@ describe("údaje z HR: príkazy na nadčas", () => {
     });
   });
   it("HR príkazy ešte neposlalo alebo server nemá 0046: bežná práca a iný text", () => {
-    for (const x of [null, { closure: null, absences: [] }, hr([], { orders_at: null })]) {
+    for (const x of [{ closure: null, absences: [] }, hr([], { orders_at: null })]) {
       const m = view(x);
       expect(day(m, 4)).toMatchObject({ totalMin: 600, overtimeMin: 0 });
       expect(day(m, 4).overtimeNote).toContain("HR ešte neposlalo");
       expect(ordersInfo(m.ordersAt)).toContain("ešte neposlalo");
     }
+  });
+  it("mesiac bez HR Accessu o HR nepíše; mesiac, ktorý patrí HR, áno aj bez údajov", () => {
+    const own = view(null);
+    expect(own.usesHr).toBe(false);
+    expect(day(own, 4)).toMatchObject({
+      totalMin: 600,
+      overtimeNote: "nadčas sa počíta ako bežná práca",
+    });
+    expect(ordersInfo(own.ordersAt)).toBeNull();
+    const access = view(null, late, forMonthResponse("access").version);
+    expect(access.usesHr).toBe(true);
+    expect(day(access, 4).overtimeNote).toContain("HR ešte neposlalo");
+    expect(ordersInfo(access.ordersAt)).toContain("ešte neposlalo");
   });
   it("mesiac bez nadčasu o príkazoch nič nepíše", () => {
     const m = view(hr(["2026-11-04"]), work(1, 4));

@@ -6,6 +6,7 @@ import {
   OVERTIME_MISSING,
   OVERTIME_ORDERED,
   OVERTIME_UNKNOWN,
+  OVERTIME_WITHOUT_HR,
   type DayResult,
   type PunchLike,
   type Unconfirmed,
@@ -188,6 +189,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   const outside = new Set(hrClosure?.outside ?? []);
   const orders = new Set(settings.hr?.overtime_orders ?? []);
   const ordersAt = settings.hr?.orders_at ?? null;
+  /** Mesiac patrí HR, alebo HR k nemu niečo poslalo. Inak ho počíta a uzatvára len aplikácia a o HR sa nepíše. */
+  const usesHr = settings.ownedByAccess || !!settings.hr;
   /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
   let remainingMin = 0;
   /** Čas budúcich dní, ktorý je už pokrytý schválenou neprítomnosťou (dovolenka, PN): netreba ho odpracovať, ale ani ešte nie je odpracovaný. */
@@ -263,7 +266,9 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       hr: fromHr ?? null,
       overtimeNote:
         r.overtime && !future
-          ? overtimeText(orders.has(key), ordersAt !== null, r.overtimeMin)
+          ? usesHr
+            ? overtimeText(orders.has(key), ordersAt !== null, r.overtimeMin)
+            : OVERTIME_WITHOUT_HR
           : null,
     });
   }
@@ -303,7 +308,9 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       : null,
     maxDrift,
     /** Mesiac má označený nadčas: čas súboru z HR, podľa ktorého sú príkazy (null = HR ich ešte neposlalo); undefined = nadčas nie je. */
-    ordersAt: month_.days.some((d) => d.overtimeNote) ? ordersAt : undefined,
+    ordersAt: usesHr && month_.days.some((d) => d.overtimeNote) ? ordersAt : undefined,
+    /** false = mesiac bez HR Accessu: obrazovky nepíšu o uzávierke, príkazoch a údajoch z HR. */
+    usesHr,
     days: month_.days,
     totals: month_.totals,
     byCode: month_.byCode,

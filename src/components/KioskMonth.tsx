@@ -304,21 +304,23 @@ export function KioskMonth({
               <p>Mesiac je uzavretý. Čísla sú z uzávierky.</p>
             ) : (
               <p>
-                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa
-                tu ukáže, až keď HR pošle údaje.
+                {view.usesHr
+                  ? "Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa tu ukáže, až keď HR pošle údaje."
+                  : "Čísla sú orientačné, záväzné sú, až keď vedúci mesiac uzavrie."}
               </p>
             )}
             {view.unconfirmedDays > 0 && (
               <p className="font-semibold text-warning-foreground" data-testid="month-unconfirmed">
-                Pri {view.unconfirmedDays} dňoch sa saldo nedá potvrdiť (chýba plán z HR alebo
-                neznámy kód). Overí ho správca.
+                Pri {view.unconfirmedDays} dňoch sa saldo nedá potvrdiť (
+                {view.usesHr ? "chýba plán z HR alebo neznámy kód" : "neznámy kód"}). Overí ho
+                správca.
               </p>
             )}
             {view.unverifiedCount > 0 && (
               <p>Razenia z neschváleného zariadenia: {view.unverifiedCount}. Potvrdí ich vedúci.</p>
             )}
             {ordersInfo(view.ordersAt) && <p>{ordersInfo(view.ordersAt)}</p>}
-            <p>Razenia z klienta v Accesse sa tu ukážu, až keď HR pošle údaje.</p>
+            {view.usesHr && <p>Razenia z klienta v Accesse sa tu ukážu, až keď HR pošle údaje.</p>}
           </div>
 
           {load.raw.pendingCorrections.length > 0 && (

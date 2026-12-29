@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Kiosk, fáza F4: automatický štart kiosku (cage + Chromium na celú obrazovku) po zapnutí, bez prihlasovania.
 #
-#   sudo bash instaluj-kiosk.sh                         # nainštaluje a zapne službu lab-kiosk (spustí sa pri ďalšom štarte)
-#   sudo bash instaluj-kiosk.sh --url https://…/kiosk   # nastaví aj adresu stránky kiosku
+#   sudo bash instaluj-kiosk.sh --url https://…/kiosk   # nový kiosk: nainštaluje a zapne službu lab-kiosk (spustí sa pri ďalšom štarte)
+#   sudo bash instaluj-kiosk.sh                         # opakovanie na kiosku, ktorý už adresu má
 #   sudo bash instaluj-kiosk.sh --odinstaluj            # službu vypne a odstráni
 #   voliteľne: --ucet MENO   (inak účet „kiosk“; ak chýba, skript ho vytvorí bez hesla a bez práv správcu)
 #
@@ -17,7 +17,8 @@
 #   účet „kiosk“ (len ak chýba a nie je zadaný --ucet)
 #   /etc/systemd/system/lab-kiosk.service.d/*.conf  doplnok, ktorý mení ExecStart (napr. zvuk.conf), sa premenuje na .zaloha-… (zvuk je už v službe)
 #   /etc/default/lab-kiosk                 KIOSK_URL (adresa kiosku); prepíše sa len pri --url (starý súbor sa zálohuje),
-#                                          inak sa ponechá, a ak chýba, použije sa https://offline-dochs.lovable.app/kiosk
+#                                          inak sa ponechá; ak chýba, skript žiada --url (predvolená adresa nie je,
+#                                          kiosk by sa mohol spárovať na inom serveri)
 # Nemení: sieť, Wi-Fi, SSH, firewall, čítačku (služba lab-citacka), profily Chromia iných účtov (starý profil ostáva na disku s kľúčom zariadenia,
 #         kým ho nezmažete), existujúce účty ani heslá.
 # Službu hneď nespúšťa (obsadila by konzolu, kde možno beží ručný Chromium): spustí sa pri ďalšom štarte, napr. `sudo reboot`.
@@ -37,7 +38,6 @@ KIOSK_UCET="kiosk"
 POLITIKY="$KOREN/etc/chromium-browser/policies/managed/lab-kiosk.json"
 UNIT="$KOREN/etc/systemd/system/$SLUZBA.service"
 NASTAVENIE="$KOREN/etc/default/$SLUZBA"
-PREDVOLENA_URL="https://offline-dochs.lovable.app/kiosk"
 
 chyba() { echo "CHYBA: $*" >&2; exit 1; }
 sc() { if [ -n "${LAB_KIOSK_BEZ_SYSTEMCTL:-}" ]; then return 0; fi; systemctl "$@"; }
@@ -98,6 +98,8 @@ if [ -n "$URL" ] && ! [[ "$URL" =~ ^https://[A-Za-z0-9._-]+(:[0-9]{1,5})?/kiosk/
   chyba "adresa musí byť v tvare https://server/kiosk (bez medzier a ďalších znakov)."
 fi
 
+if [ -z "$URL" ] && [ ! -e "$NASTAVENIE" ]; then chyba "nový kiosk: zadajte adresu, napr. --url https://server.example/kiosk"; fi
+
 if [ "$NOVY_UCET" = 1 ]; then
   if [ -n "$KOREN" ]; then echo "skúška: vytvoril by sa účet $UCET"; else
     useradd --create-home --shell /usr/sbin/nologin --comment "Kiosk dochadzky" "$UCET"
@@ -109,7 +111,7 @@ fi
 install -d -m 755 "$(dirname "$NASTAVENIE")" "$(dirname "$UNIT")"
 if [ -n "$URL" ] || [ ! -e "$NASTAVENIE" ]; then
   if [ -e "$NASTAVENIE" ]; then cp -p "$NASTAVENIE" "$NASTAVENIE.zaloha-$(date +%Y%m%d-%H%M%S)"; fi
-  printf '# Adresa stránky kiosku (instaluj-kiosk.sh).\nKIOSK_URL=%s\n' "${URL:-$PREDVOLENA_URL}" >"$NASTAVENIE"
+  printf '# Adresa stránky kiosku (instaluj-kiosk.sh).\nKIOSK_URL=%s\n' "$URL" >"$NASTAVENIE"
 fi
 
 # Politiky: povolená je len stránka kiosku na adrese z nastavenia; ostatné navigácie (aj file:// a chrome://) sú zakázané.

@@ -40,6 +40,7 @@ import { KioskForgot } from "@/components/KioskForgot";
 import { KioskRejected } from "@/components/KioskRejected";
 import { KioskMonth } from "@/components/KioskMonth";
 import { KioskPhone } from "@/components/KioskPhone";
+import { KioskService, ServiceTitle } from "@/components/KioskService";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
   kioskApprovalInfo,
@@ -700,6 +701,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     });
   }, []);
 
+  const [serviceOpen, setServiceOpen] = useState(false);
   const serverDown = device.serverReachable === false || queue.failures > 0;
   // Mobil (migrácia 0038) potrebuje server; bez spojenia ostáva karta a PIN.
   const phoneAvailable = device.snapshot?.phoneLogin === true && device.serverReachable !== false;
@@ -737,7 +739,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
       }}
     >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
-        <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
+        <ServiceTitle onOpen={() => setServiceOpen(true)} />
         <div className="text-sm font-semibold">{device.snapshot?.label ?? "Kiosk"}</div>
       </header>
 
@@ -1167,6 +1169,14 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           {device.phase === "active" && <SoundToggle />}
         </div>
       </footer>
+
+      {serviceOpen && (
+        <KioskService
+          pending={queue.pending}
+          serverReachable={device.serverReachable}
+          onClose={() => setServiceOpen(false)}
+        />
+      )}
     </main>
   );
 }

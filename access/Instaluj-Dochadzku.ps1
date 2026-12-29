@@ -163,8 +163,8 @@ function Stop-AccessAplikacia {
     # Zatvorí databázu a ukončí Access. Vráti zoznam chýb (prázdny = v poriadku); chyby sa zapíšu do protokolu, nezamlčia sa.
     param($Acc, [bool]$BezUlozenia)
     $chyby = @()
-    # Objekty editora VBA sa uvoľnia ešte pred zatvorením databázy (možná príčina pádov Accessu pri ukončovaní, zatiaľ nepotvrdená).
-    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    # Objekty editora VBA sa musia uvoľniť ešte pred zatvorením databázy, inak Access pri ukončení spadne (skúška 29. 12. 2026: 30 z 30 behov, po uvoľnení 0 z 30).
+    for ($i = 0; $i -lt 2; $i++) { [GC]::Collect(); [GC]::WaitForPendingFinalizers() }
     if ($BezUlozenia) {
         # Bez CloseCurrentDatabase: pri neuloženom module by sa otvorilo okno Uložiť ako a Access by čakal.
         try { [void]$Acc.Quit(2) } catch { $chyby += ('Quit: ' + $_.Exception.Message) }   # acQuitSaveNone = 2

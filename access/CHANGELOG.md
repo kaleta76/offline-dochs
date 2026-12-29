@@ -16,9 +16,10 @@ Opravy z auditu pred ostrým nasadením 29. 12. 2026. Výpočet dňa, zaokrúhľ
 - **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.8.0) navyše vypíše: odmietnuté razenia z klienta, nepoužité zneplatnenia, razenia a zneplatnenia, ktoré prišli po uzavretí predošlého mesiaca, razenia, ktoré pribudli do dňa po ručnej úprave, razenia vyradených zamestnancov a posledný import z terminálu spred konca mesiaca. Uzavrieť sa dá aj tak, po potvrdení.
 - **Vyradený zamestnanec**: jeho razenie z terminálu sa vloží ako doteraz, ale označí sa na kontrolu a správa importu ho spočíta.
 - **Pád Accessu počas prenosu razení**: dni, ktoré ostali nespárované, sa dopárujú pri ďalšom prenose.
-- **Inštalátor**: chyby pri zatváraní databázy a Accessu sa zapíšu do protokolu, aj návratový kód Accessu. Keď Access neskončí alebo sa databáza nedá zatvoriť, inštalátor skončí s kódom 9 (predtým hlásil úspech). Objekty editora VBA uvoľní pred zatvorením databázy; či to odstráni pády z 28. 12. 2026, sa zatiaľ nevie.
+- **Inštalátor**: chyby pri zatváraní databázy a Accessu sa zapíšu do protokolu, aj návratový kód Accessu. Keď Access neskončí alebo sa databáza nedá zatvoriť, inštalátor skončí s kódom 9 (predtým hlásil úspech). Objekty editora VBA uvoľní pred zatvorením databázy. To bola príčina pádov Accessu pri ukončovaní (skúška 29. 12. 2026: s držanými objektmi 30 pádov z 30 behov, po uvoľnení 0 z 30).
 - **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic), `tools/test_instalator.ps1` (náhrada Accessu).
-- **Neoverené v skutočnom Accesse**: kompilácia, dopyty v kontrole pred uzávierkou, príjem od klientov, dopárovanie po páde, ukončenie Accessu.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): 7 inštalácií bez pádu, kompilácia, import, kontrola pred uzávierkou, príjem od klientov, dopárovanie po nedokončenom prenose.
+- **Neoverené**: kód 9 pri Accesse, ktorý neskončí (skúšané len s náhradou).
 
 ## Balík 2.23.2
 Drobné opravy vzhľadu zo skúšky 2.22.1. Výpočty, tabuľky ani uzávierka sa nemenia.

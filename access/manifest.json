@@ -1,6 +1,6 @@
 {
   "balik": "2.27.1",
-  "vytvorene": "2026-12-29 20:33:58",
+  "vytvorene": "2026-12-29 20:38:50",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -130,8 +130,8 @@
     "mod_19_TerminalImport": {
       "subor": "moduly/mod_19_TerminalImport.bas",
       "verzia": "1.9.0",
-      "sha256": "00f886c96fa41ccbe45803d60fd10160b33c40d5ba2f1550372967e97ea21b06",
-      "obsah_sha256": "b2a2b85354f511f211c896a27d308231dd1dbaf77ac2b3c44adbae2c04e60efb"
+      "sha256": "d8187d03e385a471b2b59a836e2897b872eeeeb280ca77a34c6db409593c14f4",
+      "obsah_sha256": "118c7163394c9eba7d8b66c57521de680b153fb2f202ac7a347065255d5ea3dd"
     },
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",

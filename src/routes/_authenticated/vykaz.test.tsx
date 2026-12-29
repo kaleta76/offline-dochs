@@ -19,7 +19,16 @@ vi.mock("@/lib/month", async (importOriginal) => ({
 }));
 vi.mock("@/components/MonthTable", () => ({
   MonthPicker: () => <div>výber mesiaca</div>,
-  MonthTable: () => <div>tabuľka mesiaca</div>,
+  MonthTable: ({ labelFor }: { labelFor: (code: string, direction: string) => string }) => (
+    <div>tabuľka mesiaca: {labelFor("LUNCH", "OUT")}</div>
+  ),
+}));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ session: { user: { id: "u2" } }, profile: { organization_id: "o1" } }),
+}));
+vi.mock("@/lib/use-terminal-actions", () => ({
+  useOnline: () => true,
+  useTerminalConfig: () => ({ names: [{ code: "LUNCH", label: "Obed" }] }),
 }));
 vi.mock("@/components/VoidRequest", () => ({
   useVoidRequest: () => ({ panel: null, open: () => undefined }),
@@ -38,6 +47,7 @@ describe("Mesačný výkaz", () => {
     );
     expect(await screen.findByText("9000002")).toBeTruthy();
     expect(screen.getByText(/Meno a priezvisko:/)).toBeTruthy();
+    expect(screen.getByText("tabuľka mesiaca: Obed")).toBeTruthy();
     expect(screen.getByText("Podpis zamestnanca")).toBeTruthy();
     expect(screen.getByText("Podpis vedúceho")).toBeTruthy();
   });

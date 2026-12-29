@@ -248,6 +248,14 @@ export function MonthTable({
               {fmtMin(data.totals.balance)}
             </td>
           </tr>
+          {data.overtimeMin > 0 && (
+            <tr>
+              <td className="pb-2 text-xs" colSpan={split ? 6 : 4}>
+                Nadčas s príkazom, mimo salda:{" "}
+                <span className="num">{fmtMin(data.overtimeMin)}</span>
+              </td>
+            </tr>
+          )}
         </tfoot>
       </table>
     </div>

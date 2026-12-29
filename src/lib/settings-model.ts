@@ -69,6 +69,7 @@ const forMonthSchema = z.object({
   max_drift_min: z.number(),
   closure: closureSchema.nullable(),
   hr: hrMonthSchema.nullish(),
+  app_orders: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullish(),
 });
 
 export interface MonthSettings {
@@ -90,6 +91,8 @@ export interface MonthSettings {
   } | null;
   /** Uzávierka a neprítomnosti z HR (migrácia 0040); bez nich nie je. */
   hr?: HrMonth | null;
+  /** Dni s príkazom na nadčas zadaným v aplikácii (migrácia 0048); null = o príkazoch v tomto mesiaci rozhoduje HR alebo server 0048 nemá. */
+  appOrders?: string[] | null;
 }
 
 export function parseSettingsForMonth(value: unknown): MonthSettings {
@@ -111,6 +114,7 @@ export function parseSettingsForMonth(value: unknown): MonthSettings {
       result: parseMonthResult(d.closure.result),
     },
     hr: d.hr ?? null,
+    appOrders: d.app_orders ?? null,
   };
 }
 

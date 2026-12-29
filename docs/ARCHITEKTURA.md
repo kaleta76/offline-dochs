@@ -1,4 +1,4 @@
-# Architektúra systému Dochádzka (stav 13. 11. 2026)
+# Architektúra systému Dochádzka (stav 13. 11. 2026, Access a klient 29. 12. 2026)
 
 Mapa celku: z čoho sa systém skladá, kto čo vlastní, ako idú údaje a podľa čoho sa rozhoduje. Podrobnosti sú v dokumentoch, na ktoré odkazuje; tento dokument ich nenahrádza.
 
@@ -16,7 +16,7 @@ Náhrada starej dochádzkovej aplikácie hybridným modelom. Základom je **doch
                           ├── voids_RRRRMM.csv   ───────────►  (kontrakt 1.1)
                           ◄── dochs_config.json ─────────────  (kontrakt 1.2 až 1.5)
 
- zamestnanec ──► Klient v Accesse ── súbor .rzn ──► príjem v Accesse HR      (návrh)
+ zamestnanec ──► Klient v Accesse ── súbor .rzn ──► príjem v Accesse HR
 ```
 
 ## 2. Súčasti
@@ -38,12 +38,12 @@ React a TanStack Start, PWA, backend Supabase (Postgres, RLS, funkcie `SECURITY 
 | Export pre Access    | razenia a zneplatnené razenia podľa kontraktu                                                                                                                                                                                                           | `contract/README.md`            |
 | Testovacia prevádzka | import razení z CSV a porovnanie sald s Accessom                                                                                                                                                                                                        | `docs/TESTOVANIE-S-ACCESSOM.md` |
 
-### 2.2 Dochádzkový systém (`access/`): neoverené v skutočnom Accesse
+### 2.2 Dochádzkový systém (`access/`): po verziách skúšané v skutočnom Accesse
 
-Microsoft Access (plná verzia, Runtime nestačí) a VBA. Inštalátor overuje SHA-256 modulov; balík v `main` je **2.17.0**. Výpočet dňa je v `mod_08_UdalostiDna`, automatické opravy v `mod_09`, pravidlá prerušení a fondy v `mod_16` a `mod_17`, uzávierka v `mod_18`, import z terminála v `mod_19`, export konfigurácie v `mod_20`, režimy výpočtu v `mod_21`, import zo starého systému (DBF) v `mod_02`.
+Microsoft Access (plná verzia, Runtime nestačí) a VBA. Inštalátor overuje SHA-256 modulov; aktuálny balík a čo je pri ňom overené, uvádza `access/CHANGELOG.md`. Výpočet dňa je v `mod_08_UdalostiDna`, automatické opravy v `mod_09`, pravidlá prerušení a fondy v `mod_16` a `mod_17`, uzávierka v `mod_18`, import z terminála v `mod_19`, export konfigurácie v `mod_20`, režimy výpočtu v `mod_21`, import zo starého systému (DBF) v `mod_02`.
 
 - **Dve nezávislé inštancie** (rozhodnutie 12. 11. 2026): každá inštancia je plný Access s vlastnými zamestnancami a nastaveniami. Medzi inštanciami sa neprenášajú razenia ani nastavenia a nastavenia sa neuzamykajú.
-- **Klient v Accesse, „Access terminál“** (návrh): náhrada terminála tam, kde ho nasadiť nemožno (smie sa len Access a Excel). Zamestnanec razí z Accessu na svojom počítači, razenie je jeden súbor `.rzn` v zdieľanom priečinku (zamestnanec súbory len vytvára), HR ho prijme a prevedie rovnakým kódom ako razenie z terminála. Strana HR (balík 2.18.0) je vo vetve `claude/access-klient-razenia`, nezlúčená. Samotný klient ešte nie je.
+- **Klient v Accesse, „Access terminál“** (prvá fáza hotová, `access/klient/`): náhrada terminála tam, kde ho nasadiť nemožno (smie sa len Access a Excel). Zamestnanec razí z Accessu na svojom počítači, razenie je jeden súbor `.rzn` v zdieľanom priečinku (zamestnanec súbory len vytvára), HR ho prijme a prevedie rovnakým kódom ako razenie z terminála.
   - **Prvá fáza klienta**: razenie, lokálny záznam vlastných razení, odoslanie `.rzn`, bez výpočtu.
   - **Druhá fáza klienta**: klient počíta vlastný mesiac **tým istým VBA** rovnakej verzie ako HR Access. Zhodu overuje SHA-256 modulov podľa `manifest.json` pri štarte; pri nezhode sa klient aktualizuje zo zdieľaného priečinka, inak mesiac neukáže. Parametre (spoločné, bez osobných údajov) a údaje zamestnanca (len jeho) prináša do **lokálnych tabuliek** klienta synchronizačná rutina vo VBA, nie pripojenie tabuliek z hlavnej databázy (Access nemá práva po riadkoch, kto pripojí tabuľku, otvorí celý súbor). Rutina nové zverejnenie prevezme v jednej transakcii a bez dostupného zdroja použije poslednú lokálnu kópiu s označením „neaktuálne“. Výsledok klienta je len orientačný, záväzný ostáva výpočet v HR Accesse.
   - **Overenie VBA**: klient sa píše spolu s jeho skúškami v skutočnom Accesse na počítači vlastníčky (prepojenie s počítačom cez aplikáciu Claude, funguje len pri spustenej aplikácii), vždy na kópii databázy s testovacími dátami, krok po kroku s jej súhlasom. Kým skúška neprebehne, klient ostáva v zozname neoverených častí (kapitola 7).
@@ -184,7 +184,7 @@ Vyžaduje **kontrakt 1.6.0** (správa o uzávierke, smer Access → terminál). 
 ## 7. Čo je overené a čo nie
 
 - **Overené:** testy aplikácie (vitest) a CI na `main`; migrácie 0016 až 0021 v sandboxe PostgreSQL 16 nad lokálnou schémou aplikácie; ručné skúšky prenosu organizácie medzi Lovable a lokálnym Supabase.
-- **Neoverené v prevádzke:** VBA v skutočnom Accesse (kontrola je len statická a skúšobné postupy v `access/CHANGELOG.md`), klient v Accesse, výpočet terminálu podľa plánu a model s verziami nastavení (nie sú napísané), správa o uzávierke (nie je v kontrakte), správanie na ostrej databáze Lovable Cloud pri veľkých súboroch, obrazovky v prehliadači okrem ručne vyskúšaných scenárov.
+- **Neoverené v prevádzke:** HR Access a klient vo firemnej sieti (v testovacej doméne prešli viaceré balíky, posledné zmeny pozri v `access/CHANGELOG.md` a `access/klient/CHANGELOG.md`), správanie na ostrej databáze Lovable Cloud pri veľkých súboroch, obrazovky v prehliadači okrem ručne vyskúšaných scenárov.
 - Tvrdenia o stave databázy terminálu vychádzajú z kódu, dokumentov a lokálnej databázy; na Lovable Cloud ich treba overiť SQL kontrolou.
 
 ## 8. Poradie prác

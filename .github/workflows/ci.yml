@@ -83,6 +83,41 @@ jobs:
         run: python3 -I tools/test_parovanie_dna.py
       - name: Testy prevodníka skutočných dát z Accessu a porovnania sald
         run: python3 -I contract/scenare/test_z_accessu.py
+  sql-a-server:
+    runs-on: ubuntu-24.04      # má nainštalovaný PostgreSQL 16 (initdb), dočasná databáza beží len počas testu
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skúšky migrácií na dočasnej databáze (tam, späť, znova, kontroly)
+        run: |
+          for f in tools/sql_test/00*.sh; do
+            echo "== $f"
+            bash "$f" > vystup.txt 2>&1 || { tail -40 vystup.txt; echo "::error::$f zlyhal"; exit 1; }
+            tail -1 vystup.txt
+          done
+      - name: Skúšky servera aplikácie
+        run: node --test tools/server/aplikacia/test_server.mjs
+      - name: Skúšky inštalácie a aktualizácie kiosku
+        run: |
+          bash tools/kiosk/test-instaluj-kiosk.sh
+          bash tools/kiosk/test-aktualizacie.sh
+          bash tools/kiosk/test-instaluj-wifi-hotplug.sh
+  access-vypocty:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: LibreOffice (spúšťa výpočtové funkcie z VBA modulov)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-calc python3-uno
+      - name: Nadčasy, konto voľna, neprítomnosti, sviatky
+        run: |
+          for t in nadcas konto_volna nepritomnosti sviatky; do
+            echo "== $t"
+            /usr/bin/python3 "tools/test_$t.py" > vystup.txt 2>&1 || { cat vystup.txt; exit 1; }
+            tail -3 vystup.txt
+            # bez LibreOffice sa testy preskočia; tu to má byť chyba
+            if grep -q skipped vystup.txt; then echo "::error::test_$t.py sa preskočil"; exit 1; fi
+          done
+      - name: Inštalátory Accessu s náhradou Accessu
+        run: pwsh tools/test_instalator.ps1
   no-secrets:
     runs-on: ubuntu-latest
     steps:

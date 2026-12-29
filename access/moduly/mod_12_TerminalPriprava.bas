@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.8.0
+'@Verzia 1.8.1
 Option Compare Database
 Option Explicit
 
@@ -245,8 +245,7 @@ Dalsi:
         rsIn.MoveNext
     Loop
     rsIn.Close: rsOut.Close
-    SpracujInbox = "Prenesené razenia: " & nOK & ", duplicity: " & nDup & ", chyby: " & nChyb & IIf(nUz > 0, ", do uzavretých mesiacov (nevložené): " & nUz, "") & _
-                   IIf(nVyr > 0, ", z toho vyradených zamestnancov (na kontrolu): " & nVyr, "")
+    SpracujInbox = "Prenesené razenia: " & nOK & IIf(nVyr > 0, " (z toho vyradených zamestnancov, na kontrolu: " & nVyr & ")", "") & ", duplicity: " & nDup & ", chyby: " & nChyb & IIf(nUz > 0, ", do uzavretých mesiacov (nevložené): " & nUz, "")
     Call mod_00_Common.ZapisLog("SpracujInbox", "INFO", SpracujInbox)
     ' razenia jedného dňa mohli prísť v rôznych dávkach (kiosk, klient v Accesse, neskorá oprava): spárujú sa spolu
     strPar = mod_19_TerminalImport.PreparujDni(db, dicDni)

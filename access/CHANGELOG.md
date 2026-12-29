@@ -8,6 +8,7 @@
 - **Údaje z Ordatu**: ak starý systém zapisoval koniec prerušenia a o pár minút skutočný príchod, výsledok sa môže líšiť od podpísaných zostáv. Pred nasadením porovnať jeden mesiac.
 - **Overené mimo Accessu**: `tools/test_nadcas.py` (skutočný `SpracujDen` v LibreOffice Basic), testy aplikácie.
 - **Neoverené v skutočnom Accesse** a na údajoch z Ordatu.
+- **Správa importu** (`mod_12_TerminalPriprava` 1.8.1): počet razení vyradených zamestnancov je pri prenesených razeniach, nie za chybami. Mení sa len text.
 
 ## Balík 2.24.0
 Opravy z auditu pred ostrým nasadením 29. 12. 2026. Výpočet dňa, zaokrúhľovanie ani podoba uzávierky sa nemenia. Pribudnú položky v kontrole pred uzávierkou.

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.4
+'@Verzia 1.6.5
 Option Compare Database
 Option Explicit
 
@@ -310,6 +310,7 @@ Private Sub SeedExport()
     Riadok "MOZNOST", "Konfigurácia pre terminál", "Tlačidlo Vytvoriť verziu konfigurácie prerušení pre terminál vytvorí JSON bez osobných údajov. Terminál ho použije s rovnakými kódmi, aké má tento systém."
     Riadok "MOZNOST", "Prijaté pípnutia", "Tlačidlo Spracovať prijaté pípnutia z terminálu prevedie záznamy z fronty TerminalInbox do dochádzky. Potom ich skontrolujte a prepočítajte (karty 3 až 6)."
     Riadok "MOZNOST", "Klient na razenie v Accesse", "Zamestnanci razia z Accessu na svojom počítači; každé razenie je malý súbor v zdieľanom priečinku prijem. Tlačidlo Klient na razenie v Accesse: nastaviť priečinok vytvorí podpriečinky a zapíše konfiguráciu tlačidiel (rovnaké ako v termináli). Práva na priečinky nastaví správca siete (zamestnanci v prijem len vytvárajú súbory)."
+    Riadok "MOZNOST", "Zdroje razení", "Tlačidlo Zdroje razení určí, odkiaľ sa od zvoleného mesiaca razí: kiosk alebo aplikácia, klient v Accesse, alebo oboje. Kontrola pred uzávierkou potom nepýta súbor z terminálu, keď sa v ňom nerazí, a upozorní na razenia zo zdroja, ktorý má byť vypnutý. Kiosk ani klienta tým nezapnete ani nevypnete."
     Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca."
     Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR razenia z klienta v Accesse a dni s príkazom na nadčas, aby ich zamestnanci videli v Môj mesiac. Po zadaní alebo zrušení príkazu vytvorte súbor znova. Súbor nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
     Riadok "POZOR", "Komunikácia s terminálom", "Priama komunikácia s terminálom zatiaľ nie je zapnutá. Pripravený je prenos súborom a front TerminalInbox. Karty 1 až 6 fungujú aj bez terminálu."

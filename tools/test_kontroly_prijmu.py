@@ -30,6 +30,12 @@ End Function
 Public Function TVznik(a As String, b As String, c As String) As String
 TVznik = CasVznikuSuboru(a, b, c)
 End Function
+Public Function TZdr(h As String, r As Long, m As Long) As String
+TZdr = ZdrojeMesiaca(h, r, m)
+End Function
+Public Function TPridaj(h As String, r As Long, m As Long, z As String) As String
+TPridaj = PridajZdroje(h, r, m, z)
+End Function
 Public Function TText(m As String, i As String, s As String, k As String) As String
 TText = TextCasuSuboru(m, i, s, k)
 End Function
@@ -40,7 +46,7 @@ def zdroj():
     m19, m22 = tn.modul("mod_19_TerminalImport"), tn.modul("mod_22_KlientRazenia")
     s = "Option VBASupport 1\n"
     s += "".join(tn.cast(m19, "Function", n) for n in ("OdchylkaMinut", "TextOdchylky", "MesiacZNazvuSuboru", "CasVznikuSuboru"))
-    s += tn.cast(tn.modul("mod_12_TerminalPriprava"), "Function", "TextCasuSuboru")
+    s += "".join(tn.cast(tn.modul("mod_12_TerminalPriprava"), "Function", n) for n in ("TextCasuSuboru", "ZdrojeMesiaca", "PridajZdroje"))
     s += "".join(tn.cast(m22, "Function", n) for n in ("CasZNastavenia", "MalUzByt"))
     return s + VOLANIA
 
@@ -106,6 +112,24 @@ class KontrolyPrijmu(unittest.TestCase):
         self.assertEqual(self.volaj("TVznik", "2027-01-02 08:00:00", "2026-12-28 15:10:00", teraz), "2026-12-28 15:10:00")
         self.assertEqual(self.volaj("TVznik", "2027-03-01 00:00:00", "", teraz), "")
         self.assertEqual(self.volaj("TVznik", "", "2026-12-28 15:10:00", teraz), "")
+
+    def test_zdroje_razeni(self):
+        def zdr(h, r, m):
+            return self.volaj("TZdr", h, r, m)
+
+        self.assertEqual(zdr("", 2026, 12), "")
+        h = self.volaj("TPridaj", "", 2027, 1, "TK")
+        self.assertEqual(h, "2027-01=TK")
+        h = self.volaj("TPridaj", h, 2027, 10, "K")
+        self.assertEqual([zdr(h, 2026, 12), zdr(h, 2027, 1), zdr(h, 2027, 9), zdr(h, 2027, 10), zdr(h, 2028, 2)], ["", "TK", "TK", "K", "K"])
+        h = self.volaj("TPridaj", h, 2027, 3, "T")   # medzi dve existujúce
+        self.assertEqual(h, "2027-01=TK;2027-03=T;2027-10=K")
+        self.assertEqual(self.volaj("TPridaj", h, 2027, 3, "K"), "2027-01=TK;2027-03=K;2027-10=K")   # oprava toho istého mesiaca
+        for i in range(40):
+            h = self.volaj("TPridaj", h, 2028 + i // 12, i % 12 + 1, "TK")
+        self.assertLessEqual(len(h), 240)
+        self.assertEqual(zdr(h, 2031, 4), "TK")
+        self.assertEqual(zdr("nezmysel;;2027-01", 2027, 5), "")
 
     def test_upozornenie_pred_uzavierkou(self):
         koniec, imp = "2027-01-01 00:00:00", "2027-01-02 08:00:00"

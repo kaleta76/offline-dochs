@@ -1,8 +1,21 @@
 # Dochádzka – zmeny
 
+## Balík 2.28.1
+- **Nápoveda (Pomocník) sa po aktualizácii obnoví** (`mod_UI_Pomocnik` 1.2.6). Od 2.22.1 sa nové texty do existujúcej databázy nezapisovali, lebo číslo verzie textov ostalo na 1.5.1. Riadky, ktoré ste si upravili, ostanú.
+- Zhodu verzií odteraz stráži `tools/kontrola_vba.py`.
+- **Skúška 2.28.0 v Accesse 29. 12. 2026** (`win_access`): nastavenie zdrojov, kontrola pred uzávierkou, zlé vstupy a prepočet decembra (31 dní zhodných) prešli, 0 pádov. Nápoveda neprešla, opravuje ju tento balík.
+
+## Balík 2.28.0
+**Zdroje razení**: HR nastaví, odkiaľ sa od ktorého mesiaca razí (kiosk alebo aplikácia, klient v Accesse, oboje). Karta 7, tlačidlo Zdroje razení. Výpočet, príjem razení ani uzávierka sa nemenia.
+- **Prečo:** po prechode na samotného klienta by kontrola pred uzávierkou ďalej každý mesiac pýtala súbor z terminálu.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.10.0): súbor z terminálu pýta, len keď sa v mesiaci z kiosku alebo aplikácie razí. Ak prišli razenia zo zdroja, ktorý má byť vypnutý, upozorní na ne; započítajú sa ako vždy.
+- Bez nastavenia sa nič nemení. Zmena platí od zvoleného mesiaca, staršie mesiace majú pôvodné nastavenie.
+- Konzola sa po aktualizácii vygeneruje nanovo (`mod_UI_Core` 2.9.3).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py`. **Neoverené v skutočnom Accesse.**
+
 ## Balík 2.27.2
 - **Poradie v kontrole pred uzávierkou** (`mod_12_TerminalPriprava` 1.9.1): okno ukáže len prvých 500 znakov a upozornenie na starý súbor z terminálu bolo až na konci, za zamestnancami. Teraz sú prvé veci, ktoré platia pre celý mesiac (súbor z terminálu, neprevzaté súbory klientov), potom ostatné spoločné a nakoniec zamestnanci. Obsah ani počet položiek sa nemení.
-- **Skúška 2.27.1 v Accesse 29. 12. 2026** (`win_access`): zápis času súboru, názvy súborov a text kontroly prešli, 0 pádov. **Neoverené:** poradie z 2.27.2 a upozornenie v okne uzávierky.
+- **Skúška 2.27.1 v Accesse 29. 12. 2026** (`win_access`): zápis času súboru, názvy súborov a text kontroly prešli, 0 pádov. Poradie z 2.27.2 aj okno uzávierky sa overili v ten istý deň.
 
 ## Balík 2.27.1
 Kontrola pred uzávierkou spozná starý súbor z terminálu. Výpočet, príjem razení ani uzávierka sa nemenia, upozornenie uzávierku nezastaví.

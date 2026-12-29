@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.9.1
+'@Verzia 1.10.0
 Option Compare Database
 Option Explicit
 
@@ -34,6 +34,7 @@ Private Const DOVOD_VYRADENY As String = "zamestnanec je ku dňu razenia vyraden
 '                                                Od 1.4.0 sa dotknuté dni spárujú znova zo všetkých zdrojov (mod_19_TerminalImport.PreparujDni).
 '                                                Od 1.8.0 dopáruje aj dni prenesené pred pádom Accessu a razenie vyradeného zamestnanca označí
 '                                                na kontrolu (vloží sa ako doteraz).
+' - ZdrojeMesiaca / PridajZdroje / PopisZdrojov : Odkiaľ sa od ktorého mesiaca razí (nastavenie ZdrojeRazeni).
 ' - KontrolaPredUzavierkou(rok, mes, zoznam, n) : Čo má HR skontrolovať pred uzavretím mesiaca (neoverené, front, dni s dvomi zdrojmi).
 ' - GenerujKonfiguraciuJSON(rok)               : JSON konfigurácia (kódy, pravidlá, sviatky) bez osobných údajov.
 ' - VytvorVerziuKonfiguracie(autor, json)      : Uloží novú verziu konfigurácie (v2; hotový JSON možno odovzdať); vráti jej číslo (0 = bez zmeny).
@@ -277,7 +278,7 @@ End Function
 Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, ByVal vZoznam As Variant, ByRef nPoloziek As Long) As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, v As Variant, strOC As String, strObd As String, strObdT As String, strOs As String, strT As String
-    Dim n As Long, strPred As String, bZnep As Boolean, bUprav As Boolean, dicZoz As Object, strPrve As String, strSpol As String
+    Dim n As Long, strPred As String, bZnep As Boolean, bUprav As Boolean, dicZoz As Object, strPrve As String, strSpol As String, strZdroje As String
     nPoloziek = 0
     Set db = CurrentDb
     If Not mod_00_Common.TabulkaExistujeDB(db, "TerminalInbox") Then Exit Function
@@ -396,7 +397,14 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
         nPoloziek = nPoloziek + n
         strSpol = strSpol & "Odmietnuté súbory klientov bez známeho zamestnanca: " & n & " (priečinok chybne)" & vbCrLf
     End If
-    strT = PoslednyImportText(lRok, lMes)
+    strZdroje = ZdrojeMesiaca(mod_00_Common.GetNastavenie("ZdrojeRazeni", ""), lRok, lMes)
+    strT = VypnutyZdrojText(db, strZdroje, strObd)
+    If Len(strT) > 0 Then
+        nPoloziek = nPoloziek + 1
+        strPrve = strPrve & strT
+    End If
+    strT = ""
+    If Len(strZdroje) = 0 Or InStr(strZdroje, "T") > 0 Then strT = PoslednyImportText(lRok, lMes)
     If Len(strT) > 0 Then
         nPoloziek = nPoloziek + 1
         strPrve = strPrve & strT & vbCrLf
@@ -413,6 +421,70 @@ Chyba:
     nPoloziek = nPoloziek + 1
     KontrolaPredUzavierkou = "Kontrola pred uzávierkou sa nedokončila: " & Err.Description & vbCrLf & strPrve & strSpol & KontrolaPredUzavierkou
     Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.KontrolaPredUzavierkou", "ERROR", Err.Description)
+End Function
+
+'-------------------------------------------------------------------------------
+' ZDROJE RAZENÍ (1.10.0): odkiaľ sa od ktorého mesiaca razí. Nastavenie ZdrojeRazeni = "RRRR-MM=zdroje;RRRR-MM=zdroje", zdroje sú písmená
+' T (kiosk alebo aplikácia, súbor z terminála) a K (klient v Accesse). Bez nastavenia alebo pred prvým mesiacom = "" (správa sa ako pred 1.10.0).
+' Riadi len upozornenia. Razenie, ktoré príde z vypnutého zdroja, sa prijme a započíta ako vždy, kontrola pred uzávierkou naň upozorní.
+'-------------------------------------------------------------------------------
+Public Function ZdrojeMesiaca(ByVal strHistoria As String, ByVal lRok As Long, ByVal lMes As Long) As String
+    Dim a() As String, i As Long, strYM As String, strNaj As String
+    strYM = Format$(lRok, "0000") & "-" & Format$(lMes, "00")
+    a = Split(strHistoria, ";")
+    For i = 0 To UBound(a)
+        If Mid$(a(i), 8, 1) = "=" Then
+            If Left$(a(i), 7) <= strYM And Left$(a(i), 7) >= strNaj Then
+                strNaj = Left$(a(i), 7)
+                ZdrojeMesiaca = Mid$(a(i), 9)
+            End If
+        End If
+    Next i
+End Function
+
+' Pridá alebo nahradí zdroje platné od mesiaca. Neskoršie naplánované zmeny ostávajú; najstaršie záznamy sa vynechajú, keď by sa text nezmestil.
+Public Function PridajZdroje(ByVal strHistoria As String, ByVal lRok As Long, ByVal lMes As Long, ByVal strZdroje As String) As String
+    Dim a() As String, i As Long, strYM As String, s As String, b As Boolean
+    strYM = Format$(lRok, "0000") & "-" & Format$(lMes, "00")
+    a = Split(strHistoria, ";")
+    For i = 0 To UBound(a)
+        If Mid$(a(i), 8, 1) = "=" And Left$(a(i), 7) <> strYM Then
+            If Not b And Left$(a(i), 7) > strYM Then
+                s = s & ";" & strYM & "=" & strZdroje
+                b = True
+            End If
+            s = s & ";" & a(i)
+        End If
+    Next i
+    If Not b Then s = s & ";" & strYM & "=" & strZdroje
+    s = Mid$(s, 2)
+    Do While Len(s) > 240
+        s = Mid$(s, InStr(s, ";") + 1)
+    Loop
+    PridajZdroje = s
+End Function
+
+Public Function PopisZdrojov(ByVal strZdroje As String) As String
+    Select Case strZdroje
+        Case "TK": PopisZdrojov = "kiosk alebo aplikácia aj klient v Accesse"
+        Case "T": PopisZdrojov = "len kiosk alebo aplikácia"
+        Case "K": PopisZdrojov = "len klient v Accesse"
+        Case Else: PopisZdrojov = "nenastavené (kontroluje sa všetko, čo sa už použilo)"
+    End Select
+End Function
+
+' Razenia zo zdroja, ktorý je v mesiaci vypnutý: buď nesedí nastavenie, alebo niekde beží starý kiosk či klient.
+Private Function VypnutyZdrojText(ByRef db As DAO.Database, ByVal strZdroje As String, ByVal strObd As String) As String
+    Dim n As Long
+    If Len(strZdroje) = 0 Then Exit Function
+    If InStr(strZdroje, "T") = 0 Then
+        n = PocetSql(db, "SELECT COUNT(*) FROM TerminalInbox WHERE (ExterneID Is Null OR Left(ExterneID, 3) <> 'KL-') AND " & strObd & ";")
+        If n > 0 Then VypnutyZdrojText = "Razenia z kiosku alebo aplikácie: " & n & ", hoci sa z nich podľa nastavenia Zdroje razení v tomto mesiaci nerazí." & vbCrLf
+    End If
+    If InStr(strZdroje, "K") = 0 Then
+        n = PocetSql(db, "SELECT COUNT(*) FROM TerminalInbox WHERE Left(ExterneID, 3) = 'KL-' AND " & strObd & ";")
+        If n > 0 Then VypnutyZdrojText = VypnutyZdrojText & "Razenia z klienta v Accesse: " & n & ", hoci sa z neho podľa nastavenia Zdroje razení v tomto mesiaci nerazí." & vbCrLf
+    End If
 End Function
 
 ' Vznikol súbor s razeniami z terminálu až po skončení mesiaca? "" = áno, alebo sa terminál nepoužíva.

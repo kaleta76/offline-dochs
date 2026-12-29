@@ -109,10 +109,17 @@ class Pin:
 
 
 def vystup(prikaz: list[str]) -> str:
-    try:
-        return subprocess.run(prikaz, capture_output=True, text=True, timeout=5, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    """Výstup príkazu. Neúspech sa skúsi ešte dvakrát (`ip addr` skončí chybou, keď sa siete práve menia) a dôvod sa zapíše."""
+    for _ in range(3):
+        try:
+            return subprocess.run(prikaz, capture_output=True, text=True, timeout=5, check=True).stdout
+        except subprocess.CalledProcessError as e:
+            print(f"{' '.join(prikaz)}: kód {e.returncode} {(e.stderr or '').strip()[:200]}", flush=True)
+            time.sleep(0.2)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"{' '.join(prikaz)}: {type(e).__name__}", flush=True)
+            break
+    return ""
 
 
 def zisti_stav() -> dict:

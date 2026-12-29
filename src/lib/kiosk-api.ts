@@ -438,6 +438,10 @@ export const kioskRegister = (
 export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
 
+/** Koľko razení kiosk ešte neodoslal (migrácia 0047). Funkcia nič nevracia; pri chybe alebo staršom serveri sa nič nedeje. */
+export const kioskQueueReport = (key: string, waiting: number, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_queue_report", { _key: key, _waiting: waiting }, () => true as const);
+
 /** Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035). Pri chybe alebo chýbajúcej funkcii kiosk ostane pri doterajšej kópii. */
 export const kioskTerminalConfig = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_terminal_config", { _key: key }, parseTerminalConfigReply);

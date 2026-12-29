@@ -21,7 +21,7 @@ import {
   type KioskSnapshot,
 } from "./kiosk-device";
 import { markServerTime } from "./kiosk-clock";
-import { startKioskSync } from "./kiosk-queue";
+import { reportKioskQueue, startKioskSync } from "./kiosk-queue";
 import { newestTerminalConfig, parseTerminalConfig, type TerminalConfig } from "./terminal-actions";
 
 export const PAIRING_POLL_MS = 5_000;
@@ -210,6 +210,7 @@ export function useKioskDevice(): KioskDeviceControls {
       }));
       schedule(REFRESH_MS);
       void refreshConfig(key);
+      void reportKioskQueue(key, true);
     } finally {
       running.current = false;
       if (cardsStale.current) {
@@ -304,7 +305,13 @@ export function useKioskDevice(): KioskDeviceControls {
   const revoked = state.phase === "revoked";
   useEffect(() => {
     if (!state.key || revoked) return;
-    return startKioskSync(() => keyRef.current, { onCardRejected: refreshCards });
+    return startKioskSync(() => keyRef.current, {
+      onCardRejected: refreshCards,
+      onSent: () => {
+        const key = keyRef.current;
+        if (key) void reportKioskQueue(key, false);
+      },
+    });
   }, [state.key, revoked, refreshCards]);
 
   return useMemo(() => ({ ...state, repair, refreshCards }), [state, repair, refreshCards]);

@@ -13,6 +13,7 @@ import {
   KioskPinQueueFullError,
   listKioskQueue,
   refreshStatus,
+  reportKioskQueue,
   startKioskSync,
   syncKioskQueue,
   triggerKioskSync,
@@ -590,6 +591,59 @@ describe("startKioskSync with deferred PIN entries", () => {
     await active()[0]?.fn();
     expect(sendPin).toHaveBeenCalledTimes(2);
     expect(getKioskQueueStatus().pending).toBe(0);
+    stop();
+  });
+});
+
+describe("reportKioskQueue (migrácia 0047)", () => {
+  it("counts only waiting punches, repeats only on change or when regular", async () => {
+    const seen: number[] = [];
+    const send = async (_key: string, waiting: number) => void seen.push(waiting);
+    await add();
+    await add(FP_B, 1);
+    await reportKioskQueue(KEY, true, send);
+    await reportKioskQueue(KEY, false, send);
+    expect(seen).toEqual([2]);
+    await syncKioskQueue(KEY, async (_k, p) => outcome(p.fp === FP_A ? "ok" : "closed_month"));
+    expect(await listKioskQueue()).toHaveLength(1); // zaparkované sa už neodošle
+    await reportKioskQueue(KEY, false, send);
+    await reportKioskQueue(KEY, true, send);
+    expect(seen).toEqual([2, 0, 0]);
+  });
+  it("sends in order and a failure changes nothing", async () => {
+    const seen: number[] = [];
+    let release = () => undefined as void;
+    const slow = new Promise<void>((r) => (release = r));
+    await add();
+    const first = reportKioskQueue(KEY, true, async (_k, w) => {
+      await slow;
+      seen.push(w);
+      throw new Error("offline");
+    });
+    await syncKioskQueue(KEY, async () => outcome("ok"));
+    const second = reportKioskQueue(KEY, true, async (_k, w) => void seen.push(w));
+    release();
+    await Promise.all([first, second]);
+    expect(seen[1]).toBe(0);
+    expect(seen).toHaveLength(2);
+  });
+  it("runs after every successful queue run, not after a failed one", async () => {
+    const onSent = vi.fn();
+    let ok = false;
+    const stop = startKioskSync(() => KEY, {
+      send: async () => (ok ? outcome("ok") : failure()),
+      schedule: () => 0,
+      cancel: () => undefined,
+      onSent,
+    });
+    await add();
+    await triggerKioskSync();
+    const before = onSent.mock.calls.length;
+    await triggerKioskSync();
+    expect(onSent.mock.calls.length).toBe(before);
+    ok = true;
+    await triggerKioskSync();
+    expect(onSent.mock.calls.length).toBeGreaterThan(before);
     stop();
   });
 });

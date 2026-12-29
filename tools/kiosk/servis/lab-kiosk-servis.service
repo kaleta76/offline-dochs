@@ -1,0 +1,29 @@
+[Unit]
+Description=Servis kiosku dochádzky (reštart z obrazovky po zadaní servisného PIN-u)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/lab-kiosk-servis/servis_kiosku.py
+Restart=always
+RestartSec=5
+StateDirectory=lab-kiosk-servis
+StateDirectoryMode=0700
+# Beží ako root, lebo reštartuje počítač; ostatné má zakázané. Spojenia len v rámci počítača.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -102,6 +102,7 @@ jobs:
           bash tools/kiosk/test-aktualizacie.sh
           bash tools/kiosk/test-instaluj-wifi-hotplug.sh
           python3 -I tools/kiosk/test_servis.py
+          bash tools/kiosk/test-kontrola-siete.sh
   access-vypocty:
     runs-on: ubuntu-24.04
     steps:

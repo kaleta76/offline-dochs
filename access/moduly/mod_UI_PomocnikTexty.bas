@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.3
+'@Verzia 1.6.4
 Option Compare Database
 Option Explicit
 
@@ -222,7 +222,7 @@ Private Sub SeedKontrola()
     Riadok "KROK", "Mesiac a režim", "Vyberte Mesiac a Režim opráv. Predvolený režim: isté opravy (trieda A, napríklad chýbajúci návrat z obeda) sa uplatnia sami, odhady (trieda B, napríklad chýbajúci odchod) čakajú na schválenie."
     Riadok "MOZNOST", "Režimy opráv", "Vypnuté (len kontrola) {.} Isté opravy automaticky, odhady na schválenie {.} Všetko automaticky (odhady ostanú v zozname na kontrole). Voľba sa uloží."
     Riadok "KROK", "Analyzovať mesiac", "Tlačidlo ANALYZOVAŤ MESIAC prejde dni mesiaca a vytvorí zoznam opráv. Môžete ho spustiť opakovane: ak sa doplní skutočné razenie, nepotrebná oprava sa označí ako zastaraná."
-    Riadok "KROK", "Schváliť alebo zamietnuť", "Označte opravu v zozname a použite Schváliť vybranú alebo Zamietnuť vybranú, prípadne Schváliť všetky. Tlačidlo Vrátiť na návrh rozhodnutie zruší. Filter Zobraziť opravy prepína zoznam podľa stavu."
+    Riadok "KROK", "Schváliť alebo zamietnuť", "Označte opravu v zozname a použite Schváliť vybranú alebo Zamietnuť vybranú, prípadne Schváliť všetky. Tlačidlo Vrátiť na návrh rozhodnutie zruší. Vo výkaze sa prejaví až po prepočte mesiaca alebo tlači výkazu (karta 6). Kde sa odchod odhadnúť nedá (príchod po konci okna práce, voľný deň), nenavrhne sa nič a deň je v zozname na ručné posúdenie. Filter Zobraziť opravy prepína zoznam podľa stavu."
     Riadok "MOZNOST", "Konsolidácia obdobia", "Tlačidlo SPUSTIŤ KONSOLIDÁCIU OBDOBIA spustí dátovú hygienu a kontrolu razení podľa pravidiel anomálií. Použite ho po importe a po väčších zmenách dát."
     Riadok "KROK", "Na ručné posúdenie", "Dolný zoznam ukazuje dni, ktoré sa automaticky opraviť nedajú (napríklad odchod bez príchodu). Opravte ich ručne v karte 4 Editor dochádzky."
     Riadok "MOZNOST", "Upozornenia z pravidiel prerušení", "Riadky so značkou (!) sú upozornenia z pravidiel prerušení: napríklad obed mimo povoleného času alebo pred odpracovaním minimálneho času. Výpočet sa nemení; upozornenie je len na posúdenie. Pravidlá nastavíte na karte 2 (Pravidlá prerušení...) alebo 5."
@@ -311,7 +311,7 @@ Private Sub SeedExport()
     Riadok "MOZNOST", "Prijaté pípnutia", "Tlačidlo Spracovať prijaté pípnutia z terminálu prevedie záznamy z fronty TerminalInbox do dochádzky. Potom ich skontrolujte a prepočítajte (karty 3 až 6)."
     Riadok "MOZNOST", "Klient na razenie v Accesse", "Zamestnanci razia z Accessu na svojom počítači; každé razenie je malý súbor v zdieľanom priečinku prijem. Tlačidlo Klient na razenie v Accesse: nastaviť priečinok vytvorí podpriečinky a zapíše konfiguráciu tlačidiel (rovnaké ako v termináli). Práva na priečinky nastaví správca siete (zamestnanci v prijem len vytvárajú súbory)."
     Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca."
-    Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR a razenia z klienta v Accesse, aby ich zamestnanci videli v Môj mesiac. Súbor nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
+    Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR razenia z klienta v Accesse a dni s príkazom na nadčas, aby ich zamestnanci videli v Môj mesiac. Po zadaní alebo zrušení príkazu vytvorte súbor znova. Súbor nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
     Riadok "POZOR", "Komunikácia s terminálom", "Priama komunikácia s terminálom zatiaľ nie je zapnutá. Pripravený je prenos súborom a front TerminalInbox. Karty 1 až 6 fungujú aj bez terminálu."
     Riadok "DALEJ", "Čo potom", "Po spracovaní pípnutí sa vráťte ku karte 3 Kontrola a automatické opravy."
 End Sub

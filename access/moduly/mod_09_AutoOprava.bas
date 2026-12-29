@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.6.1
+'@Verzia 1.6.2
 Option Compare Database
 Option Explicit
 
@@ -750,6 +750,7 @@ End Function
 
 '-------------------------------------------------------------------------------
 ' Obnoví zoznamy opráv a anomálií podľa zvoleného obdobia a filtra stavu.
+' Názov stĺpca v [ ] nesmie mať bodku, inak dopyt zlyhá a zoznam ostane prázdny bez hlásenia.
 '-------------------------------------------------------------------------------
 Public Function AO_Obnov() As Boolean
     On Error GoTo Chyba
@@ -763,12 +764,12 @@ Public Function AO_Obnov() As Boolean
     strWhere = "A.Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes, 1)) & " AND A.Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes + 1, 1))
     If strStav <> "VSETKY" Then strWhere = strWhere & " AND A.Stav = " & mod_00_Common.SqlText(strStav)
 
-    strSQL = "SELECT A.ID, A.OsobneCislo AS [Os. číslo], Format(A.Datum,'dd.mm.yyyy') AS [Deň], Format(A.Cas \ 60,'00') & ':' & Format(A.Cas Mod 60,'00') AS [Čas], " & _
+    strSQL = "SELECT A.ID, A.OsobneCislo AS [Osobné číslo], Format(A.Datum,'dd.mm.yyyy') AS [Deň], Format(A.Cas \ 60,'00') & ':' & Format(A.Cas Mod 60,'00') AS [Čas], " & _
              "A.Trieda AS [Trieda], A.Stav AS [Stav], A.Popis AS [Popis opravy] FROM " & TBL & " AS A WHERE " & strWhere & " ORDER BY A.OsobneCislo, A.Datum, A.Cas;"
     frm!lstAoOpravy.RowSourceType = "Table/Query"
     frm!lstAoOpravy.RowSource = strSQL
 
-    strSQL = "SELECT OsobneCislo AS [Os. číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & Replace(TypAnomalie,'_',' ') AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
+    strSQL = "SELECT OsobneCislo AS [Osobné číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & Replace(TypAnomalie,'_',' ') AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
              "WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND (Zavaznost = 'CHYBA' OR Zavaznost = 'VAROVANIE') ORDER BY OsobneCislo, Datum, Cas;"
     frm!lstAoAnomalie.RowSourceType = "Table/Query"
     frm!lstAoAnomalie.RowSource = strSQL

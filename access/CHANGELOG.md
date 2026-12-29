@@ -1,12 +1,17 @@
 # Dochádzka – zmeny
 
+## Balík 2.26.1
+- **Karta 3, prázdne zoznamy** (`mod_09_AutoOprava` 1.6.2): zoznam opráv aj „Na ručné posúdenie“ boli vždy prázdne, hoci riadok nad nimi ukazoval počet. Názov stĺpca „Os. číslo“ má bodku, ktorú Access v dopyte nedovolí. Stĺpec sa volá „Osobné číslo“. Výpočet, návrhy ani ich uplatňovanie sa nemenia.
+- `tools/kontrola_vba.py` takýto názov stĺpca odteraz odmietne.
+- **Neoverené v skutočnom Accesse.** Skúška: karta 3, mesiac s opravami a s dňami na posúdenie; oba zoznamy majú toľko riadkov, koľko ukazuje text nad nimi.
+
 ## Balík 2.26.0
 Razenia z klienta uvidí zamestnanec v aplikácii a na kiosku (kontrakt 1.8.0). Výpočet, príjem ani uzávierka sa nemenia.
 - **Údaje pre aplikáciu** (`mod_27_UdajePreAplikaciu` 1.1.0): súbor `dochs_closures.json` má navyše platné razenia z klienta od zvoleného mesiaca. Razenie, ktoré HR zneplatnila, v ňom nie je. Kto razí len v klientovi, dostane do aplikácie aj uzávierky a neprítomnosti.
 - **Poradie nasadenia:** najprv migrácia 0045 na serveri, potom tento balík. Server bez nej súbor odmietne celý.
 - Opravu času, ktorú HR urobí v editore, súbor nenesie: pôvodné razenie zmizne a opravené sa v aplikácii ukáže až v číslach uzavretého mesiaca.
 - **Overené mimo Accessu**: `tools/kontrola_vba.py`, tvar riadku v LibreOffice Basic (`tools/test_nepritomnosti.py`).
-- **Neoverené v skutočnom Accesse.** Skúška: prijať razenia z klienta, jedno v editore zneplatniť, vytvoriť súbor a overiť ho cez `contract/tools/verify_closures.py`.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): súbor, náhľad, prijatie, zneplatnenie razenia, starší súbor; 0 pádov.
 
 ## Balík 2.25.0
 **Mení výpočet dňa** (nález D1 z auditu 29. 12. 2026). Rovnaká zmena je v aplikácii (`src/lib/engine.ts`), nasadiť treba oboje.

@@ -278,6 +278,15 @@ class Balik(unittest.TestCase):
                 kod = "\n".join(r for r in h.read().split("\n") if not r.lstrip().startswith("'"))
             self.assertIsNone(re.search(r"\bmod_[0-9A-Za-z_]+\.", kod), f)
 
+    def test_bodka_v_nazve_stlpca_dopytu(self):
+        import tempfile
+        for nazov, pocet in (("Os. číslo", 1), ("Osobné číslo", 0)):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "kl_99_Zly.bas"), "w", encoding="utf-8", newline="\n") as h:
+                    h.write('Attribute VB_Name = "kl_99_Zly"\n\'@Verzia 1.0.0\nOption Compare Database\nOption Explicit\n\nPublic Sub Dobry()\n    Dim s As String\n    s = "SELECT A AS [%s] FROM T;"\nEnd Sub\n' % nazov)
+                chyby, _ = kv.skontroluj(d)
+                self.assertEqual(len([c for c in chyby if "názov stĺpca" in str(c)]), pocet)
+
     def test_parameter_adresar(self):
         import contextlib, io, tempfile
         with tempfile.TemporaryDirectory() as d:

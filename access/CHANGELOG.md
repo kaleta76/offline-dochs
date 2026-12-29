@@ -1,5 +1,10 @@
 # Dochádzka – zmeny
 
+## Balík 2.28.1
+- **Nápoveda (Pomocník) sa po aktualizácii obnoví** (`mod_UI_Pomocnik` 1.2.6). Od 2.22.1 sa nové texty do existujúcej databázy nezapisovali, lebo číslo verzie textov ostalo na 1.5.1. Riadky, ktoré ste si upravili, ostanú.
+- Zhodu verzií odteraz stráži `tools/kontrola_vba.py`.
+- **Skúška 2.28.0 v Accesse 29. 12. 2026** (`win_access`): nastavenie zdrojov, kontrola pred uzávierkou, zlé vstupy a prepočet decembra (31 dní zhodných) prešli, 0 pádov. Nápoveda neprešla, opravuje ju tento balík.
+
 ## Balík 2.28.0
 **Zdroje razení**: HR nastaví, odkiaľ sa od ktorého mesiaca razí (kiosk alebo aplikácia, klient v Accesse, oboje). Karta 7, tlačidlo Zdroje razení. Výpočet, príjem razení ani uzávierka sa nemenia.
 - **Prečo:** po prechode na samotného klienta by kontrola pred uzávierkou ďalej každý mesiac pýtala súbor z terminálu.

@@ -287,6 +287,16 @@ class Balik(unittest.TestCase):
                 chyby, _ = kv.skontroluj(d)
                 self.assertEqual(len([c for c in chyby if "názov stĺpca" in str(c)]), pocet)
 
+    def test_verzia_textov_pomocnika(self):
+        import tempfile
+        for verzia, pocet in (("1.6.4", 1), ("1.6.5", 0)):
+            with tempfile.TemporaryDirectory() as d:
+                for nazov, hlavicka, telo in (("mod_UI_Pomocnik", "1.2.6", 'Public Const POMOCNIK_VERZIA As String = "%s"\n' % verzia), ("mod_UI_PomocnikTexty", "1.6.5", "")):
+                    with open(os.path.join(d, nazov + ".bas"), "w", encoding="utf-8", newline="\n") as h:
+                        h.write('Attribute VB_Name = "%s"\n\'@Verzia %s\nOption Compare Database\nOption Explicit\n%s' % (nazov, hlavicka, telo))
+                chyby, _ = kv.skontroluj(d)
+                self.assertEqual(len([c for c in chyby if "POMOCNIK_VERZIA" in str(c)]), pocet)
+
     def test_parameter_adresar(self):
         import contextlib, io, tempfile
         with tempfile.TemporaryDirectory() as d:

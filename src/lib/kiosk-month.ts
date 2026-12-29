@@ -93,7 +93,7 @@ export function canVoidOnKiosk(
   /** Dni od polnoci dňa razenia; 14 dní dozadu ako server. */
   maxDays = KIOSK_REQUEST_MAX_DAYS,
 ): boolean {
-  if (closed || p.voided || p.voidPending) return false;
+  if (closed || p.voided || p.voidPending || p.client) return false;
   return now.getTime() - p.time.getTime() <= maxDays * 24 * 60 * 60 * 1000;
 }
 

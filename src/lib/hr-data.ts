@@ -1,5 +1,6 @@
-// Údaje z HR Accessu v mesiaci zamestnanca a prijatie súboru dochs_closures.json (kontrakt 1.7.0, migrácia 0040).
+// Údaje z HR Accessu v mesiaci zamestnanca a prijatie súboru dochs_closures.json (kontrakt 1.8.0, migrácie 0040 a 0045).
 //  * Mesiac uzavretý v HR má čísla z HR; aplikácia ich neprepočítava, len zobrazí.
+//  * Razenia z klienta v Accesse (`punches`) aplikácia sama nemá: ukážu sa so značkou a zarátajú do orientačného výpočtu.
 //  * Za deň, ku ktorému HR poslalo neprítomnosť, platí HR a celodenné razenia z aplikácie sa v ten deň nepočítajú.
 // Súbor kontroluje a zapisuje len databáza (import_hr_data); tu je iba čítanie jej odpovedí.
 import { z } from "zod";
@@ -24,6 +25,10 @@ export const hrMonthSchema = z.object({
       outside: z.array(z.number()),
     })
     .nullable(),
+  /** Server bez migrácie 0045 kľúč neposiela. */
+  punches: z
+    .array(z.object({ at: z.string(), code: z.string(), direction: z.enum(["IN", "OUT"]) }))
+    .optional(),
   absences: z.array(
     z.object({
       day: daySchema,
@@ -148,6 +153,16 @@ const importSchema = z.object({
       total: min,
     })
     .nullable(),
+  client_punches: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      older: z.boolean(),
+      new: min,
+      removed: min,
+      total: min,
+    })
+    .nullish(),
   unknown_count: min,
   unknown: z.array(z.string()),
 });

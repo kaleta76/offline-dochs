@@ -116,6 +116,14 @@ export function MonthTable({
                             neoverené
                           </span>
                         )}
+                        {p.client && (
+                          <span
+                            className="ml-1 rounded-sm border border-border px-1 text-[10px] font-semibold uppercase text-muted-foreground"
+                            title="Razenie z klienta v Accesse. Opravu nahláste HR."
+                          >
+                            z klienta
+                          </span>
+                        )}
                         {p.outside && !p.replaced && (
                           <span
                             className="ml-1 rounded-sm border border-warning px-1 text-[10px] font-semibold uppercase text-warning-foreground"
@@ -141,6 +149,7 @@ export function MonthTable({
                           !p.voided &&
                           !p.voidPending &&
                           !p.absence &&
+                          !p.client &&
                           !p.replaced &&
                           !data.closedAt &&
                           !data.hrClosed && (

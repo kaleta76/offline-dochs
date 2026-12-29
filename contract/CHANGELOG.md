@@ -93,3 +93,8 @@
 * `client_punches` (voliteľné): platné razenia z klienta v Accesse (osobné číslo, miestny čas, kód, smer). Za uvedené mesiace je zoznam úplný. `counts.client_punches` stráži úplnosť.
 * Dôvod: kto razí v klientovi, alebo v ten istý deň na kiosku aj v klientovi, má svoje razenia vidieť v Môj mesiac. Záväzný ostáva výpočet v Accesse. Schválené vlastníkom 29. 12. 2026.
 * Terminál tieto razenia nikdy nevráti v `punches_*.csv`. Súbor 1.7.0 ostáva platný. Databáza bez migrácie 0045 súbor s `client_punches` odmietne, preto najprv migrácia, potom HR Access.
+
+## 1.9.0 – 2026-12-29 (doplnok `dochs_closures.json`; ostatné súbory sa nemenia; `schema_version` ostáva 1)
+* `overtime_orders` (voliteľné): dni s platným príkazom na nadčas (osobné číslo a deň). Za uvedené mesiace je zoznam úplný. `counts.overtime_order_days` stráži úplnosť.
+* Dôvod: záväzný je Access; nadčas bez príkazu je bežná práca a orezáva sa oknom práce. Zamestnanec má vidieť, či príkaz je, a terminál má počítať rovnako. Schválené vlastníkom 29. 12. 2026.
+* Súbor 1.8.0 ostáva platný. Databáza bez migrácie 0046 súbor s `overtime_orders` odmietne, preto najprv migrácia, potom HR Access.

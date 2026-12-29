@@ -48,6 +48,12 @@ describe("engine: nadčas (prerušenie č. 3)", () => {
     expect(day(7.5, p(CODE, "OUT", "08:00"), p("WORK", "OUT", "15:00")).creditMin).toBe(420);
   });
 
+  it("deň s nadčasom je označený (aj neukončeným), deň bez neho nie", () => {
+    expect(day(0, p(CODE, "OUT", "08:00"), p("WORK", "OUT", "12:00")).overtime).toBe(true);
+    expect(day(7.5, p("WORK", "IN", "07:00"), p(CODE, "OUT", "15:00")).overtime).toBe(true);
+    expect(day(7.5, p("WORK", "IN", "07:00"), p("WORK", "OUT", "15:00")).overtime).toBe(false);
+  });
+
   it("okno práce nadčas neoreže ani po 17:00 a pred 6:30, bežnú prácu áno a povie to", () => {
     const over = day(
       7.5,

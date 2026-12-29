@@ -106,6 +106,20 @@ describe("MonthTable: dvojitý príchod", () => {
   });
 });
 
+describe("MonthTable: nadčas", () => {
+  it("pri dni s nadčasom upozorní na príkaz", () => {
+    const { unmount } = render(<MonthTable data={data} />);
+    expect(screen.queryByText(/platí len s príkazom/)).toBeNull();
+    unmount();
+    const withOvertime = {
+      ...data,
+      days: [{ ...data.days[0], overtime: true }],
+    } as unknown as MonthData;
+    render(<MonthTable data={withOvertime} />);
+    expect(screen.getByText(/platí len s príkazom/)).toBeTruthy();
+  });
+});
+
 describe("MonthTable: okno práce", () => {
   const text = "práca sa počíta od 6:30 do 17:00";
   const withNote = (future: boolean) =>

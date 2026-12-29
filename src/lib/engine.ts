@@ -107,6 +107,11 @@ export function windowText(startMin: number, endMin: number): string {
   return `práca sa počíta${from}${to}`;
 }
 
+/** Overtime needs an order in HR; without it HR counts the time as ordinary work and the work window cuts it (owner, 29 Dec 2026). */
+export const OVERTIME_HINT = "len s príkazom";
+export const OVERTIME_TEXT =
+  "nadčas platí len s príkazom, inak je to bežná práca a čas mimo okna práce sa nepočíta";
+
 export interface DayResult {
   workMin: number;
   creditMin: number;
@@ -126,6 +131,8 @@ export interface DayResult {
   repaired?: boolean;
   /** Set only when the work window cut a part of the work (overtime and other interruptions are never cut here). */
   windowNote?: string | null;
+  /** The day has marked overtime: HR counts it only with an order, which the app does not know. */
+  overtime?: boolean;
 }
 
 const WORK_NO = 1;
@@ -649,6 +656,9 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     unconfirmed:
       unconfirmed ?? (anomalies.some((a) => a.startsWith("UNKNOWN_CODE")) ? "unknown_code" : null),
     repaired,
+    overtime:
+      state.openInterruption === OVERTIME_NO ||
+      state.ivs.some((v) => v.c === OVERTIME_NO && v.to > v.from),
     windowNote: cut ? windowText(R.windowStart, R.windowEnd) : null,
   };
 }

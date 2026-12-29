@@ -34,6 +34,7 @@ import {
   type TerminalAction,
   type TerminalIcon,
 } from "@/lib/terminal-actions";
+import { OVERTIME_HINT } from "@/lib/engine";
 
 /** After a punch, all punch buttons stay disabled this long to prevent an accidental double click. */
 export const PUNCH_COOLDOWN_MS = 1500;
@@ -257,13 +258,16 @@ function Terminal() {
                 <Button
                   key={id}
                   disabled={busy || !!pressed || !uid}
-                  aria-label={a.label}
+                  aria-label={a.overtime ? `${a.label}, ${OVERTIME_HINT}` : a.label}
                   aria-busy={isPressed || undefined}
                   onClick={() => punch(a)}
                   className={`h-auto min-h-40 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-8 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:py-12" : ""} ${isPressed ? "translate-x-1 translate-y-1 shadow-none ring-4 ring-ring" : ""}`}
                 >
                   <Icon className="h-9 w-9 shrink-0" />
                   <span className="w-full break-words">{a.label}</span>
+                  {a.overtime && (
+                    <span className="text-sm font-bold normal-case">{OVERTIME_HINT}</span>
+                  )}
                   {isPressed && (
                     <span role="status" className="text-sm font-bold normal-case">
                       Zaevidované

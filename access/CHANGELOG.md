@@ -1,5 +1,13 @@
 # Dochádzka – zmeny
 
+## Balík 2.26.0
+Razenia z klienta uvidí zamestnanec v aplikácii a na kiosku (kontrakt 1.8.0). Výpočet, príjem ani uzávierka sa nemenia.
+- **Údaje pre aplikáciu** (`mod_27_UdajePreAplikaciu` 1.1.0): súbor `dochs_closures.json` má navyše platné razenia z klienta od zvoleného mesiaca. Razenie, ktoré HR zneplatnila, v ňom nie je. Kto razí len v klientovi, dostane do aplikácie aj uzávierky a neprítomnosti.
+- **Poradie nasadenia:** najprv migrácia 0045 na serveri, potom tento balík. Server bez nej súbor odmietne celý.
+- Opravu času, ktorú HR urobí v editore, súbor nenesie: pôvodné razenie zmizne a opravené sa v aplikácii ukáže až v číslach uzavretého mesiaca.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, tvar riadku v LibreOffice Basic (`tools/test_nepritomnosti.py`).
+- **Neoverené v skutočnom Accesse.** Skúška: prijať razenia z klienta, jedno v editore zneplatniť, vytvoriť súbor a overiť ho cez `contract/tools/verify_closures.py`.
+
 ## Balík 2.25.0
 **Mení výpočet dňa** (nález D1 z auditu 29. 12. 2026). Rovnaká zmena je v aplikácii (`src/lib/engine.ts`), nasadiť treba oboje.
 - **Druhý príchod po návrate z prerušenia** (`mod_08_UdalostiDna` 1.8.0): práca beží od návratu a deň dostane hlásenie „duplicita“ alebo „dvojitý príchod“. Predtým sa práca začala počítať až od druhého príchodu, bez hlásenia. Príklad: 7:00 príchod, obed 11:30 až 12:00, znova Príchod 13:00, odchod 15:30 dá 8:00, predtým 7:00.

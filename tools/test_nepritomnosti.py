@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Skúšky celodennej neprítomnosti z aplikácie (HR Access, od balíka 2.23.0): skutočné funkcie z mod_08, mod_09 a mod_27 spustené
 v LibreOffice Basic. Neoveruje tabuľky ani okná. Spustenie: python3 tools/test_nepritomnosti.py"""
+import json
 import os
 import re
 import shutil
@@ -64,6 +65,9 @@ m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
 If Not bJe Then m11 = -1
 DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
 End Function
+Public Function RiadokR(kod As String, smer As String) As String
+RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
+End Function
 Public Function EdDen(s As String, lOdpr As Long) As String
 Dim a, b, i As Long, w As Boolean, p As Boolean, v As Boolean, t As String
 a = Split(s, ",")
@@ -84,6 +88,8 @@ def zdroj():
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
     dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
+    # LibreOffice nepozná „nn“ (minúty v Accesse)
+    dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
     s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\n", 1)
     dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
     dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
@@ -144,6 +150,12 @@ class Nepritomnosti(unittest.TestCase):
 
     def test_dva_druhy_spolu_najviac_fond(self):
         self.assertEqual(self.den("480:8:Z,705:8:K,706:11:Z,1100:11:K").split("/")[2:4], ["225", "225"])
+
+    def test_razenie_z_klienta_do_suboru(self):
+        r = json.loads(self.volaj("RiadokR", "WORK", "IN"))
+        self.assertEqual(r, {"personnel_number": "9000001", "at": "2026-12-01T12:03:20", "code": "WORK", "direction": "IN"})
+        for kod, smer in (("work", "IN"), ("", "IN"), ("WORK", "Z"), ('A"B', "OUT")):
+            self.assertEqual(self.volaj("RiadokR", kod, smer), "")
 
     def test_editor_neupozorni_na_zapocitanu_celodennu(self):
         self.assertEqual(self.volaj("EdDen", "480:8:Z", 450), "")

@@ -88,3 +88,8 @@
 * `absences` (voliteľné): celodenné druhy, ktoré v Accesse vznikli alebo sa tam zmenili, po zamestnancoch a dňoch. Za uvedené dni platí Access, za uvedené mesiace je zoznam úplný. `counts.absence_days` stráži úplnosť.
 * Dôvod: neprítomnosť zadaná v HR sa má ukázať zamestnancovi a uzavretý mesiac má mať čísla z HR. Schválené vlastníkom 28. 12. 2026.
 * Súbor verzie 1.6.0 ostáva platný. Terminál ani Access súbor doteraz nevytvárali ani neprijímali, preto zmena nič existujúce neovplyvní.
+
+## 1.8.0 – 2026-12-29 (doplnok `dochs_closures.json`; ostatné súbory sa nemenia; `schema_version` ostáva 1)
+* `client_punches` (voliteľné): platné razenia z klienta v Accesse (osobné číslo, miestny čas, kód, smer). Za uvedené mesiace je zoznam úplný. `counts.client_punches` stráži úplnosť.
+* Dôvod: kto razí v klientovi, alebo v ten istý deň na kiosku aj v klientovi, má svoje razenia vidieť v Môj mesiac. Záväzný ostáva výpočet v Accesse. Schválené vlastníkom 29. 12. 2026.
+* Terminál tieto razenia nikdy nevráti v `punches_*.csv`. Súbor 1.7.0 ostáva platný. Databáza bez migrácie 0045 súbor s `client_punches` odmietne, preto najprv migrácia, potom HR Access.

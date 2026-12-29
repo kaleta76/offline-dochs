@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overenie súboru dochs_closures.json (uzávierky a neprítomnosti z Accessu pre terminál, kontrakt 1.7.0, schema_version 1).
+"""Overenie súboru dochs_closures.json (uzávierky, neprítomnosti a razenia z klienta z Accessu pre terminál, kontrakt 1.8.0, schema_version 1).
 
 Použitie:  python3 -I verify_closures.py dochs_closures.json [--strict]
 
@@ -16,6 +16,8 @@ Kontroly (chyby ukončia program kódom 1; --strict zmení aj upozornenia na chy
   6. days (1.7.0, voliteľné, len CLOSED): dni mesiaca vzostupne bez opakovania, súčet každého stĺpca sa rovná totals.
   7. absences (1.7.0, voliteľné): rozsah mesiacov, jeden záznam na zamestnanca a deň v rozsahu, prerušenie v dni raz,
      minúty dňa spolu najviac 1440; counts.absence_days zodpovedá počtu a je v súbore práve vtedy, keď je v ňom absences.
+  8. client_punches (1.8.0, voliteľné): rozsah mesiacov, platný miestny čas v rozsahu, kód a smer, rovnaké razenie len raz;
+     counts.client_punches zodpovedá počtu a je v súbore práve vtedy, keď je v ňom client_punches.
 Upozornenie: balance_min sa líši od worked_min − expected_min (Access smie uznávať nadčas inak, preto to nie je chyba);
 mesiac neskorší než čas zostavenia súboru.
 Výstup: kód 0 = v poriadku, 1 = chyba. Nič nemení, len číta. Používa len štandardnú knižnicu Pythonu.
@@ -27,7 +29,7 @@ import re
 import sys
 
 TOP_REQ = ["schema_version", "closures_version", "organization_id", "closures", "counts"]
-TOP_OPT = ["generated_at", "absences"]
+TOP_OPT = ["generated_at", "absences", "client_punches"]
 ENTRY_REQ = ["personnel_number", "year", "month", "state", "state_seq", "changed_at"]
 ENTRY_OPT = ["report_code", "totals", "counted_punches", "days"]
 TOTALS_KEYS = ["worked_min", "expected_min", "balance_min"]
@@ -40,6 +42,7 @@ LOCAL_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 MONTH_RE = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,19}$")
 PN_RE = re.compile(r"^[0-9A-Za-z]{1,20}$")
 
 
@@ -163,6 +166,40 @@ def check_absences(a, errs):
     return len(days)
 
 
+def check_client_punches(a, errs):
+    """Vráti počet razení (None, ak sa nedá určiť)."""
+    if not exact_keys(a, ["from_month", "to_month", "items"], "client_punches", errs):
+        return None
+    lo, hi, items = a["from_month"], a["to_month"], a["items"]
+    if not all(isinstance(m, str) and MONTH_RE.match(m) for m in (lo, hi)) or lo > hi:
+        errs.append("client_punches: from_month a to_month musia mať tvar RRRR-MM a from_month nesmie byť neskôr")
+        return None
+    if not isinstance(items, list):
+        errs.append("client_punches.items musí byť pole")
+        return None
+    seen = set()
+    for i, p in enumerate(items):
+        w = f"client_punches.items[{i}]"
+        if not exact_keys(p, ["personnel_number", "at", "code", "direction"], w, errs):
+            continue
+        pn, at, code, direction = p["personnel_number"], p["at"], p["code"], p["direction"]
+        if not isinstance(pn, str) or not PN_RE.match(pn):
+            errs.append(f"{w}: personnel_number musí byť text z 1 až 20 znakov 0-9 a písmen")
+        if not isinstance(at, str) or not LOCAL_RE.match(at) or parse_local(at) is None:
+            errs.append(f"{w}: at musí mať tvar RRRR-MM-DDTHH:MM:SS a platný čas")
+        elif not (lo <= at[:7] <= hi):
+            errs.append(f"{w}: at {at} je mimo rozsahu {lo} až {hi}")
+        if not isinstance(code, str) or not CODE_RE.match(code):
+            errs.append(f"{w}: code musí byť kód razenia (veľké písmená, číslice, podčiarkovník, najviac 20 znakov)")
+        if direction not in ("IN", "OUT"):
+            errs.append(f"{w}: direction musí byť IN alebo OUT")
+        key = (str(pn), str(at), str(code), str(direction))
+        if key in seen:
+            errs.append(f"{w}: rovnaké razenie je v zozname dvakrát")
+        seen.add(key)
+    return len(items)
+
+
 def check(doc, strict=False):
     errs, warns = [], []
     if not isinstance(doc, dict):
@@ -275,6 +312,10 @@ def check(doc, strict=False):
     if "absences" in doc:
         want = want | {"absence_days"}
         n_abs = check_absences(doc["absences"], errs)
+    n_cli = None
+    if "client_punches" in doc:
+        want = want | {"client_punches"}
+        n_cli = check_client_punches(doc["client_punches"], errs)
     counts = doc["counts"]
     if not isinstance(counts, dict) or set(counts) != want:
         errs.append(f"counts musí mať presne kľúče {sorted(want)}")
@@ -285,6 +326,9 @@ def check(doc, strict=False):
             errs.append(f"counts.counted_punches ({counts['counted_punches']}) nezodpovedá súčtu counted_punches ({total_counted})")
         if n_abs is not None and counts["absence_days"] != n_abs:
             errs.append(f"counts.absence_days ({counts['absence_days']}) nezodpovedá počtu záznamov ({n_abs})")
+
+        if n_cli is not None and counts["client_punches"] != n_cli:
+            errs.append(f"counts.client_punches ({counts['client_punches']}) nezodpovedá počtu razení ({n_cli})")
 
     if strict:
         errs.extend(f"(--strict) {w}" for w in warns)
@@ -320,7 +364,8 @@ def main(argv):
     n_closed = sum(1 for c in doc["closures"] if c["state"] == "CLOSED")
     print(f"V poriadku: {len(doc['closures'])} záznamov ({n_closed} uzavretých, {len(doc['closures']) - n_closed} znova otvorených), "
           f"{doc['counts']['counted_punches']} zarátaných razení, "
-          f"{doc['counts'].get('absence_days', 0)} dní neprítomností, verzia {doc['closures_version']}"
+          f"{doc['counts'].get('absence_days', 0)} dní neprítomností, "
+          f"{doc['counts'].get('client_punches', 0)} razení z klienta, verzia {doc['closures_version']}"
           + (f", {len(warns)} upozornení." if warns else "."))
     return 0
 

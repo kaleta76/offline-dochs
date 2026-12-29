@@ -5,9 +5,9 @@
 - **Druhý príchod po návrate z prerušenia** (`mod_08_UdalostiDna` 1.8.0): práca beží od návratu a deň dostane hlásenie „duplicita“ alebo „dvojitý príchod“. Predtým sa práca začala počítať až od druhého príchodu, bez hlásenia. Príklad: 7:00 príchod, obed 11:30 až 12:00, znova Príchod 13:00, odchod 15:30 dá 8:00, predtým 7:00.
 - Príchod v tej istej minúte ako návrat a skutočný príchod po automaticky doplnenom návrate sa počítajú ako doteraz.
 - **Otvorené mesiace**: pri prepočte sa takýmto dňom zvýši odpracovaný čas. Uzavreté mesiace sa nemenia.
-- **Údaje z Ordatu**: ak starý systém zapisoval koniec prerušenia a o pár minút skutočný príchod, výsledok sa môže líšiť od podpísaných zostáv. Pred nasadením porovnať jeden mesiac.
+- **Údaje z Ordatu** sa s novým výpočtom porovnávať nemusia, ide o nový systém (rozhodnutie majiteľky 29. 12. 2026).
 - **Overené mimo Accessu**: `tools/test_nadcas.py` (skutočný `SpracujDen` v LibreOffice Basic), testy aplikácie.
-- **Neoverené v skutočnom Accesse** a na údajoch z Ordatu.
+- **Neoverené v skutočnom Accesse.**
 - **Správa importu** (`mod_12_TerminalPriprava` 1.8.1): počet razení vyradených zamestnancov je pri prenesených razeniach, nie za chybami. Mení sa len text.
 
 ## Balík 2.24.0

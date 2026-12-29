@@ -97,6 +97,9 @@ export interface DayInput {
 
 export type Unconfirmed = "no_plan" | "unknown_calc" | "unknown_code";
 
+/** Hint for the employee when the day has a second arrival; the engine counts from the first one. */
+export const DOUBLE_ARRIVAL_TEXT = "dvojitý príchod, počíta sa prvý";
+
 export interface DayResult {
   workMin: number;
   creditMin: number;

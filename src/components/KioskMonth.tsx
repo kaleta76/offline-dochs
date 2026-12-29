@@ -4,7 +4,7 @@ import { KioskAbsence } from "@/components/KioskAbsence";
 import { HrDay } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
-import { fmtMin } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
 import {
   kioskFunctionMissing,
   kioskMonth,
@@ -502,6 +502,9 @@ function DayLine({
             <span className="text-sm font-bold text-destructive">
               {d.anomalies?.includes("UNFINISHED_INTERRUPTION") ? "chýba návrat" : "chýba odchod"}
             </span>
+          )}
+          {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
+            <span className="text-sm font-semibold">{DOUBLE_ARRIVAL_TEXT}</span>
           )}
           {d.unconfirmed && !d.future && (
             <span

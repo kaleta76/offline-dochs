@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { HR_MAX_FILE_BYTES, importHrData, parseHrFile, type HrImportResult } from "@/lib/hr-data";
 
 /**
- * Údaje z HR (kontrakt 1.8.0, migrácie 0040 a 0045): správca nahrá dochs_closures.json, pozrie náhľad a prijme ho. Súbor kontroluje databáza
+ * Údaje z HR (kontrakt 1.9.0, migrácie 0040, 0045 a 0046): správca nahrá dochs_closures.json, pozrie náhľad a prijme ho. Súbor kontroluje databáza
  * a prijme ho celý alebo vôbec. Obsahuje dni PN, preto obrazovka po prijatí pripomenie, že ho treba zmazať.
  */
 export function HrDataImport() {
@@ -60,20 +60,22 @@ export function HrDataImport() {
 
   const a = result?.absences;
   const c = result?.client_punches;
+  const o = result?.overtime_orders;
   const changes =
     !!result &&
     result.closed +
       result.reopened +
       (a ? a.new + a.changed + a.removed : 0) +
-      (c ? c.new + c.removed : 0) >
+      (c ? c.new + c.removed : 0) +
+      (o ? o.new + o.removed + (o.fresh ? 1 : 0) : 0) >
       0;
   return (
     <section className="space-y-3 rounded-sm border-2 border-foreground bg-card p-4">
       <h2 className="text-sm font-bold uppercase tracking-widest">Údaje z HR</h2>
       <p className="text-xs text-muted-foreground">
         Nahrajte súbor <span className="num">dochs_closures.json</span> z HR Accessu (karta 7, Údaje
-        pre aplikáciu): uzavreté mesiace, dovolenky, PN a podobné dni zadané v HR a razenia z
-        klienta v Accesse. Po výbere sa ukáže náhľad, zapíše sa až po prijatí.
+        pre aplikáciu): uzavreté mesiace, dovolenky, PN a podobné dni zadané v HR, razenia z klienta
+        v Accesse a príkazy na nadčas. Po výbere sa ukáže náhľad, zapíše sa až po prijatí.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <input
@@ -128,6 +130,16 @@ export function HrDataImport() {
               ) : (
                 <li>
                   Razenia z klienta ({c.from} až {c.to}): nové {c.new}, zrušené {c.removed}
+                </li>
+              ))}
+            {o &&
+              (o.older ? (
+                <li className="text-warning-foreground">
+                  Príkazy na nadčas sa nepreberú: už sú prijaté z novšieho súboru.
+                </li>
+              ) : (
+                <li>
+                  Dni s príkazom na nadčas ({o.from} až {o.to}): nové {o.new}, zrušené {o.removed}
                 </li>
               ))}
             {result.outside > 0 && (

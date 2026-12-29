@@ -107,16 +107,16 @@ describe("MonthTable: dvojitý príchod", () => {
 });
 
 describe("MonthTable: nadčas", () => {
-  it("pri dni s nadčasom upozorní na príkaz", () => {
+  it("pri dni s nadčasom ukáže text o príkaze", () => {
     const { unmount } = render(<MonthTable data={data} />);
-    expect(screen.queryByText(/platí len s príkazom/)).toBeNull();
+    expect(screen.queryByText(/chýba príkaz/)).toBeNull();
     unmount();
     const withOvertime = {
       ...data,
-      days: [{ ...data.days[0], overtime: true }],
+      days: [{ ...data.days[0], overtimeNote: "chýba príkaz na nadčas" }],
     } as unknown as MonthData;
     render(<MonthTable data={withOvertime} />);
-    expect(screen.getByText(/platí len s príkazom/)).toBeTruthy();
+    expect(screen.getByText(/chýba príkaz/)).toBeTruthy();
   });
 });
 

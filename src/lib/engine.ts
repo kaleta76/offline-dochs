@@ -93,6 +93,8 @@ export interface DayInput {
   planMissing?: boolean;
   /** Regime valid for the day, resolved by the caller. */
   regime?: RegimeDef | null;
+  /** HR has a valid overtime order for this day. Without it (or when HR sent nothing yet) marked overtime is ordinary work. */
+  overtimeOrder?: boolean;
 }
 
 export type Unconfirmed = "no_plan" | "unknown_calc" | "unknown_code";
@@ -109,8 +111,22 @@ export function windowText(startMin: number, endMin: number): string {
 
 /** Overtime needs an order in HR; without it HR counts the time as ordinary work and the work window cuts it (owner, 29 Dec 2026). */
 export const OVERTIME_HINT = "len s príkazom";
-export const OVERTIME_TEXT =
-  "nadčas platí len s príkazom, inak je to bežná práca a čas mimo okna práce sa nepočíta";
+export const OVERTIME_ORDERED = "nadčas s príkazom";
+export const OVERTIME_MISSING = "chýba príkaz na nadčas, počíta sa ako bežná práca";
+export const OVERTIME_UNKNOWN = "príkaz na nadčas HR ešte neposlalo, počíta sa ako bežná práca";
+
+/** Recognised overtime of a day (mod_24 RozdelDen): the marked time fills the daily fund first, only the rest is overtime. */
+export const recognisedOvertime = (allMin: number, fundMin: number, orderedMin: number) =>
+  Math.min(orderedMin, Math.max(0, allMin - fundMin));
+
+/** Moves recognised overtime from ordinary work to its own code. */
+export function moveOvertime(byCode: Record<string, number>, code: string, min: number): void {
+  if (min <= 0) return;
+  const left = (byCode["WORK"] ?? 0) - min;
+  if (left > 0) byCode["WORK"] = left;
+  else delete byCode["WORK"];
+  byCode[code] = (byCode[code] ?? 0) + min;
+}
 
 export interface DayResult {
   workMin: number;
@@ -129,10 +145,18 @@ export interface DayResult {
   unconfirmed?: Unconfirmed | null;
   /** The day was topped up to the fund because an interruption had no return. */
   repaired?: boolean;
-  /** Set only when the work window cut a part of the work (overtime and other interruptions are never cut here). */
+  /** Set only when the work window cut a part of the work (overtime with an order and other interruptions are never cut). */
   windowNote?: string | null;
-  /** The day has marked overtime: HR counts it only with an order, which the app does not know. */
+  /** The day has marked overtime (with or without an order). */
   overtime?: boolean;
+  /** Marked time on a day with an order; the recognised part is `overtimeMin`. */
+  overtimeOrderedMin?: number;
+  /** Recognised overtime; as in HR it is not part of `workMin`, `totalMin` and `balanceMin`. */
+  overtimeMin?: number;
+  /** Terminal code of overtime (interruption no. 3). */
+  overtimeCode?: string;
+  /** Text about the order for the employee; filled by `buildMonth`, which knows what HR sent. */
+  overtimeNote?: string | null;
 }
 
 const WORK_NO = 1;
@@ -563,16 +587,20 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     lunchReal = 0,
     base = 0,
     hasLunch = false,
-    cut = false;
+    cut = false,
+    overtimeOrderedMin = 0;
   const byCode: Record<string, number> = {};
   const add = (code: string, m: number) => {
     if (m > 0) byCode[code] = (byCode[code] ?? 0) + m;
   };
   for (const v of state.ivs) {
     if (v.to <= v.from) continue;
-    if (v.c === WORK_NO) {
-      const a = Math.max(v.from, R.windowStart),
-        b = Math.min(v.to, R.windowEnd);
+    if (v.c === WORK_NO || v.c === OVERTIME_NO) {
+      // Overtime is time at work (SumarDna adds it to work); only an order keeps it outside the work window.
+      const ordered = v.c === OVERTIME_NO && input.overtimeOrder === true;
+      const a = ordered ? v.from : Math.max(v.from, R.windowStart),
+        b = ordered ? v.to : Math.min(v.to, R.windowEnd);
+      if (ordered) overtimeOrderedMin += b - a;
       if (a > v.from || b < v.to) cut = true;
       if (b > a) {
         work += b - a;
@@ -589,7 +617,7 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
         priv += v.to - v.from;
       } else if (calc === "COUNTED") {
         let t = v.to - v.from;
-        if (v.c !== OVERTIME_NO && t >= threshold(v.c)) t = fundMin;
+        if (t >= threshold(v.c)) t = fundMin;
         credit += t;
         add(codeOf(v.c), t);
         if (pr?.countsToLunchBase) base += t;
@@ -641,6 +669,9 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     repaired = true;
   }
 
+  const overtimeMin = recognisedOvertime(work + credit, fundMin, overtimeOrderedMin);
+  work -= overtimeMin;
+  moveOvertime(byCode, codeOf(OVERTIME_NO), overtimeMin);
   const totalMin = work + credit;
   return {
     workMin: work,
@@ -659,6 +690,9 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     overtime:
       state.openInterruption === OVERTIME_NO ||
       state.ivs.some((v) => v.c === OVERTIME_NO && v.to > v.from),
+    overtimeOrderedMin,
+    overtimeMin,
+    overtimeCode: codeOf(OVERTIME_NO),
     windowNote: cut ? windowText(R.windowStart, R.windowEnd) : null,
   };
 }

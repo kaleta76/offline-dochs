@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
-import { DOUBLE_ARRIVAL_TEXT, fmtMin, OVERTIME_TEXT } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
 import type { HrDayItem } from "@/lib/hr-data";
 import { hm, labelOf, UNCONFIRMED_TEXT, WEEKDAYS, type MonthData } from "@/lib/month";
 import { unverifiedSummary } from "@/lib/device-trace";
@@ -188,9 +188,9 @@ export function MonthTable({
                       {DOUBLE_ARRIVAL_TEXT}
                     </span>
                   )}
-                  {d.overtime && !d.future && (
+                  {d.overtimeNote && (
                     <span className="ml-1 text-xs font-semibold text-warning-foreground">
-                      {OVERTIME_TEXT}
+                      {d.overtimeNote}
                     </span>
                   )}
                   {d.windowNote && !d.future && (

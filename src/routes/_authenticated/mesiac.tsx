@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { loadMonth } from "@/lib/month";
+import { loadMonth, ordersInfo } from "@/lib/month";
 import { punchLabeler } from "@/lib/punch-labels";
 import { personnelLabel } from "@/lib/personnel";
 import { loadTeamProfiles, useHasTeam } from "@/lib/team-access";
@@ -186,6 +186,9 @@ function MyMonth() {
           <p className="mb-3 rounded-sm bg-muted px-3 py-2 text-sm font-semibold">
             Mesiac je uzavretý manažérom.
           </p>
+        )}
+        {month.data && ordersInfo(month.data.ordersAt) && (
+          <p className="mb-3 text-sm text-muted-foreground">{ordersInfo(month.data.ordersAt)}</p>
         )}
         {month.isLoading && <p className="text-muted-foreground">Načítavam…</p>}
         {month.error && <p className="text-destructive">Nepodarilo sa načítať (ste offline?).</p>}

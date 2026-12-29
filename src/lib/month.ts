@@ -35,6 +35,8 @@ export interface DayRow extends DayResult {
     replaced?: boolean;
     /** HR razenie v uzavretom mesiaci nezarátalo */
     outside?: boolean;
+    /** razenie z klienta v Accesse, prišlo z HR (0045); aplikácia ho len ukáže a nedá sa v nej zneplatniť */
+    client?: boolean;
   })[];
   /** Neprítomnosť z HR (0040); prázdny zoznam = HR neprítomnosť neuznalo; null = HR k dňu nič neposlalo. */
   hr?: HrDayItem[] | null;
@@ -164,6 +166,21 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     ]),
   );
   const hrClosure = settings.hr?.closure ?? null;
+  const clientPunches = (settings.hr?.punches ?? []).map((p, n): DayRow["punches"][number] => ({
+    id: -1 - n, // v aplikácii číslo nemá; záporné sa nemôže zhodovať so skutočným razením
+    code: p.code,
+    direction: p.direction,
+    time: new Date(p.at),
+    drift: 0,
+    source: "client",
+    voided: false,
+    voidPending: false,
+    verification: "verified",
+    absence: false,
+    replaced: false,
+    outside: false,
+    client: true,
+  }));
   const outside = new Set(hrClosure?.outside ?? []);
   /** Fond dní, ktoré ešte len prídu (v riadkoch majú nulu): zamestnanec vidí, koľko mu v mesiaci ešte zostáva. */
   let remainingMin = 0;
@@ -172,7 +189,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
     const date = new Date(d);
     const key = dayKey(date);
-    const ps = i.punches
+    const own: DayRow["punches"] = i.punches
       .filter((p) => dayKey(new Date(p.clientTime)) === key)
       .map((p) => ({
         id: p.id,
@@ -188,6 +205,10 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         replaced: false,
         outside: outside.has(p.id),
       }));
+    const client = clientPunches.filter((p) => dayKey(p.time) === key);
+    const ps = client.length
+      ? [...own, ...client].sort((a, b) => a.time.getTime() - b.time.getTime())
+      : own;
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     const holiday = hol.get(key) ?? null;
     const future = date > now;

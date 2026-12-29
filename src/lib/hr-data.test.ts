@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn(), from: vi.fn() } }));
 import { forMonthResponse } from "./__fixtures__/settings-fixtures";
 import { hrItemNames, importHrData, parseHrFile } from "./hr-data";
-import { kioskMonthView } from "./kiosk-month";
+import { canVoidOnKiosk, kioskMonthView } from "./kiosk-month";
 import { buildMonth, type RawPunch } from "./month";
-import { parseSettingsForMonth } from "./settings-model";
+import { monthResult, parseSettingsForMonth } from "./settings-model";
 
 // November 2026, vymyslené razenia; streda 4. 11. až piatok 6. 11.
 const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m).toISOString();
@@ -115,6 +115,44 @@ describe("údaje z HR: neprítomnosti", () => {
         new Date(2026, 10, 3, 12),
       ).summary.leftMin;
     expect(view(absence(4, [[SICK, 450]]))).toBe(view(null) - 450);
+  });
+});
+
+describe("údaje z HR: razenia z klienta", () => {
+  const client = (...p: [string, "IN" | "OUT", string][]) => ({
+    closure: null,
+    absences: [],
+    punches: p.map(([code, direction, t]) => ({ code, direction, at: t })),
+  });
+  it("deň len z klienta sa počíta a má značku", () => {
+    const m = month(client(["WORK", "IN", at(4, 8)], ["WORK", "OUT", at(4, 16)]), []);
+    const bez = month(null, work(1, 4));
+    expect(day(m, 4).totalMin).toBe(day(bez, 4).totalMin);
+    expect(day(m, 4).punches.map((p) => p.client)).toEqual([true, true]);
+    expect(m.unverifiedCount + m.driftCount).toBe(0);
+  });
+  it("kiosk a klient v jeden deň: razenia sú podľa času a druhý príchod sa ohlási", () => {
+    const kiosk = [
+      punch(1, "WORK", "IN", at(4, 7)),
+      punch(2, "WORK", "OUT", at(4, 11, 30)),
+      punch(3, "WORK", "IN", at(4, 12)),
+      punch(4, "WORK", "OUT", at(4, 15, 30)),
+    ];
+    const d = day(month(client(["WORK", "IN", at(4, 13)]), kiosk), 4);
+    expect(d.totalMin).toBe(day(month(null, kiosk), 4).totalMin);
+    expect(d.anomalies).toContain("DOUBLE_ARRIVAL");
+    expect(d.punches.map((p) => p.id)).toEqual([1, 2, 3, -1, 4]);
+  });
+  it("razenie z klienta sa na kiosku nedá zneplatniť a do počtu pri uzávierke nepatrí", () => {
+    const m = month(client(["WORK", "OUT", at(4, 16)]), [punch(1, "WORK", "IN", at(4, 8))]);
+    const [own, other] = day(m, 4).punches;
+    const now = new Date(2026, 10, 5);
+    expect(canVoidOnKiosk(own!, false, now)).toBe(true);
+    expect(canVoidOnKiosk(other!, false, now)).toBe(false);
+    expect(monthResult(m).punches).toBe(1);
+  });
+  it("starší server bez kľúča punches", () => {
+    expect(day(month({ closure: null, absences: [] }, work(1, 4)), 4).punches).toHaveLength(2);
   });
 });
 

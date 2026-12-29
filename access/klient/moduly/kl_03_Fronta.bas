@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_03_Fronta"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -25,7 +25,8 @@ Option Explicit
 '
 '        Poškodený súbor vo fronte (neprejde kontrolou protokolu) sa premenuje na <nazov>.zle, ostane vo fronte a zaloguje sa;
 '        neodosiela sa a neblokuje ostatné. Ak zápis na server zlyhá až po vytvorení súboru (na serveri môže ostať nedopísaný
-'        súbor), poznačí sa to súborom <nazov>.ciastocne: ďalšia chyba 58 sa potom NEBERIE ako doručenie.
+'        súbor), poznačí sa to súborom <nazov>.ciastocne: ďalšia chyba 58 sa potom NEBERIE ako doručenie. Takéto razenie ostáva
+'        vo fronte, kým HR nedopísaný súbor nepresunie, ale ostatné razenia nezdrží (1.0.1).
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - VysledokOdoslania(cisloChyby)             : ČISTÁ: mapovanie čísla chyby na výsledok.
@@ -301,14 +302,17 @@ Chyba:
 End Function
 
 ' Odošle čakajúce razenia v poradí názvov (čas razenia). Pri prvom neúspechu kolo končí (server je nedostupný); poškodený súbor
-' sa preskočí. Vráti počet doručených.
+' a razenie, ktoré má na serveri nedopísaný súbor z predošlého pokusu, sa preskočí. Vráti počet doručených.
 Public Function OdosliCakajuce(Optional ByVal bOdlozene As Boolean = True) As Long
-    Dim a() As String, n As Long, i As Long, strVysledok As String
+    Dim a() As String, n As Long, i As Long, strVysledok As String, bNedopisany As Boolean
     n = kl_00_Spolocne.ZoznamSuborov(CestaFronty(), "*" & kl_02_Protokol.PRIPONA_RZN, a)
     For i = 0 To n - 1
+        bNedopisany = kl_00_Spolocne.SuborExistuje(CestaFronty() & "\" & a(i) & PRIPONA_CIASTOCNE)
         strVysledok = OdosliSubor(a(i), bOdlozene)
         If JeDorucene(strVysledok) Then
             OdosliCakajuce = OdosliCakajuce + 1
+        ElseIf bNedopisany And strVysledok = VYSL_INA And mPoslednaChyba = 58 Then
+            ' server odpovedá, čaká len toto razenie: pokračuje sa ďalším
         ElseIf strVysledok <> VYSL_POSKODENE Then
             Exit For
         End If

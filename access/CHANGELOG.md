@@ -1,5 +1,17 @@
 # Dochádzka – zmeny
 
+## Balík 2.24.0
+Opravy z auditu pred ostrým nasadením 29. 12. 2026. Výpočet dňa, zaokrúhľovanie ani podoba uzávierky sa nemenia. Pribudnú položky v kontrole pred uzávierkou.
+- **Čas razenia z terminálu** (`mod_19_TerminalImport` 1.8.0): razenie, ktoré prišlo na server o viac než 60 minút neskôr, alebo má čas viac než 5 minút dopredu, sa započíta ako doteraz, ale dostane značku na kontrolu. Hranicu mení nastavenie `TerminalOdchylkaMin` (0 = vypnuté). Dlhší výpadok siete označí aj poctivé razenia.
+- **Súbor klienta z minulosti** (`mod_22_KlientRazenia` 1.3.0): súbor so starším razením, ktorý pri predošlom príjme v priečinku nebol, je neoverený, aj keď čas vytvorenia súboru sedí. Čakajúce dnešné súbory sa preto evidujú v `KlientRazenia` (stav CAKA). Platí od druhého príjmu po inštalácii.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.8.0) navyše vypíše: odmietnuté razenia z klienta, nepoužité zneplatnenia, razenia a zneplatnenia, ktoré prišli po uzavretí predošlého mesiaca, razenia, ktoré pribudli do dňa po ručnej úprave, razenia vyradených zamestnancov a posledný import z terminálu spred konca mesiaca. Uzavrieť sa dá aj tak, po potvrdení.
+- **Vyradený zamestnanec**: jeho razenie z terminálu sa vloží ako doteraz, ale označí sa na kontrolu a správa importu ho spočíta.
+- **Pád Accessu počas prenosu razení**: dni, ktoré ostali nespárované, sa dopárujú pri ďalšom prenose.
+- **Inštalátor**: chyby pri zatváraní databázy a Accessu sa zapíšu do protokolu, aj návratový kód Accessu. Keď Access neskončí alebo sa databáza nedá zatvoriť, inštalátor skončí s kódom 9 (predtým hlásil úspech). Objekty editora VBA uvoľní pred zatvorením databázy. To bola príčina pádov Accessu pri ukončovaní (skúška 29. 12. 2026: s držanými objektmi 30 pádov z 30 behov, po uvoľnení 0 z 30).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic), `tools/test_instalator.ps1` (náhrada Accessu).
+- **Overené v Accesse 29. 12. 2026** (`win_access`): 7 inštalácií bez pádu, kompilácia, import, kontrola pred uzávierkou, príjem od klientov, dopárovanie po nedokončenom prenose.
+- **Neoverené**: kód 9 pri Accesse, ktorý neskončí (skúšané len s náhradou).
+
 ## Balík 2.23.2
 Drobné opravy vzhľadu zo skúšky 2.22.1. Výpočty, tabuľky ani uzávierka sa nemenia.
 - **Nadčasy mesiaca**: vysvetlenie pri nadčase bez príkazu a pri príkaze bez nadčasu je v texte len raz, dni sú za sebou. Pod zoznamom je miesto na 4 riadky; dlhší text sa skráti s odkazom na kontrolu pred uzávierkou (predtým sa odrezal po 400 znakoch uprostred vety). Rovnaký text je aj v kontrole pred uzávierkou, počet položiek sa nemení.

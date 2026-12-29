@@ -138,6 +138,43 @@ function Wait-AccessKoniec {
     return $false
 }
 
+function Get-NoveAccessProcesy {
+    # Procesy MSACCESS spustené týmto skriptom. Handle sa otvorí hneď, inak by sa po skončení nedal zistiť návratový kód.
+    param([int[]]$PovodnePid = @())
+    $nove = @(Get-Process -Name 'MSACCESS' -ErrorAction SilentlyContinue | Where-Object { $PovodnePid -notcontains $_.Id })
+    foreach ($p in $nove) { try { [void]$p.Handle } catch { } }
+    return $nove
+}
+
+function Stop-AccessAplikacia {
+    # Zatvorí databázu a ukončí Access. Vráti zoznam chýb (prázdny = v poriadku); chyby sa zapíšu do protokolu, nezamlčia sa.
+    param($Acc, [bool]$BezUlozenia)
+    $chyby = @()
+    # Objekty editora VBA sa musia uvoľniť ešte pred zatvorením databázy, inak Access pri ukončení spadne (skúška 29. 12. 2026: 30 z 30 behov, po uvoľnení 0 z 30).
+    for ($i = 0; $i -lt 2; $i++) { [GC]::Collect(); [GC]::WaitForPendingFinalizers() }
+    if ($BezUlozenia) {
+        # Bez CloseCurrentDatabase: pri neuloženom module by sa otvorilo okno Uložiť ako a Access by čakal.
+        try { [void]$Acc.Quit(2) } catch { $chyby += ('Quit: ' + $_.Exception.Message) }   # acQuitSaveNone = 2
+    } else {
+        try { [void]$Acc.CloseCurrentDatabase() } catch { $chyby += ('CloseCurrentDatabase: ' + $_.Exception.Message) }
+        try { [void]$Acc.Quit(1) } catch { $chyby += ('Quit: ' + $_.Exception.Message) }
+    }
+    foreach ($c in $chyby) { Write-Log ('Ukončenie Accessu: ' + $c) 'WARN' }
+    return $chyby
+}
+
+function Write-AccessNavratoveKody {
+    # Nenulový kód (napr. 0xC0000005) znamená, že Access pri ukončovaní spadol, aj keď okno zmizlo.
+    param($Procesy)
+    foreach ($p in @($Procesy)) {
+        if ($null -eq $p) { continue }
+        try {
+            if (-not $p.HasExited) { Write-Log ('Access (PID {0}) stále beží.' -f $p.Id) 'WARN'; continue }
+            if ($p.ExitCode -ne 0) { Write-Log ('Access (PID {0}) skončil s kódom 0x{1:X8}, pri ukončovaní zrejme spadol. Zapíšte si to a skontrolujte, či sa databáza otvorí.' -f $p.Id, $p.ExitCode) 'WARN' }
+        } catch { Write-Log ('Návratový kód Accessu sa nezistil: {0}' -f $_.Exception.Message) 'INFO' }
+    }
+}
+
 function Restore-VbomPristup {
     param($Stav, [int]$SledujSek = 3)
     if ($null -eq $Stav) { return }
@@ -400,6 +437,9 @@ function Invoke-Zostavenie {
     $vbomStav = $null
     $acc = $null
     $accSpusteny = $false
+    $accProcesy = @()
+    $chybyKonca = @()
+    $ukonceny = $true
     $pidyAccessPred = @()
     $nechajOtvorene = $false
     $zahodit = $false          # neuložené moduly: Access ukončiť bez uloženia
@@ -479,6 +519,7 @@ function Invoke-Zostavenie {
         $pidyAccessPred = @(Get-Process -Name 'MSACCESS' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
         $acc = New-AccessAplikacia
         $accSpusteny = $true
+        $accProcesy = @(Get-NoveAccessProcesy $pidyAccessPred)
         try { $acc.AutomationSecurity = 1 } catch { }   # msoAutomationSecurityLow: bez výziev na makrá počas zostavovania
         try { $acc.Visible = $true } catch { }
         $acc.NewCurrentDatabase($cestaDb)
@@ -553,23 +594,22 @@ function Invoke-Zostavenie {
             if ($nechajOtvorene) {
                 try { $acc.UserControl = $true } catch { }
             } else {
-                if ($zahodit) {
-                    # Bez CloseCurrentDatabase: pri neuloženom module by sa otvorilo okno Uložiť ako a Access by čakal.
-                    try { $acc.Quit(2) } catch { }   # acQuitSaveNone = 2
-                } else {
-                    try { $acc.CloseCurrentDatabase() } catch { }
-                    try { $acc.Quit(1) } catch { }
-                }
+                $c = $null; $vbp = $null
+                $chybyKonca = @(Stop-AccessAplikacia $acc $zahodit)
             }
             try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($acc) } catch { }
             $acc = $null
             [GC]::Collect(); [GC]::WaitForPendingFinalizers()
         }
-        if ($accSpusteny -and -not $nechajOtvorene) { [void](Wait-AccessKoniec $pidyAccessPred) }
+        if ($accSpusteny -and -not $nechajOtvorene) { $ukonceny = [bool](Wait-AccessKoniec $pidyAccessPred); Write-AccessNavratoveKody $accProcesy }
         Restore-VbomPristup $vbomStav
     }
 
     if ($kod -ne 0 -and $null -ne $cestaDb) { return $kod }
+    if ($accSpusteny -and -not $nechajOtvorene -and (-not $ukonceny -or $chybyKonca.Count -gt 0)) {
+        Write-Log 'Access sa neukončil čisto, súbor klienta môže byť ešte otvorený. Klient sa nepublikoval a verzia.txt sa nezapísala. V Správcovi úloh ukončite MSACCESS a zostavenie zopakujte.' 'ERR'
+        return 9
+    }
 
     # 9) verzia.txt, spúšťače, publikovanie ------------------------------------------------------
     if ($kod -eq 0 -and -not $nechajOtvorene -and $null -ne $cestaDb) {

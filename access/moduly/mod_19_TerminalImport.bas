@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.7.1
+'@Verzia 1.8.0
 Option Compare Database
 Option Explicit
 
@@ -32,6 +32,10 @@ Option Explicit
 '        DIERA V REŤAZI (1.6.0): keď pri razení uprostred súboru chýba predchádzajúce razenie toho istého používateľa, import sa
 '        nezastaví (contract/CHANGELOG 1.0.1): razenie sa prijme, v TerminalInbox dostane značku Kontrola a vypíše ho kontrola pred
 '        uzávierkou. Import zastaví nesediaci hash záznamu, vetvenie reťaze a odkaz na cudzí alebo neskorší záznam.
+'
+'        ODCHÝLKA ČASU (1.8.0): razenie, ktoré prišlo na server o viac než TerminalOdchylkaMin minút neskôr (predvolene 60, 0 = nekontrolovať),
+'        alebo má čas viac než 5 minút pred časom servera, sa prijme a dostane značku Kontrola. Počíta sa ako ostatné. Opravy
+'        schválené vedúcim sa nekontrolujú. Rozdiel sa počíta z časov, ktoré chráni hash záznamu, nie zo stĺpca drift_minutes.
 '
 '        ZNEPLATNENÉ RAZENIA (kontrakt v1.1, voids_RRRRMM.csv): razenie, ktoré zamestnanec zneplatnil v terminále (napr. duplicita) a vedúci
 '        schválil, sa v Accesse NEMAŽE: riadok DochadzkaImport dostane Platnost = False a DovodNeplatnosti = 'ZNEPLATNENE_V_TERMINALI'.
@@ -84,6 +88,7 @@ Private Type TRazenie
     KodRazenia As Long        ' kód razenia v Accesse (100 až 133)
     Chyba As String
     Diera As Boolean          ' v súbore chýba predchádzajúce razenie používateľa (hash reťaz)
+    Odchylka As String        ' dôvod kontroly pre rozdiel času zariadenia a servera ("" = v poriadku)
 End Type
 
 Private mP2(0 To 30) As Long
@@ -649,6 +654,27 @@ End Function
 '===============================================================================
 ' Párovanie celého dňa zo všetkých zdrojov (1.5.0)
 '===============================================================================
+' O koľko minút je čas servera neskorší než čas razenia (oba RRRR-MM-DDTHH:MM:SS v UTC). Neplatný text = 0.
+Private Function OdchylkaMinut(ByVal strCasUtc As String, ByVal strCasServer As String) As Long
+    Dim dZar As Date, dSrv As Date
+    If Len(strCasUtc) < 19 Or Len(strCasServer) < 19 Then Exit Function
+    dZar = DateSerial(CInt(Val(Mid$(strCasUtc, 1, 4))), CInt(Val(Mid$(strCasUtc, 6, 2))), CInt(Val(Mid$(strCasUtc, 9, 2)))) + _
+           TimeSerial(CInt(Val(Mid$(strCasUtc, 12, 2))), CInt(Val(Mid$(strCasUtc, 15, 2))), CInt(Val(Mid$(strCasUtc, 18, 2))))
+    dSrv = DateSerial(CInt(Val(Mid$(strCasServer, 1, 4))), CInt(Val(Mid$(strCasServer, 6, 2))), CInt(Val(Mid$(strCasServer, 9, 2)))) + _
+           TimeSerial(CInt(Val(Mid$(strCasServer, 12, 2))), CInt(Val(Mid$(strCasServer, 15, 2))), CInt(Val(Mid$(strCasServer, 18, 2))))
+    OdchylkaMinut = CLng((CDbl(dSrv) - CDbl(dZar)) * 1440)
+End Function
+
+' Dôvod kontroly pre odchýlku v minútach; "" = v poriadku. lMax = 0 vypne celú kontrolu.
+Private Function TextOdchylky(ByVal lMinut As Long, ByVal lMax As Long) As String
+    If lMax <= 0 Then Exit Function
+    If lMinut > lMax Then
+        TextOdchylky = "na server prišlo o " & lMinut & " min neskôr"
+    ElseIf lMinut < -5 Then
+        TextOdchylky = "hodiny zariadenia boli o " & -lMinut & " min popredu"
+    End If
+End Function
+
 ' Kód razenia: veľké písmená, číslice a podčiarkovník, začína písmenom, 1 až 20 znakov (rovnaký tvar ako v termináli).
 ' Či kód naozaj platí, rozhoduje tabuľka TerminalMapaKodov, nie pevný zoznam (HR môže pridať vlastné tlačidlá).
 Public Function JeTvarKodu(ByVal s As String) As Boolean
@@ -858,6 +884,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Dim strRowsP As String, strShaP As String, strShaVyp As String, lRowsP As Long
     Dim strCely As String, strTelo As String, riadky() As String, pole() As String, nPol As Long
     Dim hdr As Object, hlav() As String, nH As Long, kolko As Long
+    Dim lMaxOdch As Long, nOdch As Long, nOdchNove As Long, strKontrola As String
     Dim r() As TRazenie, n As Long, nChybRiadkov As Long, nTvrde As Long
     Dim lMaxId As Long, strOrg As String, strOrgUlozena As String
     Dim strVstup As String, strHash As String, nRetaz As Long, nMimo As Long, nPrvych As Long
@@ -934,6 +961,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Next c
 
     ReDim r(0 To UBound(riadky))
+    lMaxOdch = CLng(Val(mod_00_Common.GetNastavenie("TerminalOdchylkaMin", "60")))
     For i = 1 To UBound(riadky)
         If Len(Trim$(riadky(i))) > 0 Then
             nPol = RozdelRiadok(riadky(i), pole)
@@ -956,6 +984,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
                     .DeviceID = Trim$(pole(hdr("device_id")))
                     .Zdroj = LCase$(Trim$(pole(hdr("source"))))
                     .Overenie = LCase$(Trim$(pole(hdr("device_verification"))))
+                    If .Zdroj <> "correction" Then .Odchylka = TextOdchylky(OdchylkaMinut(.CasUtc, .CasServer), lMaxOdch)
                     strOrg = Trim$(pole(hdr("organization_id")))
                     If Not ParsujLokalny(Trim$(pole(hdr("client_time_local"))), .Lokalny) Then
                         If Len(.Chyba) = 0 Then .Chyba = "Riadok " & (i + 1) & ": neplatný lokálny čas '" & pole(hdr("client_time_local")) & "'"
@@ -1085,6 +1114,10 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Next k
     ' overenie zariadení: razenia z neschválených zariadení a zamestnanci s viac než jedným overeným zariadením (len hlásenie)
     rep = rep & PrehladOvereniaZariadeni(r, n)
+    For i = 0 To n - 1
+        If Len(r(i).Odchylka) > 0 Then nOdch = nOdch + 1
+    Next i
+    If nOdch > 0 Then Pis rep, "Rozdiel medzi časom zariadenia a servera nad " & lMaxOdch & " min (alebo hodiny popredu) má v súbore " & nOdch & " razení. Import pokračuje."
     If bNanecisto Then
         Pis rep, "Prehľad (poradie: zamestnanec, deň, čas):"
         For k = 0 To n - 1
@@ -1116,9 +1149,16 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
             lID = mod_12_TerminalPriprava.PrijmiRazenie(r(i).ExterneID, NajdiOsobneCislo(r(i).Osc, oscDic), r(i).Lokalny, r(i).KodRazenia, strZar, r(i).Riadok, r(i).Overenie, r(i).DeviceID)
             If lID > 0 Then
                 nImp = nImp + 1
+                strKontrola = r(i).Odchylka
+                If Len(strKontrola) > 0 Then nOdchNove = nOdchNove + 1
                 If r(i).Diera Then
                     nDierNove = nDierNove + 1
-                    If mod_12_TerminalPriprava.OznacNaKontrolu(lID, "v súbore z terminálu chýbalo predchádzajúce razenie") Then nOznac = nOznac + 1
+                    strKontrola = strKontrola & IIf(Len(strKontrola) > 0, "; ", "") & "chýbalo predchádzajúce razenie"
+                End If
+                If Len(strKontrola) > 0 Then
+                    If mod_12_TerminalPriprava.OznacNaKontrolu(lID, strKontrola) Then
+                        If r(i).Diera Then nOznac = nOznac + 1
+                    End If
                 End If
             ElseIf lID = 0 Then
                 nDup = nDup + 1
@@ -1136,8 +1176,10 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     If lMaxId > CLng(Val(mod_00_Common.GetNastavenie("TerminalPoslednePunchId", "0"))) Then
         Call mod_00_Common.SetNastavenie("TerminalPoslednePunchId", CStr(lMaxId), "Najvyššie punch_id z posledného importu z terminála")
     End If
+    Call mod_00_Common.SetNastavenie("TerminalPoslednyImport", Format$(Now, "yyyy\-mm\-dd hh\:nn\:ss"), "Čas posledného importu razení z terminála")
     Pis rep, "Do fronty TerminalInbox: nových " & nImp & ", už existujúcich (external_id) " & nDup
     If nDierNove > 0 Then Pis rep, "Na kontrolu označených " & nOznac & " z " & nDierNove & " nových razení s chýbajúcim predchodcom (vypíše ich kontrola pred uzávierkou)."
+    If nOdchNove > 0 Then Pis rep, "SKONTROLUJTE: " & nOdchNove & " nových razení má veľký rozdiel medzi časom zariadenia a servera (vypíše ich kontrola pred uzávierkou)."
     If nOverZm > 0 Then Pis rep, "Overenie zariadenia sa zmenilo pri " & nOverZm & " už importovaných razeniach (vedúci ich potvrdil v termináli). Razenie ani výpočet sa nemenia."
     Pis rep, mod_12_TerminalPriprava.SpracujInbox()
     ' zneplatnenia, ktoré čakali na toto razenie (súbor voids_*.csv sa mohol importovať skôr)

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.14.0
+'@Verzia 2.15.0
 Option Compare Database
 Option Explicit
 
@@ -131,10 +131,17 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.ControlTipText = "Odkiaľ sa razí (kiosk alebo aplikácia, klient v Accesse) a od ktorého mesiaca. Riadi upozornenia pred uzávierkou."
     btn.OnClick = "=SpustiZdrojeRazeniUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7850, 9500, 500)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7850, 6300, 500)
     btn.Name = "btnPrijemKlientov"
-    btn.Caption = "Prijať razenia z klientov v Accesse (súbory z priečinka prijem)"
+    btn.Caption = "Prijať razenia z klientov v Accesse (priečinok prijem)"
     btn.OnClick = "=SpustiPrijemKlientovUI()"
+
+    ' --- PRENOS DÁVKAMI S POTVRDENÍM (mod_28_Davky) ---
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 7850, 3100, 500)
+    btn.Name = "btnPrenosDavkami"
+    btn.Caption = "Prenos dávkami..."
+    btn.ControlTipText = "Prijme dávku z aplikácie, vytvorí dávku pre ňu a ukáže, čo je potvrdené."
+    btn.OnClick = "=PrenosDavkamiUI()"
 
     Exit Sub
 ChybaHandler:

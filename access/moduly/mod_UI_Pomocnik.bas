@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Pomocnik"
-'@Verzia 1.2.6
+'@Verzia 1.2.7
 Option Compare Database
 Option Explicit
 
@@ -34,10 +34,10 @@ Option Explicit
 '===============================================================================
 
 ' Musí sa rovnať verzii modulu mod_UI_PomocnikTexty, inak sa nové texty do existujúcej databázy nezapíšu (stráži tools/kontrola_vba.py).
-Public Const POMOCNIK_VERZIA As String = "1.6.5"
+Public Const POMOCNIK_VERZIA As String = "1.6.6"
 Private Const FRM_POM As String = "frmPomocnik"
 Private Const FRM_KON As String = "frmHlavnaKonzola"
-Private Const VERZIA_FORMULARA As String = "1.2"
+Private Const VERZIA_FORMULARA As String = "1.3"
 Private Const KLUC_VERZIA_FORMULARA As String = "PomocnikFormVerzia"
 Private Const POCET_KARIET As Long = 9
 
@@ -607,7 +607,7 @@ Public Function VytvorFormularPomocnika() As Boolean
         .Modal = True
         .BorderStyle = 3
         .Width = 11700
-        .Section(acDetail).Height = 1250
+        .Section(acDetail).Height = 1850
     End With
     On Error Resume Next
     frm.AutoResize = False
@@ -649,7 +649,7 @@ Public Function VytvorFormularPomocnika() As Boolean
     ctl.BackStyle = 1: ctl.BackColor = RGB(215, 222, 238)
 
     ' --- riadok tabuľky (spojitý formulár) ---
-    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Stitok", 300, 0, 1300, 1250)
+    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Stitok", 300, 0, 1300, 1850)
     ctl.Name = "txtPhStitok"
     ctl.TextAlign = 2
     ctl.FontBold = True
@@ -657,12 +657,12 @@ Public Function VytvorFormularPomocnika() As Boolean
     ctl.BackColor = RGB(230, 236, 250)
     ctl.ForeColor = RGB(15, 30, 90)
     Call PridajFarbyDruhov(ctl)
-    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Nadpis", 1600, 0, 2900, 1250)
+    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Nadpis", 1600, 0, 2900, 1850)
     ctl.Name = "txtPhNadpis"
     ctl.FontBold = True
     ctl.FontSize = 10
     ctl.ForeColor = RGB(15, 30, 90)
-    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Popis", 4500, 0, 6800, 1250)
+    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "Popis", 4500, 0, 6800, 1850)
     ctl.Name = "txtPhPopis"
     ctl.FontSize = 10
     ctl.ForeColor = RGB(30, 30, 30)

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_01_SystemInit"
-'@Verzia 2.10.1
+'@Verzia 2.10.2
 Option Compare Database
 Option Explicit
 
@@ -317,7 +317,8 @@ Private Function ZalohujTabulky(ByRef db As DAO.Database) As String
     strPred = "bak_" & Format$(Now, "yyyymmdd_hhnnss") & "_"
     For Each v In Array("DochadzkaImport", "Zamestnanci", "NastaveniaSystemu", "CiselnikPreruseni", "KodyRazeni", "CiselnikPravidielAnomalii", _
                         "DochadzkaAutoOpravy", "DochadzkaUpraveneDni", "DochadzkaImportPovodne", "DochadzkaAudit", "Sviatky", "DochadzkaUzavierka", "DochadzkaUzavierkaLog", _
-                        "NadcasPrikazy", "NadcasMesiac", "NadcasNastavenia", "NVVklady", "NVPreplatenia", "NVMesiac", "NVPohyby")
+                        "NadcasPrikazy", "NadcasMesiac", "NadcasNastavenia", "NVVklady", "NVPreplatenia", "NVMesiac", "NVPohyby", _
+                        "DavkyPrijate", "DavkyOdoslane")
         If mod_00_Common.TabulkaExistujeDB(db, CStr(v)) Then
             Err.Clear
             db.Execute "SELECT * INTO [" & strPred & CStr(v) & "] FROM [" & CStr(v) & "];", dbFailOnError

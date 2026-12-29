@@ -29,6 +29,9 @@ export const Route = createFileRoute("/_authenticated/tim")({
 /** Ako často sa pri práci s kartou Tím obnovuje stav „Teraz“. */
 const PRESENCE_POLL_MS = 60_000;
 
+/** Uzavrieť v aplikácii sa dá až skončený mesiac (to isté vynucuje databáza, migrácia 0044): v uzavretom mesiaci kiosk razenie odmietne. */
+const monthEnded = (y: number, m: number) => new Date(y, m, 1).getTime() <= Date.now();
+
 /** Stav zamestnanca teraz; undefined = ešte sa nenačítalo. Text nesie význam, farba je len doplnok. */
 function PresenceBadge({ presence, labelFor }: { presence: Presence | undefined; labelFor: (code: string, direction: string) => string }) {
   if (!presence) return <span className="text-xs text-muted-foreground">…</span>;
@@ -263,7 +266,7 @@ function Team() {
                             <Button size="sm" variant="outline" onClick={() => confirm(`Vrátiť uzávierku ${ym.m}/${ym.y} pre ${personnelLabel(p)}?\n\nUložený výsledok mesiaca sa zahodí a mesiac sa bude znova počítať podľa nastavení platných teraz. Vrátiť sa dá len posledná uzávierka zamestnanca.`) && reopen.mutate(p.id)}>Vrátiť</Button>
                           )}
                         </>
-                      ) : (
+                      ) : !monthEnded(ym.y, ym.m) ? null : (
                         <Button size="sm" onClick={() => confirm(`Uzavrieť ${ym.m}/${ym.y} pre ${personnelLabel(p)}?${m.unverifiedCount ? `\n\nPozor: ${unverifiedSummary(m.unverifiedCount)}` : ""}`) && close.mutate(p.id)}>Uzavrieť</Button>
                       )}
                     </div>

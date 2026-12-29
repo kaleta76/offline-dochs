@@ -149,6 +149,20 @@ test("prilis velke telo sa odmietne (413)", async () => {
   assert.match(odpoved, /^HTTP\/1\.1 413 /);
 });
 
+test("prilis velke telo posielane po castiach sa odmietne (413)", async () => {
+  const { request } = await import("node:http");
+  const stav = await new Promise((resolve, reject) => {
+    const r = request(`${base}/api`, { method: "POST" }, (odp) => {
+      odp.resume();
+      resolve(odp.statusCode);
+    });
+    r.on("error", reject);
+    for (let i = 0; i < 11; i++) r.write(Buffer.alloc(1024 * 1024));
+    r.end();
+  });
+  assert.equal(stav, 413);
+});
+
 test("chyba v aplikacii da 500 a server dalej bezi", async () => {
   const origError = console.error;
   console.error = () => {};

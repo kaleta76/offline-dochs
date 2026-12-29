@@ -97,8 +97,8 @@ Príjem vždy odmietne razenie zamestnanca, ktorý je ku dňu razenia vyradený 
 
 ## Etapy
 
-1. **Strana HR (hotové tu, neoverené v Accesse):** protokol, príjem a prevod razení (`mod_22_KlientRazenia`, `mod_19_TerminalImport.PrevedRazeniaKlienta`), konfigurácia pre klienta, referenčný zapisovač a skúšobné súbory (`tools/klient_protokol.py`).
-2. **Klient (hotové tu, neoverené v Accesse):** `DochadzkaKlient.accdb` (okno s tlačidlami, identifikácia z AD, lokálny záznam a fronta, zápis `.rzn`), zostavovač `Instaluj-Klienta.ps1` a spúšťač `Spusti-Dochadzku.cmd`; zdroje, postup nasadenia a skúšobný postup sú v [`access/klient/`](../access/klient/README.md). Zamestnanecké počítače nič neinštalujú: správca raz zostaví `.accdb` a vloží ho do `klient\` na serveri, spúšťač si ho berie a aktualizuje.
+1. **Strana HR (hotové, stav skúšok je hore):** protokol, príjem a prevod razení (`mod_22_KlientRazenia`, `mod_19_TerminalImport.PrevedRazeniaKlienta`), konfigurácia pre klienta, referenčný zapisovač a skúšobné súbory (`tools/klient_protokol.py`).
+2. **Klient (hotové, stav skúšok je hore):** `DochadzkaKlient.accdb` (okno s tlačidlami, identifikácia z AD, lokálny záznam a fronta, zápis `.rzn`), zostavovač `Instaluj-Klienta.ps1` a spúšťač `Spusti-Dochadzku.cmd`; zdroje, postup nasadenia a skúšobný postup sú v [`access/klient/`](../access/klient/README.md). Zamestnanecké počítače nič neinštalujú: správca raz zostaví `.accdb` a vloží ho do `klient\` na serveri, spúšťač si ho berie a aktualizuje.
 3. **Prehľad mesiaca a doladenie:** súbory s odpracovaným časom pre jednotlivých zamestnancov, upozornenia, príručka pre používateľov, snímač SKE a NFC.
 
 ## Skúška na kópii databázy (strana HR)

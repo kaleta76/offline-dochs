@@ -47,8 +47,9 @@ if spusti --ucet $ucet --neznamy; then zlyhalo "prešiel neznámy argument"; els
 if LAB_KIOSK_DM=1 spusti --ucet $ucet; then zlyhalo "prešlo so správcom prihlasovania"; else grep -q "display-manager" "$T/out.txt" && [ ! -e "$UNIT" ] && ok "so správcom prihlasovania sa odmietne a nič nezmení" || zlyhalo "správca prihlasovania: zlá správa"; fi
 
 # 4. čistá inštalácia
-if spusti --ucet $ucet; then ok "inštalácia prešla"; else zlyhalo "inštalácia zlyhala: $(cat "$T/out.txt")"; fi
-grep -qx "KIOSK_URL=https://offline-dochs.lovable.app/kiosk" "$NAST" && ok "predvolená adresa" || zlyhalo "predvolená adresa"
+if spusti --ucet $ucet; then zlyhalo "nový kiosk bez --url prešiel"; else grep -q "zadajte adresu" "$T/out.txt" && [ ! -e "$UNIT" ] && [ ! -e "$NAST" ] && ok "nový kiosk bez --url sa odmietne a nič sa nezapíše" || zlyhalo "bez --url: zlá správa alebo zápis"; fi
+if spusti --ucet $ucet --url https://offline-dochs.lovable.app/kiosk; then ok "inštalácia prešla"; else zlyhalo "inštalácia zlyhala: $(cat "$T/out.txt")"; fi
+grep -qx "KIOSK_URL=https://offline-dochs.lovable.app/kiosk" "$NAST" && ok "zadaná adresa" || zlyhalo "zadaná adresa"
 grep -qx "User=$ucet" "$UNIT" && ok "služba beží pod zadaným účtom" || zlyhalo "účet v službe"
 ! grep -q "__UCET__" "$UNIT" && ok "žiadny nenahradený zástupný znak" || zlyhalo "zástupný znak ostal"
 for riadok in "^PAMName=login$" "^TTYPath=/dev/tty1$" "^Conflicts=getty@tty1.service$" "^Restart=always$" "^WantedBy=multi-user.target$" "^EnvironmentFile=/etc/default/lab-kiosk$"; do

@@ -508,6 +508,16 @@ describe("syncKioskQueue with PIN entries", () => {
     expect(report.failed?.kind).toBe("transport");
     expect(down).toHaveBeenCalledTimes(1);
     expect(report.remaining).toBe(2);
+    // razenie kartou ide inou cestou: výpadok overenia PIN-u ho nezdrží, PIN-y ostanú čakať
+    await enqueueKioskPunch({ fp: "a".repeat(64), code: "WORK", direction: "IN" });
+    const sendCard = vi.fn(async () => ({
+      ok: true as const,
+      value: { result: "ok" as const, sapId: null },
+    }));
+    const mixed = await syncKioskQueue(KEY, sendCard, async () => pinOutcome("unavailable"));
+    expect(sendCard).toHaveBeenCalledTimes(1);
+    expect(mixed).toMatchObject({ sent: 1, remaining: 2 });
+    expect(mixed.failed).not.toBeNull();
     const order: string[] = [];
     await syncKioskQueue(KEY, neverCard, async (_k, input) => {
       order.push(input.clientUuid);

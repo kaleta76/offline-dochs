@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.9.0
+'@Verzia 1.9.1
 Option Compare Database
 Option Explicit
 
@@ -277,7 +277,7 @@ End Function
 Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, ByVal vZoznam As Variant, ByRef nPoloziek As Long) As String
     On Error GoTo Chyba
     Dim db As DAO.Database, rs As DAO.Recordset, v As Variant, strOC As String, strObd As String, strObdT As String, strOs As String, strT As String
-    Dim n As Long, strPred As String, bZnep As Boolean, bUprav As Boolean, dicZoz As Object
+    Dim n As Long, strPred As String, bZnep As Boolean, bUprav As Boolean, dicZoz As Object, strPrve As String, strSpol As String
     nPoloziek = 0
     Set db = CurrentDb
     If Not mod_00_Common.TabulkaExistujeDB(db, "TerminalInbox") Then Exit Function
@@ -378,7 +378,7 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
     n = PocetSql(db, "SELECT COUNT(*) FROM TerminalInbox AS T LEFT JOIN Zamestnanci AS Z ON T.OsobneCislo = Z.OsobneCislo WHERE T.Stav = 'CHYBA' AND Z.OsobneCislo IS NULL AND " & strObdT & ";")
     If n > 0 Then
         nPoloziek = nPoloziek + n
-        KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Razenia s neznámym osobným číslom: " & n & vbCrLf
+        strSpol = strSpol & "Razenia s neznámym osobným číslom: " & n & vbCrLf
     End If
     ' vyradený zamestnanec nemusí byť medzi uzatváranými, jeho razenia by inak nikto nevidel
     Set rs = db.OpenRecordset("SELECT T.OsobneCislo, COUNT(*) AS Pocet FROM TerminalInbox AS T INNER JOIN DochadzkaImport AS D ON T.ExterneID = D.ExterneID WHERE Left(T.Kontrola, " & _
@@ -386,7 +386,7 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
     Do While Not rs.EOF
         If Not dicZoz.Exists(CStr(Nz(rs!OsobneCislo, ""))) Then
             nPoloziek = nPoloziek + CLng(rs!Pocet)
-            KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Razenia vyradeného zamestnanca " & Nz(rs!OsobneCislo, "") & " (nie je medzi uzatváranými): " & CLng(rs!Pocet) & vbCrLf
+            strSpol = strSpol & "Razenia vyradeného zamestnanca " & Nz(rs!OsobneCislo, "") & " (nie je medzi uzatváranými): " & CLng(rs!Pocet) & vbCrLf
         End If
         rs.MoveNext
     Loop
@@ -394,22 +394,24 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
     n = mod_22_KlientRazenia.PocetOdmietnutych(db, lRok, lMes, "")
     If n > 0 Then
         nPoloziek = nPoloziek + n
-        KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Odmietnuté súbory klientov bez známeho zamestnanca: " & n & " (priečinok chybne)" & vbCrLf
+        strSpol = strSpol & "Odmietnuté súbory klientov bez známeho zamestnanca: " & n & " (priečinok chybne)" & vbCrLf
     End If
     strT = PoslednyImportText(lRok, lMes)
     If Len(strT) > 0 Then
         nPoloziek = nPoloziek + 1
-        KontrolaPredUzavierkou = KontrolaPredUzavierkou & strT & vbCrLf
+        strPrve = strPrve & strT & vbCrLf
     End If
     n = mod_22_KlientRazenia.PocetCakajucichSuborov(lRok, lMes)
     If n > 0 Then
         nPoloziek = nPoloziek + n
-        KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Neprevzaté súbory klientov z tohto mesiaca v priečinku prijem: " & n & " (karta 7, Prijať razenia z klientov)" & vbCrLf
+        strPrve = strPrve & "Neprevzaté súbory klientov z tohto mesiaca v priečinku prijem: " & n & " (karta 7, Prijať razenia z klientov)" & vbCrLf
     End If
+    ' okno uzávierky ukáže len začiatok textu: najprv to, čo platí pre celý mesiac, potom zamestnanci
+    KontrolaPredUzavierkou = strPrve & strSpol & KontrolaPredUzavierkou
     Exit Function
 Chyba:
     nPoloziek = nPoloziek + 1
-    KontrolaPredUzavierkou = KontrolaPredUzavierkou & "Kontrola pred uzávierkou sa nedokončila: " & Err.Description & vbCrLf
+    KontrolaPredUzavierkou = "Kontrola pred uzávierkou sa nedokončila: " & Err.Description & vbCrLf & strPrve & strSpol & KontrolaPredUzavierkou
     Call mod_00_Common.ZapisLog("mod_12_TerminalPriprava.KontrolaPredUzavierkou", "ERROR", Err.Description)
 End Function
 

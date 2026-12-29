@@ -1,6 +1,6 @@
 {
-  "balik": "2.27.1",
-  "vytvorene": "2026-12-29 20:38:50",
+  "balik": "2.27.2",
+  "vytvorene": "2026-12-29 20:54:02",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -87,9 +87,9 @@
     },
     "mod_12_TerminalPriprava": {
       "subor": "moduly/mod_12_TerminalPriprava.bas",
-      "verzia": "1.9.0",
-      "sha256": "c0078d1a54a698a203fc98f984828cee523e88529c23a3cbed3ac0a4a0430c5d",
-      "obsah_sha256": "526c5577b4af920de790f4cc91c9d18ce13197bb4b7d4baa445561b4643ae5eb"
+      "verzia": "1.9.1",
+      "sha256": "c3db89f7dea4470bb896b74cf59650aa6892e65e2b40c1110eeaa0250bdaa271",
+      "obsah_sha256": "e88e5ff1492b8323236ab0ea266c57de70bcbb0ceee22ecbb860e26c651aaed5"
     },
     "mod_13_Instalacia": {
       "subor": "moduly/mod_13_Instalacia.bas",

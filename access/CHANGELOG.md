@@ -1,5 +1,9 @@
 # Dochádzka – zmeny
 
+## Balík 2.27.2
+- **Poradie v kontrole pred uzávierkou** (`mod_12_TerminalPriprava` 1.9.1): okno ukáže len prvých 500 znakov a upozornenie na starý súbor z terminálu bolo až na konci, za zamestnancami. Teraz sú prvé veci, ktoré platia pre celý mesiac (súbor z terminálu, neprevzaté súbory klientov), potom ostatné spoločné a nakoniec zamestnanci. Obsah ani počet položiek sa nemení.
+- **Skúška 2.27.1 v Accesse 29. 12. 2026** (`win_access`): zápis času súboru, názvy súborov a text kontroly prešli, 0 pádov. **Neoverené:** poradie z 2.27.2 a upozornenie v okne uzávierky.
+
 ## Balík 2.27.1
 Kontrola pred uzávierkou spozná starý súbor z terminálu. Výpočet, príjem razení ani uzávierka sa nemenia, upozornenie uzávierku nezastaví.
 - **Predtým** sa pozerala len na čas importu. Súbor stiahnutý 28. 12. a importovaný 2. 1. prešiel bez upozornenia, hoci v ňom chýbali posledné dni.
@@ -7,7 +11,7 @@ Kontrola pred uzávierkou spozná starý súbor z terminálu. Výpočet, príjem
 - Upozorní už report importu. Názov súboru treba nechať pôvodný (`punches_RRRRMM.csv`, „(1)“ od prehliadača nevadí).
 - **Po aktualizácii** sa pri mesiacoch importovaných staršou verziou ukáže, že čas súboru sa nevie. Stačí importovať nový súbor, razenia sa nezdvoja.
 - **Hranica:** používa sa čas súboru vo Windows. Uloženie prílohy z e-mailu ho zmení na čas uloženia a starý súbor sa vtedy nespozná. Spoľahlivý čas prinesie až sprievodka dávky.
-- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic). **Neoverené v skutočnom Accesse.**
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic).
 
 ## Balík 2.27.0
 Aplikácia a kiosk vedia o príkazoch na nadčas (kontrakt 1.9.0) a tri opravy karty 3. Výpočet nadčasu, výkazy ani uzávierka sa nemenia.

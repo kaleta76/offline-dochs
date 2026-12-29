@@ -101,6 +101,7 @@ jobs:
           bash tools/kiosk/test-instaluj-kiosk.sh
           bash tools/kiosk/test-aktualizacie.sh
           bash tools/kiosk/test-instaluj-wifi-hotplug.sh
+          bash tools/kiosk/test-kontrola-siete.sh
   access-vypocty:
     runs-on: ubuntu-24.04
     steps:

@@ -74,6 +74,23 @@ describe("MonthTable: zneplatnené razenia", () => {
   });
 });
 
+describe("MonthTable: razenie z klienta", () => {
+  it("má značku a nedá sa zneplatniť", () => {
+    const withClient = {
+      ...data,
+      days: [
+        {
+          ...data.days[0],
+          punches: [punch(1, 7, false), { ...punch(2, 15, false), client: true }],
+        },
+      ],
+    } as unknown as MonthData;
+    render(<MonthTable data={withClient} onVoid={vi.fn()} />);
+    expect(screen.getByText("z klienta")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Požiadať o zneplatnenie/ })).toHaveLength(1);
+  });
+});
+
 describe("MonthTable: dvojitý príchod", () => {
   const text = "dvojitý príchod, počíta sa prvý";
   it("upozorní len v dni, ktorý má druhý príchod", () => {

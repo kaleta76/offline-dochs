@@ -478,6 +478,7 @@ function DayLine({
                 ) : (
                   <span className="num font-bold">{hm(p.time)}</span>
                 )}
+                {p.client && <span className="ml-1 text-sm font-semibold">(z klienta)</span>}
                 {p.outside && !p.replaced && (
                   <span className="ml-1 text-sm font-semibold">(mimo uzávierky)</span>
                 )}

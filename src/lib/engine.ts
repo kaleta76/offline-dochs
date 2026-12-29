@@ -114,6 +114,8 @@ export const OVERTIME_HINT = "len s príkazom";
 export const OVERTIME_ORDERED = "nadčas s príkazom";
 export const OVERTIME_MISSING = "chýba príkaz na nadčas, počíta sa ako bežná práca";
 export const OVERTIME_UNKNOWN = "príkaz na nadčas HR ešte neposlalo, počíta sa ako bežná práca";
+/** Organizácia bez HR Accessu: príkazy na nadčas nemá odkiaľ dostať. */
+export const OVERTIME_WITHOUT_HR = "nadčas sa počíta ako bežná práca";
 
 /** Recognised overtime of a day (mod_24 RozdelDen): the marked time fills the daily fund first, only the rest is overtime. */
 export const recognisedOvertime = (allMin: number, fundMin: number, orderedMin: number) =>

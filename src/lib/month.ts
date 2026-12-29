@@ -6,6 +6,7 @@ import {
   OVERTIME_MISSING,
   OVERTIME_ORDERED,
   OVERTIME_UNKNOWN,
+  OVERTIME_NO,
   OVERTIME_WITHOUT_HR,
   type DayResult,
   type PunchLike,
@@ -187,7 +188,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     client: true,
   }));
   const outside = new Set(hrClosure?.outside ?? []);
-  const orders = new Set(settings.hr?.overtime_orders ?? []);
+  const appOrders = settings.appOrders ?? null;
+  const orders = new Set(appOrders ?? settings.hr?.overtime_orders ?? []);
   const ordersAt = settings.hr?.orders_at ?? null;
   /** Mesiac patrí HR, alebo HR k nemu niečo poslalo. Inak ho počíta a uzatvára len aplikácia a o HR sa nepíše. */
   const usesHr = settings.ownedByAccess || !!settings.hr;
@@ -266,8 +268,8 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       hr: fromHr ?? null,
       overtimeNote:
         r.overtime && !future
-          ? usesHr
-            ? overtimeText(orders.has(key), ordersAt !== null, r.overtimeMin)
+          ? usesHr || appOrders
+            ? overtimeText(orders.has(key), !!appOrders || ordersAt !== null, r.overtimeMin)
             : OVERTIME_WITHOUT_HR
           : null,
     });
@@ -294,6 +296,9 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   );
   // Mesiac uzavretý v HR má čísla z HR, aj keby bol uzavretý aj v aplikácii.
   const month_ = hrClosure ? applyHrClosure(stored, hrClosure) : stored;
+  const overtimeCode = [...(s.interruptions ?? DEFAULT_INTERRUPTIONS)].find(
+    ([, p]) => p.number === OVERTIME_NO,
+  )?.[0];
   const maxDrift = settings.maxDriftMin;
   return {
     profile: i.profile,
@@ -308,12 +313,15 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       : null,
     maxDrift,
     /** Mesiac má označený nadčas: čas súboru z HR, podľa ktorého sú príkazy (null = HR ich ešte neposlalo); undefined = nadčas nie je. */
-    ordersAt: usesHr && month_.days.some((d) => d.overtimeNote) ? ordersAt : undefined,
+    ordersAt:
+      usesHr && !appOrders && month_.days.some((d) => d.overtimeNote) ? ordersAt : undefined,
     /** false = mesiac bez HR Accessu: obrazovky nepíšu o uzávierke, príkazoch a údajoch z HR. */
     usesHr,
     days: month_.days,
     totals: month_.totals,
     byCode: month_.byCode,
+    /** Uznaný nadčas s príkazom za mesiac; je mimo súčtov aj salda. Pri mesiaci z HR sa neuvádza. */
+    overtimeMin: hrClosure ? 0 : (month_.byCode[overtimeCode ?? ""] ?? 0),
     /** Fond dní, ktoré ešte nenastali (0, keď je mesiac celý za nami); do súčtov a riadkov dní sa nezapočítava. */
     remainingMin,
     plannedMin,

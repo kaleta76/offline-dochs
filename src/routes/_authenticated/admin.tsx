@@ -10,6 +10,7 @@ import { MonthPicker } from "@/components/MonthTable";
 import { AccessConfigImport } from "@/components/AccessConfigImport";
 import { HrDataImport } from "@/components/HrDataImport";
 import { HrTransfer } from "@/components/HrTransfer";
+import { OvertimeOrders } from "@/components/OvertimeOrders";
 import { SettingsVersions, SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { loadSettingsForMonth } from "@/lib/settings-model";
 import { AccessExport } from "@/components/AccessExport";
@@ -148,6 +149,8 @@ function Admin() {
             <AccessConfigImport />
 
             <HrDataImport />
+
+            <OvertimeOrders people={people.data ?? []} />
 
             <EmployeeAccess />
 

@@ -76,12 +76,17 @@ describe("údaje z HR: príkazy na nadčas", () => {
     punch(2, "PRER3", "OUT", at(4, 14, 30)),
     punch(3, "WORK", "OUT", at(4, 20)),
   ];
-  const view = (hr: unknown, punches = late, version: unknown = base.version) =>
+  const view = (
+    hr: unknown,
+    punches = late,
+    version: unknown = base.version,
+    app_orders?: string[] | null,
+  ) =>
     buildMonth({
       year: 2026,
       month: 11,
       punches,
-      settings: parseSettingsForMonth({ ...base, version, config: cfg, hr }),
+      settings: parseSettingsForMonth({ ...base, version, config: cfg, hr, app_orders }),
       plan: null,
       pendingVoid: new Set<number>(),
       profileFund: 7.5,
@@ -136,6 +141,24 @@ describe("údaje z HR: príkazy na nadčas", () => {
     expect(access.usesHr).toBe(true);
     expect(day(access, 4).overtimeNote).toContain("HR ešte neposlalo");
     expect(ordersInfo(access.ordersAt)).toContain("ešte neposlalo");
+  });
+  it("príkaz zadaný v aplikácii platí ako z HR a o HR sa nepíše", () => {
+    const m = view(null, late, base.version, ["2026-11-04"]);
+    expect(day(m, 4)).toMatchObject({
+      totalMin: 450,
+      overtimeMin: 330,
+      overtimeNote: "nadčas s príkazom 5:30",
+    });
+    expect(m).toMatchObject({ overtimeMin: 330, usesHr: false });
+    expect(ordersInfo(m.ordersAt)).toBeNull();
+    const none = view(null, late, base.version, []);
+    expect(day(none, 4)).toMatchObject({
+      totalMin: 600,
+      overtimeNote: "chýba príkaz na nadčas, počíta sa ako bežná práca",
+    });
+    expect(none.overtimeMin).toBe(0);
+    // null = rozhoduje HR
+    expect(view(hr(["2026-11-04"]), late, base.version, null).overtimeMin).toBe(330);
   });
   it("mesiac bez nadčasu o príkazoch nič nepíše", () => {
     const m = view(hr(["2026-11-04"]), work(1, 4));

@@ -1,6 +1,6 @@
 {
-  "balik": "2.25.0",
-  "vytvorene": "2026-12-29 16:17:35",
+  "balik": "2.26.0",
+  "vytvorene": "2026-12-29 16:34:50",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -177,9 +177,9 @@
     },
     "mod_27_UdajePreAplikaciu": {
       "subor": "moduly/mod_27_UdajePreAplikaciu.bas",
-      "verzia": "1.0.0",
-      "sha256": "8a9d60d1f1815ed12fbe0722f0cb0c15edda2a9ed5cd6693c03b1918081219da",
-      "obsah_sha256": "2394a8dfbb31913886f5d9e729d4266ecbcba917a137686fc7ccbd0386299f6c"
+      "verzia": "1.1.0",
+      "sha256": "851e9f5ec7d78869371a473f7510043f2af89cb80487d4cef4fdb6b31e22e326",
+      "obsah_sha256": "b0ce790511090bbc2273ec5a45032ac8e9f58a6a023f99f49e4495c4688a740b"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",
@@ -207,9 +207,9 @@
     },
     "mod_UI_PomocnikTexty": {
       "subor": "moduly/mod_UI_PomocnikTexty.bas",
-      "verzia": "1.6.2",
-      "sha256": "e148d68118da1f082288acb9d5fd681faddacbaba1d453bb240d195e46fbf7f6",
-      "obsah_sha256": "eea3e1a9d1c5abcfb8b39cf5f354af18ac89e4f357e1618f7c0a494fa190bc4a"
+      "verzia": "1.6.3",
+      "sha256": "b0ab9b14d6f23787b360e566961bc3418c775b929640ec1c968811585d042855",
+      "obsah_sha256": "9efc464a8548febe6711917d8b5ee9861fefe445aed5815adb536dd9e9f48e81"
     },
     "mod_UI_Sablony": {
       "subor": "moduly/mod_UI_Sablony.bas",
@@ -243,9 +243,9 @@
     },
     "mod_UI_Tab_Export": {
       "subor": "moduly/mod_UI_Tab_Export.bas",
-      "verzia": "2.13.0",
-      "sha256": "fa9848ef6b56d4cb9bb9af9af81361ce9ec1a1bd22d2e6056442f321b98930bc",
-      "obsah_sha256": "fb74dfc3f8309b0b1763bd8c1600a3ef626d48df8a2b4701bc0bd7e3bdf6cd83"
+      "verzia": "2.13.1",
+      "sha256": "9397f884760577dc6dd6069e0f725fdb3fae06bf7518e734788eeeee574b73c8",
+      "obsah_sha256": "fc6facd930821ed895da347cb0e0430480232f85c739e5902dcad034bcd6c0e7"
     },
     "mod_UI_Tab_Import": {
       "subor": "moduly/mod_UI_Tab_Import.bas",

@@ -53,5 +53,13 @@
       { "personnel_number": "1234567", "date": "2026-12-28", "items": [{ "interruption": 8, "minutes": 225 }] }
     ]
   },
-  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3 }
+  "client_punches": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "items": [
+      { "personnel_number": "1234567", "at": "2026-12-01T12:03:20", "code": "WORK", "direction": "IN" },
+      { "personnel_number": "1234567", "at": "2026-12-01T15:31:05", "code": "WORK", "direction": "OUT" }
+    ]
+  },
+  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3, "client_punches": 2 }
 }

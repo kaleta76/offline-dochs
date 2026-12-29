@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testy overovača uzávierok (kontrakt 1.7.0, stdlib unittest).
+"""Testy overovača uzávierok (kontrakt 1.8.0, stdlib unittest).
 Spustenie: python3 -I contract/tools/test_verify_closures.py"""
 import copy
 import importlib.util
@@ -110,6 +110,7 @@ class Struktura(unittest.TestCase):
         d = golden()
         d["closures"] = []
         del d["absences"]
+        del d["client_punches"]
         d["counts"] = {"closures": 0, "counted_punches": 0}
         self.assertEqual(errors(d, strict=True), [])
 
@@ -306,7 +307,7 @@ class DniANepritomnosti(unittest.TestCase):
 
     def test_subor_1_6_0_je_stale_platny(self):
         d = golden()
-        del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"]
+        del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"], d["client_punches"], d["counts"]["client_punches"]
         self.assertEqual(errors(d, strict=True), [])
 
     def test_dni_musia_dat_sucet(self):
@@ -335,6 +336,23 @@ class DniANepritomnosti(unittest.TestCase):
         self.zly(lambda d: dni(d)[0]["items"].append({"interruption": 8, "minutes": 1440}), "viac než 1440")
         self.zly(lambda d: d["absences"].update(from_month="2027-01"), "nesmie byť neskôr")
         self.zly(lambda d: d["absences"].update(from_month="2026-13"), "RRRR-MM")
+
+    def test_razenia_z_klienta(self):
+        raz = lambda d: d["client_punches"]["items"]
+        self.zly(lambda d: raz(d)[0].update(at="2027-01-01T08:00:00"), "mimo rozsahu")
+        self.zly(lambda d: raz(d)[0].update(at="2026-12-32T08:00:00"), "platný čas")
+        self.zly(lambda d: raz(d)[0].update(code="work"), "kód razenia")
+        self.zly(lambda d: raz(d)[0].update(direction="Z"), "IN alebo OUT")
+        self.zly(lambda d: raz(d)[0].update(meno="x"), "presne kľúče")
+        self.zly(lambda d: raz(d).__setitem__(1, dict(raz(d)[0])), "dvakrát")
+        self.zly(lambda d: raz(d).pop(), "nezodpovedá počtu razení")
+        self.zly(lambda d: d["client_punches"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d.pop("client_punches"), "counts musí mať presne")
+
+    def test_subor_1_7_0_je_stale_platny(self):
+        d = golden()
+        del d["client_punches"], d["counts"]["client_punches"]
+        self.assertEqual(errors(d, strict=True), [])
 
     def test_absence_days_prave_s_absences(self):
         self.zly(lambda d: d.pop("absences"), "counts musí mať presne")
@@ -383,6 +401,9 @@ class Schema(unittest.TestCase):
             bad(lambda d: d["absences"]["days"][0].update(dovod="x")),
             bad(lambda d: d["absences"]["days"][0]["items"][0].update(interruption=1)),
             bad(lambda d: d["absences"].update(to_month="2026-13")),
+            bad(lambda d: d.pop("client_punches")),
+            bad(lambda d: d["client_punches"]["items"][0].update(code="x")),
+            bad(lambda d: d["client_punches"]["items"][0].update(direction="Z")),
         ]
         for d in cases:
             self.assertFalse(self.valid(d), d)

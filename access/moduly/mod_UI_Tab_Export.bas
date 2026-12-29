@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.13.0
+'@Verzia 2.13.1
 Option Compare Database
 Option Explicit
 
@@ -107,7 +107,7 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
 
     Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 6550, 6300, 500)
     btn.Name = "btnExportUdajov"
-    btn.Caption = "Údaje pre aplikáciu: uzávierky a neprítomnosti z HR"
+    btn.Caption = "Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta"
     btn.ControlTipText = "Vytvorí dochs_closures.json so všetkým od zvoleného mesiaca. Súbor nahráte v aplikácii (Správa)."
     btn.OnClick = "=SpustiExportUdajovUI()"
 

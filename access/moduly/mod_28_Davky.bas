@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.0.2
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -20,7 +20,7 @@ Option Explicit
 '        ZÁVEREČNÁ DÁVKA mesiaca vznikla po jeho konci a všetky kiosky v nej majú odoslané razenia. Bez nej si uzávierka vyžiada dôvod.
 '        Platí to len od mesiaca, od ktorého sa prenáša dávkami, a len v mesiaci, v ktorom sa razí cez kiosk alebo aplikáciu.
 '
-'        Obal nie je šifrovaný. Vybalené súbory sú počas príjmu v dočasnom priečinku používateľa a hneď sa zmažú.
+'        Šifrovaný obal .dochsx (kontrakt 1.11.0) otvára a vytvára mod_29_Sifrovanie; keď je šifrovanie zapnuté, nešifrovaný súbor sa odmietne. Vybalené súbory sú počas príjmu v dočasnom priečinku používateľa a hneď sa zmažú.
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - PrijmiDavku(cesta, bZapnut, bNovaGen, stav, kod) : Overí a spracuje súbor zo servera; vráti report.
@@ -335,7 +335,11 @@ Private Function TerazUtcD() As Date
     TerazUtcD = DateSerial(t.wRok, t.wMesiac, t.wDen) + TimeSerial(t.wHodina, t.wMinuta, t.wSekunda)
 End Function
 
-Private Function NovyUuid() As String
+Public Function TerazUtc() As String
+    TerazUtc = CasUtc(TerazUtcD())
+End Function
+
+Public Function NovyUuid() As String
     Dim g As TGuidCast, i As Long, s As String
     If davNovyGuid(g) <> 0 Then Err.Raise vbObjectError + 2801, "mod_28_Davky.NovyUuid", "Windows nevytvoril jedinečné označenie."
     s = Right$("0000000" & Hex$(g.Data1), 8) & "-" & Right$("000" & Hex$(g.Data2), 4) & "-" & Right$("000" & Hex$(g.Data3), 4) & "-" & _
@@ -750,15 +754,26 @@ End Function
 Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, ByVal bNovaGen As Boolean, ByVal bOdmietniGen As Boolean, ByRef strStav As String, ByRef strKod As String) As String
     Dim db As DAO.Database, rs As DAO.Recordset, b() As Byte, lN As Long, lObsah As Long, strH As String, strChyba As String, strSha As String, rep As String
     Dim strId As String, strGen As String, lSeq As Long, strOrg As String, strSrvGen As String, strVys As String, strDov As String, v As Variant, lTop As Long, bZapis As Boolean
-    Dim lNove As Long, lZname As Long, lCaka As Long, lChyb As Long, strInst As String, lOd As Long
+    Dim lNove As Long, lZname As Long, lCaka As Long, lChyb As Long, strInst As String, lOd As Long, bObal As Boolean
     On Error GoTo Chyba
     strStav = "NEPOUZITA": strKod = ""
     lN = FileLen(strCesta)
     If lN < 200 Then PrijmiDavku = "Súbor nie je dávka z aplikácie (davka_*.dochs).": Exit Function
     If lN > MAX_SUBOR Then PrijmiDavku = "Súbor je väčší než 50 MB.": Exit Function
     lN = mod_19_TerminalImport.CitajBajty(strCesta, b)
+    ' súbor z iných ciest než priamo z aplikácie je zašifrovaný; podpis sa overí skôr, než sa z neho čokoľvek použije
+    bObal = mod_29_Sifrovanie.JeObal(b, lN)
+    If bObal Then
+        If Not mod_29_Sifrovanie.OtvorObal(b, lN, strChyba) Then PrijmiDavku = strChyba: Exit Function
+    ElseIf mod_29_Sifrovanie.JeZapnute() Then
+        PrijmiDavku = "Šifrovanie je zapnuté, nešifrovaná dávka sa neprijíma. Nič sa nepoužilo. V aplikácii zapnite šifrovanie a dávku stiahnite znova."
+        Exit Function
+    End If
     strH = CitajHlavicku(b, lN, lObsah, strChyba)
     If Len(strH) = 0 Then PrijmiDavku = strChyba: Exit Function
+    If bObal Then
+        If Not mod_29_Sifrovanie.PatriKObalu(strH) Then PrijmiDavku = "Obsah nepatrí k obalu. Nič sa nepoužilo.": Exit Function
+    End If
     If PoleHlavicky(strH, "direction") <> "SRV_HR" Then PrijmiDavku = "Toto je dávka z HR Accessu pre aplikáciu. Nahrajte ju v aplikácii (Správa, Prenos s HR).": Exit Function
 
     Set db = CurrentDb
@@ -790,7 +805,8 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     strChyba = ChybaObsahu(b, lN, lObsah, strH)
     If Len(strChyba) > 0 Then
         strVys = "REJECTED": strDov = "DAMAGED"
-        rep = rep & "Súbor je poškodený: " & strChyba & ". Stiahnite dávku znova." & vbCrLf
+        rep = rep & "Súbor sa cestou poškodil. Nič sa nepoužilo, preneste ho z aplikácie znova." & vbCrLf
+        Call mod_00_Common.ZapisLog("mod_28_Davky.PrijmiDavku", "WARN", "Poškodená dávka č. " & lSeq & ": " & strChyba)
         GoTo Vysledok
     End If
 
@@ -869,7 +885,8 @@ Vysledok:
     Call VycistiDocasne
     Call ZapisPrijatu(db, strH, strSha, strVys, strDov, lNove, lZname, lCaka, lChyb)
     strStav = strVys
-    strKod = KodPotvrdenia(strId, strSha, strVys)
+    ' poškodený súbor stačí preniesť znova, kód by správcu len zmiatol
+    If strDov <> "DAMAGED" Then strKod = KodPotvrdenia(strId, strSha, strVys)
     Call mod_00_Common.ZapisLog("mod_28_Davky.PrijmiDavku", "INFO", "Dávka č. " & lSeq & " " & Left$(strId, 8) & ": " & strVys & " " & strDov & ", nové " & lNove & ", známe " & lZname & ", čakajú " & lCaka & ", chybné " & lChyb)
     PrijmiDavku = rep & "Výsledok: " & PopisVysledku(strVys, strDov) & vbCrLf
     Exit Function
@@ -976,8 +993,8 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
     If lNove < 0 Then lNove = 0
     If lZname < 0 Then lZname = 0
     rep = rep & vbCrLf & "Nové záznamy: " & lNove & ", už známe: " & lZname & ", čakajú: " & lCaka & ", s chybou: " & lChyb & vbCrLf
-    If lCaka > 0 Then rep = rep & "Čakajú záznamy z uzavretého mesiaca alebo zneplatnenia, ktoré ešte nemajú svoje razenie (tabuľky TerminalInbox a TerminalZneplatnenia)." & vbCrLf
-    If lFronta > 0 Then rep = rep & "SKONTROLUJTE " & lFronta & " záznamov vo fronte (TerminalInbox stav CHYBA, TerminalZneplatnenia stav NEZHODA)." & vbCrLf
+    If lCaka > 0 Then rep = rep & "Čakajú záznamy z uzavretého mesiaca alebo zneplatnenia, ktoré ešte nemajú svoje razenie. Vypíše ich kontrola pred uzávierkou." & vbCrLf
+    If lFronta > 0 Then rep = rep & "SKONTROLUJTE " & lFronta & " prijatých záznamov, ktoré sa nedostali do dochádzky, napríklad pre neznáme osobné číslo. Počty podľa zamestnanca sú v kontrole pred uzávierkou." & vbCrLf
     If lVSubore > 0 Then rep = rep & "SKONTROLUJTE " & lVSubore & " razení, ktoré sa neprijali vôbec, napríklad pre neznámy kód (riadky s chybou v celom reporte)." & vbCrLf
     If lStrat > 0 Then rep = rep & "SKONTROLUJTE " & lStrat & " razení, ktoré už boli prijaté, ale v dochádzke chýbajú. Počty podľa zamestnanca sú v kontrole pred uzávierkou, tá ráta aj razenia z klienta." & vbCrLf
     SpracujObsah = True
@@ -1059,7 +1076,7 @@ End Function
 ' Dávka pre server. Vráti cestu k súboru, "" = nevznikla (dôvod v SpravaDavky).
 Public Function VytvorDavku(ByVal strPriecinok As String, ByVal lRok As Long, ByVal lMes As Long, ByVal bNastavenia As Boolean) As String
     Dim db As DAO.Database, rs As DAO.Recordset, strC As String, strOrg As String, strInst As String, strInfo As String, lVerzia As Long, lSeq As Long
-    Dim strCiel As String, strId As String, strGen As String, strCas As String, strSha As String, strSub As String
+    Dim strCiel As String, strId As String, strGen As String, strCas As String, strSha As String, strSub As String, bSifra As Boolean
     On Error GoTo Chyba
     mSprava = ""
     Set db = CurrentDb
@@ -1090,10 +1107,18 @@ Public Function VytvorDavku(ByVal strPriecinok As String, ByVal lRok As Long, By
     lSeq = CLng(Val(mod_00_Common.GetNastavenie("DavkyPoradie", "0"))) + 1
     Call Uloz("DavkyPoradie", CStr(lSeq), "Prenos dávkami: číslo poslednej vytvorenej dávky")
     strId = NovyUuid()
-    strCiel = strPriecinok & "davka_" & strInst & "_HR_SRV_" & Format$(lSeq, "000000") & "_" & Left$(strId, 8) & ".dochs"
+    bSifra = mod_29_Sifrovanie.JeZapnute()
+    strCiel = IIf(bSifra, DocasnyPriecinok(), strPriecinok) & "davka_" & strInst & "_HR_SRV_" & Format$(lSeq, "000000") & "_" & Left$(strId, 8) & ".dochs"
     If Not ZapisDavku(strCiel, True, strOrg, strInst, strGen, lSeq, strId, strCas, PoslednaSpracovana(db), CakajucePotvrdenia(db), strSub, strSha) Then
         Call VycistiDocasne
         Exit Function
+    End If
+    If bSifra Then
+        strCiel = mod_29_Sifrovanie.ZabalSubor(strCiel, strPriecinok, mSprava)
+        If Len(strCiel) = 0 Then
+            Call VycistiDocasne
+            Exit Function
+        End If
     End If
     Call VycistiDocasne
 
@@ -1120,7 +1145,7 @@ End Function
 
 ' Samostatný súbor len s potvrdeniami (nemá poradie a server naň neodpovedá)
 Public Function VytvorPotvrdenie(ByVal strPriecinok As String) As String
-    Dim db As DAO.Database, strOrg As String, strInst As String, strId As String, strCiel As String, strP As String, strSha As String
+    Dim db As DAO.Database, strOrg As String, strInst As String, strId As String, strCiel As String, strP As String, strSha As String, bSifra As Boolean
     On Error GoTo Chyba
     mSprava = ""
     Set db = CurrentDb
@@ -1128,8 +1153,18 @@ Public Function VytvorPotvrdenie(ByVal strPriecinok As String) As String
     strP = CakajucePotvrdenia(db)
     If Len(strP) = 0 Then mSprava = "Server už všetky potvrdenia pozná.": Exit Function
     strId = NovyUuid()
-    strCiel = strPriecinok & "potvrdenie_" & strInst & "_HR_SRV_" & Left$(strId, 8) & ".dochs"
-    If Not ZapisDavku(strCiel, False, strOrg, strInst, MojaGeneracia(), 0, strId, CasUtc(TerazUtcD()), PoslednaSpracovana(db), strP, "", strSha) Then Exit Function
+    bSifra = mod_29_Sifrovanie.JeZapnute()
+    If bSifra Then Call PripravDocasny
+    strCiel = IIf(bSifra, DocasnyPriecinok(), strPriecinok) & "potvrdenie_" & strInst & "_HR_SRV_" & Left$(strId, 8) & ".dochs"
+    If Not ZapisDavku(strCiel, False, strOrg, strInst, MojaGeneracia(), 0, strId, CasUtc(TerazUtcD()), PoslednaSpracovana(db), strP, "", strSha) Then
+        If bSifra Then Call VycistiDocasne
+        Exit Function
+    End If
+    If bSifra Then
+        strCiel = mod_29_Sifrovanie.ZabalSubor(strCiel, strPriecinok, mSprava)
+        Call VycistiDocasne
+        If Len(strCiel) = 0 Then Exit Function
+    End If
     mSprava = "Potvrdenia: " & PocetR(strP) & vbCrLf
     VytvorPotvrdenie = strCiel
     Exit Function

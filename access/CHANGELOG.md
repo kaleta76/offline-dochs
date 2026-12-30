@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.30.0
+**Šifrované a podpísané dávky** (kontrakt 1.11.0, karta 7, Prenos dávkami, voľba 6). Kým ich HR nezapne, prenos funguje ako doteraz. Potrebuje aplikáciu s migráciou 0049.
+- **Kľúče** (nový `mod_29_Sifrovanie`): každý človek v HR má vlastný vo svojom účte Windows, súkromná časť sa nedá vyviezť a v databáze nie je. Chýbajúci kľúč sa sám nevytvorí, Access sa najprv opýta. Kľúč aplikácie sa uloží, až keď človek potvrdí odtlačok.
+- **Príjem:** obal `.dochsx` sa otvorí až po overení podpisu. Podvrhnutý, zmenený alebo cudzí súbor sa odmietne a nič sa nezapíše. Pri zapnutom šifrovaní sa nešifrovaná dávka odmietne.
+- **Odoslanie:** dávka aj samostatné potvrdenie odídu ako `prenos_*.dochsx`.
+- **Hlášky zo skúšky kanála:** poškodený súbor bez názvu vnútorného súboru a bez kódu potvrdenia; súhrn bez názvov tabuliek.
+- **Nové tabuľky** `DavkyKlucServera` (verejný kľúč aplikácie) a `DavkyKluceHR` (kto mal aký odtlačok).
+- **Overené mimo Accessu:** `tools/test_sifrovanie.py` (pravidlá hlavičky, odtlačok, base64). Volania šifrovania Windows sú prevzaté zo skúšky S1 až S10 v Accesse 30. 12. 2026 (64-bitový). **Celý balík v Accesse zatiaľ neoverený, 32-bitový Access vôbec.**
+
 ## Balík 2.29.3
 - **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.3): deň s návratom na nadčas (obed alebo iné prerušenie, potom Nadčas a Príchod v tej istej minúte) už nehlási „prerušenie začaté dvakrát“. Výpočet bol správny aj predtým. Skutočne nedokončené prerušenie sa hlási ďalej.
 - **Skúška 2.29.2 v Accesse 30. 12. 2026** (`win_access`): pravidlo aj zhoda s aplikáciou v poriadku, 0 pádov; tento nález editora bol jediný.

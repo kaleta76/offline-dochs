@@ -558,6 +558,8 @@ def kontrola_procedury(svet, mod, proc, varovania, dovod_ticho):
                 # 'On Error GoTo Chyba' a pod.: bez analýzy identifikátorov (návestia)
                 if re.match(r"^(On\s+Error\s+GoTo\s+\w+|On\s+Error\s+Resume\s+Next|Resume\s+\w+|GoTo\s+\w+|Exit\s+\w+|End\s+\w+|End|Resume|Stop|Randomize)\s*$", p, re.I):
                     continue
+            if re.match(r"^#\s*(If|ElseIf|Else|End\s+If|Const)\b", p, re.I):
+                continue  # podmienený preklad (#If Win64 Then)
             p2 = p
             # Open ... For Input As #n | Close #n | Print #n | Line Input #n | Put/Get #
             mm = re.match(r"^(Open|Close|Print|Write|Line\s+Input|Input|Get|Put|Seek|Lock|Unlock|Name)\b(.*)$", p2, re.I)

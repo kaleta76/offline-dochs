@@ -1,6 +1,6 @@
 {
-  "balik": "2.29.3",
-  "vytvorene": "2026-12-30 14:35:05",
+  "balik": "2.30.0",
+  "vytvorene": "2026-12-30 18:07:01",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -183,9 +183,15 @@
     },
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
-      "verzia": "1.0.2",
-      "sha256": "c4219c6ad6e1b289f771cdbab71570145b0867798498cef05f7fda4fd743e18b",
-      "obsah_sha256": "2f9cc825ce9fd5c7528652fb0ebe8e09544921aca16eb20cc227b7d722570ce4"
+      "verzia": "1.1.0",
+      "sha256": "07e142e3a7e97e2f33f2729ff80e7394c175c1bd5025cd4e16f13a5f92f762bb",
+      "obsah_sha256": "1bb7544a3ea4fc65e4263fc54a49f9dca710a7e6976d60f1a0d86df7ba9c3215"
+    },
+    "mod_29_Sifrovanie": {
+      "subor": "moduly/mod_29_Sifrovanie.bas",
+      "verzia": "1.0.0",
+      "sha256": "5d72861e79b3b0c9c47daa521dfe622d5311234ad149a43ed1a17c942ebe20c7",
+      "obsah_sha256": "62cb978dbf3af6b12e190f1dfe9d31b092822ba4b6dd752e89b3498907fe80d3"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",
@@ -195,9 +201,9 @@
     },
     "mod_UI_Davky": {
       "subor": "moduly/mod_UI_Davky.bas",
-      "verzia": "1.0.1",
-      "sha256": "bf3eaf4e216ac426bae338597b3fcd17864a8cf703dfbeddc34446605fb179ab",
-      "obsah_sha256": "afed842f72bb0ba306c01727bec64d246cf59ab25d70b903e8e0e4e23013b355"
+      "verzia": "1.1.0",
+      "sha256": "f9af494f18ad57b22ae1a5e8deb79219f271ac6fb2bf51cd772f45a0bffbe677",
+      "obsah_sha256": "ed36f54af29fa666f7501c13e97de26e8997004aaa17d5bc3cd46e684ddd0dfa"
     },
     "mod_UI_KontoVolna": {
       "subor": "moduly/mod_UI_KontoVolna.bas",
@@ -213,15 +219,15 @@
     },
     "mod_UI_Pomocnik": {
       "subor": "moduly/mod_UI_Pomocnik.bas",
-      "verzia": "1.2.8",
-      "sha256": "166f9794070c52f9693b3cf956b1be2a1fe44fc8a6f9b7eca4468e69967d37ab",
-      "obsah_sha256": "02b02f409e13ba25c1961aa5b502a2c3cad56271886517c1c42497ced4640ed3"
+      "verzia": "1.2.9",
+      "sha256": "8b8d19ad309d9c31eb9a8c3438a092970e8d52735ae731e453e8c7993cb31204",
+      "obsah_sha256": "85c5bec490852d912dfadc658441bbdc5e14ff63c75e6b57c150d42cba394045"
     },
     "mod_UI_PomocnikTexty": {
       "subor": "moduly/mod_UI_PomocnikTexty.bas",
-      "verzia": "1.6.7",
-      "sha256": "051190be432c4e2a60225422f332d3ec65a245f4352d14dfd587f0d35530ce5b",
-      "obsah_sha256": "6b8584bb097e43261f7e506173cbb55cbe53afa090c2f026789619516547dc71"
+      "verzia": "1.6.8",
+      "sha256": "2a912960e694a629470539a00322d9ee3facb5a0a4a4b17f6848c608efeec02f",
+      "obsah_sha256": "a7cef7d538e0af57c63df8f823a99b64de71f549f1a11688cb826051e48c50cb"
     },
     "mod_UI_Sablony": {
       "subor": "moduly/mod_UI_Sablony.bas",

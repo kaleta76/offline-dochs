@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.0.1
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -8,7 +8,7 @@ Option Explicit
 ' POPIS: Obsluha prenosu dávkami s aplikáciou (karta 7, tlačidlo Prenos dávkami). Pravidlá a zápis sú v mod_28_Davky.
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
-' - PrenosDavkamiUI()                 : Prehľad stavu a ponuka: prijať dávku, vytvoriť dávku, potvrdenie súborom alebo kódom, vypnúť.
+' - PrenosDavkamiUI()                 : Prehľad stavu a ponuka: prijať dávku, vytvoriť dávku, potvrdenie súborom alebo kódom, vypnúť, šifrovanie.
 ' - DovodBezZaverecnej(rok, mes, dovod) : Uzávierka bez záverečnej dávky si vyžiada dôvod; False = používateľ uzávierku prerušil.
 '===============================================================================
 
@@ -18,16 +18,17 @@ Public Function PrenosDavkamiUI() As Boolean
     On Error GoTo Chyba
     Dim strV As String, bZap As Boolean
     bZap = (mod_00_Common.GetNastavenie("DavkyZapnute", "") = "A")
-    strV = Trim$(InputBox(Left$(mod_28_Davky.Prehlad(), 700) & vbCrLf & "1 = prijať súbor z aplikácie (.dochs)" & vbCrLf & _
-                          IIf(bZap, "2 = vytvoriť dávku pre aplikáciu" & vbCrLf & "3 = vytvoriť súbor len s potvrdeniami" & vbCrLf & "4 = zadať kód potvrdenia z aplikácie" & vbCrLf & "5 = vypnúť prenos dávkami", ""), NADPIS, "1"))
+    strV = Trim$(InputBox(Left$(mod_28_Davky.Prehlad(), 700) & vbCrLf & "1 = prijať súbor z aplikácie" & vbCrLf & _
+                          IIf(bZap, "2 = vytvoriť dávku pre aplikáciu" & vbCrLf & "3 = vytvoriť súbor len s potvrdeniami" & vbCrLf & "4 = zadať kód potvrdenia z aplikácie" & vbCrLf & "5 = vypnúť prenos dávkami" & vbCrLf, "") & "6 = šifrovanie (" & IIf(mod_29_Sifrovanie.JeZapnute(), "zapnuté", "vypnuté") & ")", NADPIS, "1"))
     If Len(strV) = 0 Then Exit Function
-    If strV <> "1" And Not bZap Then strV = "?"
+    If strV <> "1" And strV <> "6" And Not bZap Then strV = "?"
     Select Case strV
         Case "1": PrenosDavkamiUI = PrijmiUI()
         Case "2": PrenosDavkamiUI = VytvorUI()
         Case "3": PrenosDavkamiUI = PotvrdenieUI()
         Case "4": PrenosDavkamiUI = KodUI()
         Case "5": PrenosDavkamiUI = VypniUI()
+        Case "6": PrenosDavkamiUI = SifrovanieUI()
         Case Else: MsgBox "Napíšte jedno z čísel v ponuke.", vbExclamation, NADPIS
     End Select
     Exit Function
@@ -39,10 +40,10 @@ End Function
 Private Function PrijmiUI() As Boolean
     Dim strCesta As String, strRep As String, strStav As String, strKod As String, strSub As String, bZapnut As Boolean, bGen As Boolean, bNie As Boolean, odp As VbMsgBoxResult
     With Application.FileDialog(3)
-        .Title = "Vyberte súbor z aplikácie (davka_*.dochs alebo potvrdenie_*.dochs)"
+        .Title = "Vyberte súbor z aplikácie (.dochsx alebo .dochs)"
         .AllowMultiSelect = False
         .Filters.Clear
-        .Filters.Add "Dávka z aplikácie", "*.dochs"
+        .Filters.Add "Dávka z aplikácie", "*.dochsx;*.dochs"
         If .Show = -1 Then strCesta = .SelectedItems(1)
     End With
     If Len(strCesta) = 0 Then Exit Function
@@ -109,7 +110,8 @@ Private Function VytvorUI() As Boolean
     DoCmd.Hourglass False
     If Len(strCesta) = 0 Then MsgBox Left$(mod_28_Davky.SpravaDavky(), 900), vbExclamation, NADPIS: Exit Function
     MsgBox Left$(mod_28_Davky.SpravaDavky(), 600) & vbCrLf & "Súbor: " & strCesta & vbCrLf & vbCrLf & _
-           "Nahrajte ho v aplikácii (Správa, Prenos s HR). Obsahuje dni PN, čo je údaj o zdraví: po nahratí ho zmažte a neposielajte ho e-mailom.", vbInformation, NADPIS
+           IIf(mod_29_Sifrovanie.JeZapnute(), "Je zašifrovaný, otvorí ho len aplikácia. Nahrajte ho v aplikácii (Správa, Prenos s HR) alebo ho dajte na dohodnuté miesto.", _
+               "Nahrajte ho v aplikácii (Správa, Prenos s HR). Nie je zašifrovaný a obsahuje dni PN, čo je údaj o zdraví: po nahratí ho zmažte a neposielajte ho e-mailom ani cez OneDrive."), vbInformation, NADPIS
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     VytvorUI = True
 End Function
@@ -135,6 +137,85 @@ Private Function VypniUI() As Boolean
               "Evidencia dávok ostane. Znova sa zapne pri prijatí ďalšej dávky. Vypnite ho aj v aplikácii.", vbQuestion + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
     VypniUI = mod_28_Davky.PrepniPrenos(False)
     MsgBox IIf(VypniUI, "Prenos dávkami je vypnutý.", "Prenos sa nepodarilo vypnúť."), IIf(VypniUI, vbInformation, vbExclamation), NADPIS
+End Function
+
+Private Function VyberSubor(ByVal strTitul As String, ByVal strPopis As String, ByVal strFilter As String) As String
+    With Application.FileDialog(3)
+        .Title = strTitul
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add strPopis, strFilter
+        If .Show = -1 Then VyberSubor = .SelectedItems(1)
+    End With
+End Function
+
+Private Function SifrovanieUI() As Boolean
+    Dim strV As String
+    strV = Trim$(InputBox(mod_29_Sifrovanie.Prehlad() & vbCrLf & "1 = načítať kľúč aplikácie (.dochsk)" & vbCrLf & "2 = môj kľúč: uložiť súbor pre aplikáciu" & vbCrLf & _
+                          "3 = " & IIf(mod_29_Sifrovanie.JeZapnute(), "vypnúť", "zapnúť") & " šifrovanie" & vbCrLf & "4 = vytvoriť si nový kľúč (starý prestane platiť)", NADPIS))
+    Select Case strV
+        Case "": Exit Function
+        Case "1": SifrovanieUI = KlucAplikacieUI()
+        Case "2": SifrovanieUI = MojKlucUI(False)
+        Case "3": SifrovanieUI = PrepniSifrovanieUI()
+        Case "4": SifrovanieUI = MojKlucUI(True)
+        Case Else: MsgBox "Napíšte jedno z čísel v ponuke.", vbExclamation, NADPIS
+    End Select
+End Function
+
+Private Function KlucAplikacieUI() As Boolean
+    Dim strC As String, strO As String, strE As String
+    strC = VyberSubor("Vyberte kľúč aplikácie (v aplikácii: Správa, Prenos s HR, Šifrovanie)", "Kľúč aplikácie", "*.dochsk")
+    If Len(strC) = 0 Then Exit Function
+    strE = mod_29_Sifrovanie.NacitajKlucServera(strC, strO)
+    If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS: Exit Function
+    If MsgBox("Odtlačok kľúča aplikácie:" & vbCrLf & vbCrLf & strO & vbCrLf & vbCrLf & "Zavolajte správcovi aplikácie alebo za ním zájdite. Má na obrazovke rovnaký odtlačok?" & vbCrLf & vbCrLf & _
+              "Áno len vtedy, ak sedia všetky znaky. Odtlačok neporovnávajte cez e-mail, ktorým prišiel súbor.", vbQuestion + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
+    strE = mod_29_Sifrovanie.UlozKlucServera(strC, strO)
+    If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS: Exit Function
+    KlucAplikacieUI = True
+    MsgBox "Kľúč aplikácie je uložený." & vbCrLf & vbCrLf & "Teraz uložte svoj kľúč pre aplikáciu (šifrovanie, voľba 2).", vbInformation, NADPIS
+End Function
+
+Private Function MojKlucUI(ByVal bNovy As Boolean) As Boolean
+    Dim strS As String, strO As String, strE As String, strC As String
+    strS = mod_29_Sifrovanie.StavMojhoKluca(strO)
+    If bNovy And strS = "MAM" Then
+        If MsgBox("Kľúč " & strO & " už máte a funguje. Naozaj vytvoriť nový?" & vbCrLf & vbCrLf & "Dávky zašifrované pre starý kľúč sa už neotvoria a nový musí správca pridať v aplikácii.", vbExclamation + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
+    ElseIf strS = "CHYBA_KLUC" Then
+        If MsgBox("Váš kľúč na tomto počítači chýba. Naposledy ste mali " & strO & "." & vbCrLf & vbCrLf & "Ak ste len na inom počítači alebo v inom účte Windows, zvoľte Nie a použite pôvodný." & vbCrLf & vbCrLf & _
+                  "Vytvoriť nový? Dávky zašifrované pre starý sa ním neotvoria. Správca musí nový kľúč pridať, starý zrušiť a dávku stiahnuť znova.", vbExclamation + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
+        bNovy = True
+    ElseIf strS = "NEMAM" Then
+        If MsgBox("Zatiaľ nemáte kľúč. Vytvoriť ho? Ostane vo vašom účte Windows na tomto počítači.", vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
+        bNovy = True
+    End If
+    If bNovy Then
+        DoCmd.Hourglass True
+        strE = mod_29_Sifrovanie.VytvorMojKluc()
+        DoCmd.Hourglass False
+        If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS: Exit Function
+    End If
+    strC = mod_29_Sifrovanie.UlozMojKluc(Priecinok())
+    If Len(strC) = 0 Then MsgBox mod_29_Sifrovanie.SpravaSifry(), vbExclamation, NADPIS: Exit Function
+    MojKlucUI = True
+    MsgBox "Súbor pre správcu aplikácie: " & strC & vbCrLf & vbCrLf & "Váš odtlačok:" & vbCrLf & mod_29_Sifrovanie.SpravaSifry() & vbCrLf & vbCrLf & _
+           "Súbor nie je tajný, môžete ho poslať. Odtlačok potom správcovi prečítajte osobne alebo telefónom.", vbInformation, NADPIS
+End Function
+
+Private Function PrepniSifrovanieUI() As Boolean
+    Dim bZap As Boolean, strE As String
+    bZap = Not mod_29_Sifrovanie.JeZapnute()
+    If bZap Then
+        If MsgBox("Zapnúť šifrovanie? Nešifrované dávky sa potom neprijmú a dávky pre aplikáciu odídu zašifrované." & vbCrLf & vbCrLf & _
+                  "Pridal už správca váš kľúč v aplikácii? Zapnite ho naraz na oboch stranách.", vbQuestion + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
+    Else
+        If MsgBox("Vypnúť šifrovanie? Dávky sa potom smú prenášať len priamo cez aplikáciu, nie cez OneDrive ani e-mail." & vbCrLf & vbCrLf & "Vypnite ho aj v aplikácii.", vbExclamation + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
+    End If
+    strE = mod_29_Sifrovanie.Prepni(bZap)
+    If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS: Exit Function
+    PrepniSifrovanieUI = True
+    MsgBox "Šifrovanie je " & IIf(bZap, "zapnuté.", "vypnuté."), vbInformation, NADPIS
 End Function
 
 Public Function DovodBezZaverecnej(ByVal lRok As Long, ByVal lMes As Long, ByRef strDovod As String) As Boolean

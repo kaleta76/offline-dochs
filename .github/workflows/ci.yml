@@ -126,7 +126,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-calc python3-uno
       - name: Nadčasy, konto voľna, neprítomnosti, sviatky, kontroly príjmu a pred uzávierkou, dávky
         run: |
-          for t in nadcas konto_volna nepritomnosti sviatky kontroly_prijmu davky parovanie_vba; do
+          for t in nadcas konto_volna nepritomnosti sviatky kontroly_prijmu davky parovanie_vba sifrovanie; do
             echo "== $t"
             /usr/bin/python3 "tools/test_$t.py" > vystup.txt 2>&1 || { cat vystup.txt; exit 1; }
             tail -3 vystup.txt

@@ -28,6 +28,7 @@ import { EmployeeDeleteDialog } from "@/components/EmployeeDeleteDialog";
 import { formatInactiveSince, loadInactiveList } from "@/lib/employee-active";
 import { KioskPunchAdmin } from "@/components/KioskPunchAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
+import { ServerAlert } from "@/components/ServerAlert";
 import { TestImport } from "@/components/TestImport";
 import { TestOrganization } from "@/components/TestOrganization";
 import { OrganizationTransfer } from "@/components/OrganizationTransfer";
@@ -124,6 +125,8 @@ function Admin() {
             <HrDataImport />
 
             <OvertimeOrders people={people.data ?? []} />
+
+            <ServerAlert />
 
             <EmployeeAccess />
 

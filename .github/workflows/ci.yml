@@ -108,6 +108,7 @@ jobs:
         run: |
           node --test tools/server/aplikacia/test_server.mjs
           bash tools/server/test_kluce_davky.sh
+          bash tools/server/test_upozornenia.sh
       - name: Náhradný kanál na skúšky dávok (skutočný sshd a Kanal.ps1)
         run: sudo --preserve-env=PATH env KANAL_TEST=ano bash tools/davky/kanal/test-kanal.sh
       - name: Skúšky inštalácie a aktualizácie kiosku
@@ -162,7 +163,7 @@ jobs:
           PY
       - name: Hľadanie tajných hodnôt v kóde
         run: |
-          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test' ':!tools/server/schema-import.sh'; then echo "Podozrivá tajná hodnota"; exit 1; fi
+          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test' ':!tools/server/schema-import.sh' ':!tools/server/test_upozornenia.sh'; then echo "Podozrivá tajná hodnota"; exit 1; fi
       - name: Zálohy databázy nepatria do repozitára
         run: |
           if git ls-files | grep -E '(^|/)zalohy/|\.(dump|backup|pgdump)(\.(gz|zip))?$|\.sql\.gz$'; then echo "V repozitári je záloha databázy (obsahuje prihlasovacie účty a odtlačky hesiel)"; exit 1; fi

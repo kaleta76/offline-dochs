@@ -105,7 +105,9 @@ jobs:
             tail -1 vystup.txt
           done
       - name: Skúšky servera aplikácie
-        run: node --test tools/server/aplikacia/test_server.mjs
+        run: |
+          node --test tools/server/aplikacia/test_server.mjs
+          bash tools/server/test_kluce_davky.sh
       - name: Náhradný kanál na skúšky dávok (skutočný sshd a Kanal.ps1)
         run: sudo --preserve-env=PATH env KANAL_TEST=ano bash tools/davky/kanal/test-kanal.sh
       - name: Skúšky inštalácie a aktualizácie kiosku

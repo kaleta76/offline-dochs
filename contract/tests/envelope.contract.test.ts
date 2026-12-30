@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error referencia je čistý JavaScript bez typov
 import * as env from "../tools/envelope.mjs";
+import * as app from "../../src/lib/hr-envelope";
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "examples");
 const read = (name: string) => new Uint8Array(readFileSync(join(dir, name)));
@@ -91,6 +92,48 @@ describe("šifrovaný obal – kontrakt 1.11.0", () => {
       bad[i] ^= 1;
       await expect(env.parseKeyFile(bad), String(i)).rejects.toThrow();
     }
+  });
+  it("aplikácia a referencia si navzájom rozumejú", async () => {
+    const expected = { organization_id: ORG, stream: "HR1", direction: "SRV_HR" as const };
+    expect(await app.parseKeyFile(srv.file)).toMatchObject({
+      fingerprint: srv.fingerprint,
+      sign_id: srv.sign_id,
+      enc_id: srv.enc_id,
+    });
+    const mine = await app.seal(plain, expected, srv, [hr1, hr2]);
+    expect(env.toB64((await env.open(mine.bytes, [srv], hr2)).plain)).toBe(env.toB64(plain));
+    const e = await app.verifyEnvelope(await env.seal(plain, meta, srv, [hr1]), expected, [srv]);
+    const cek = await crypto.subtle.decrypt(
+      { name: "RSA-OAEP" },
+      hr1.decKey,
+      env.fromB64(e.recipients[0]!.wrapped),
+    );
+    expect(env.toB64(await app.decryptEnvelope(e, new Uint8Array(cek)))).toBe(env.toB64(plain));
+    const file = await app.buildKeyFile(srv, at, srv.signKey);
+    expect((await env.parseKeyFile(file)).fingerprint).toBe(srv.fingerprint);
+    const golden = await app.parseKeyFile(read("key_srv_example.dochsk"));
+    await app.verifyEnvelope(read("envelope_srv_hr_example.dochsx"), expected, [golden]);
+  });
+  it("aplikácia odmietne každú zmenu, cudzí kľúč, inú organizáciu aj opačný smer", async () => {
+    const expected = { organization_id: ORG, stream: "HR1", direction: "SRV_HR" as const };
+    const raw = await env.seal(plain, meta, srv, [hr1]);
+    for (let i = 0; i < raw.length; i += 41) {
+      const bad = raw.slice();
+      bad[i] ^= 1;
+      await expect(app.verifyEnvelope(bad, expected, [srv]), String(i)).rejects.toThrow();
+    }
+    for (let i = 0; i < srv.file.length; i += 23) {
+      const bad = srv.file.slice();
+      bad[i] ^= 1;
+      await expect(app.parseKeyFile(bad), String(i)).rejects.toThrow();
+    }
+    await expect(app.verifyEnvelope(raw, expected, [stranger])).rejects.toThrow("nie je pridaný");
+    await expect(
+      app.verifyEnvelope(raw, { ...expected, organization_id: OTHER }, [srv]),
+    ).rejects.toThrow("inej organizácii");
+    await expect(
+      app.verifyEnvelope(raw, { ...expected, direction: "HR_SRV" }, [srv]),
+    ).rejects.toThrow("dávka pre HR");
   });
   it("zlatý obal sedí so zlatým kľúčom", async () => {
     const key = await env.parseKeyFile(read("key_srv_example.dochsk"));

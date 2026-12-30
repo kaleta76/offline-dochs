@@ -9,7 +9,8 @@ import {
   formatMonth,
   parseImportResult,
 } from "@/lib/access-config";
-import { batchJson, BATCH_MAX_BYTES, parseBatch, type ParsedBatch } from "@/lib/hr-batch";
+import { HrEncryption } from "@/components/HrEncryption";
+import { batchJson, BATCH_MAX_BYTES, type ParsedBatch } from "@/lib/hr-batch";
 import {
   acceptBatch,
   confirmBatch,
@@ -18,11 +19,14 @@ import {
   downloadBatch,
   loadTransfer,
   newGeneration,
+  openIncoming,
   rejectBatch,
+  sealedBatch,
   setTransfer,
   type AcceptResult,
   type Download,
   type TransferBatch,
+  type TransferStream,
 } from "@/lib/hr-transfer";
 import { exportPunches } from "@/lib/punch-export.functions";
 import { exportVoids } from "@/lib/void-export.functions";
@@ -205,6 +209,7 @@ export function HrTransfer() {
                       (ym) => exportPunches({ data: ym }),
                       (ym) => exportVoids({ data: ym }),
                       setBusy,
+                      stream.encrypted,
                     );
                     save(file);
                     return `Stiahnutá dávka ${file.name}. Prijmite ju v HR Accesse a súbor potom zmažte.`;
@@ -219,7 +224,9 @@ export function HrTransfer() {
                   disabled={busy !== null}
                   onClick={() =>
                     void run("Pripravujem…", async () => {
-                      const file = await createReceipt();
+                      const file = stream.encrypted
+                        ? await sealedBatch(null)
+                        : await createReceipt();
                       save(file);
                       return `Stiahnuté potvrdenie ${file.name}.`;
                     })
@@ -239,6 +246,8 @@ export function HrTransfer() {
           </div>
 
           <Incoming
+            stream={stream}
+            organizationId={q.data.organization_id}
             onDone={() => {
               for (const key of [
                 KEY,
@@ -264,7 +273,11 @@ export function HrTransfer() {
                   busy={busy !== null}
                   onDownload={() =>
                     void run("Sťahujem…", async () => {
-                      save(await downloadBatch(b.batch_id));
+                      save(
+                        await (stream.encrypted
+                          ? sealedBatch(b.batch_id)
+                          : downloadBatch(b.batch_id)),
+                      );
                       return `Dávka č. ${b.seq} je stiahnutá znova, je to presne tá istá.`;
                     })
                   }
@@ -278,6 +291,13 @@ export function HrTransfer() {
               ))}
             </ul>
           </div>
+          {q.data.organization_id && (
+            <HrEncryption
+              stream={stream}
+              organizationId={q.data.organization_id}
+              onChange={() => void qc.invalidateQueries({ queryKey: KEY })}
+            />
+          )}
           <Button
             variant="link"
             className="h-auto p-0 text-xs"
@@ -424,10 +444,18 @@ function BatchRow({
 }
 
 /** Dávka z HR: výber súboru, náhľad, prijatie. */
-function Incoming({ onDone }: { onDone: () => void }) {
-  const fileRef = useRef<HTMLInputElement>(null);
+function Incoming({
+  stream,
+  organizationId,
+  onDone,
+}: {
+  stream: TransferStream;
+  organizationId: string | undefined;
+  onDone: () => void;
+}) {
   const seq = useRef(0); // platí len naposledy vybraný súbor
   const [batch, setBatch] = useState<ParsedBatch | null>(null);
+  const [name, setName] = useState("");
   const [result, setResult] = useState<AcceptResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -451,7 +479,6 @@ function Incoming({ onDone }: { onDone: () => void }) {
   const finish = (r: AcceptResult) => {
     setResult(r);
     setBatch(null);
-    if (fileRef.current) fileRef.current.value = "";
     onDone();
   };
   async function preview(b: ParsedBatch, gen: boolean, from: string, current: () => boolean) {
@@ -469,14 +496,15 @@ function Incoming({ onDone }: { onDone: () => void }) {
     setBatch(null);
     setResult(null);
     setError(null);
-    if (!file) {
-      seq.current += 1;
-      setBusy(false);
-      return;
-    }
+    if (!file) return;
+    setName(file.name);
     void run(async (current) => {
       if (file.size > BATCH_MAX_BYTES) throw new Error("Súbor je príliš veľký (najviac 50 MB).");
-      const parsed = await parseBatch(new Uint8Array(await file.arrayBuffer()));
+      const parsed = await openIncoming(
+        new Uint8Array(await file.arrayBuffer()),
+        stream,
+        organizationId,
+      );
       if (parsed.head.direction !== "HR_SRV")
         throw new Error("Toto je dávka pre HR. Prijíma sa v HR Accesse, nie tu.");
       if (!current()) return;
@@ -495,13 +523,17 @@ function Incoming({ onDone }: { onDone: () => void }) {
     <div className="space-y-2">
       <h3 className="text-sm font-bold">2. Dávka alebo potvrdenie z HR</h3>
       <input
-        ref={fileRef}
         type="file"
-        accept=".dochs"
-        aria-label="Dávka z HR (.dochs)"
+        accept=".dochs,.dochsx"
+        aria-label="Dávka z HR"
         disabled={busy}
-        onChange={(e) => onFile(e.target.files?.[0])}
+        onChange={(e) => {
+          onFile(e.target.files?.[0]);
+          // bez vyprázdnenia by druhý výber súboru s rovnakým názvom nič neurobil
+          e.target.value = "";
+        }}
       />
+      {name && <p className="text-xs text-muted-foreground">Súbor: {name}</p>}
       {busy && <p role="status">Pracujem…</p>}
       {error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">

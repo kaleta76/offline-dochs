@@ -121,7 +121,7 @@ async function pick(files: { name: string; text: string }[], h: Partial<BatchHea
   show();
   const file = new File([raw], "davka.dochs");
   Object.defineProperty(file, "arrayBuffer", { value: async () => raw.buffer });
-  fireEvent.change(await screen.findByLabelText("Dávka z HR (.dochs)"), {
+  fireEvent.change(await screen.findByLabelText("Dávka z HR"), {
     target: { files: [file] },
   });
 }

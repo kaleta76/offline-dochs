@@ -7,6 +7,7 @@ import {
   batchJson,
   buildBatch,
   fromBase64,
+  parseBatch,
   sha256Bytes,
   toBase64,
   utf8,
@@ -15,6 +16,14 @@ import {
   type ParsedBatch,
 } from "./hr-batch";
 import { hrImportSchema } from "./hr-data";
+import {
+  decryptEnvelope,
+  isEnvelope,
+  parseKeyFile,
+  verifyEnvelope,
+  type KeyFile,
+} from "./hr-envelope";
+import { hrSealBatch, hrServerKey, hrUnwrapKey } from "./hr-envelope.functions";
 import { isMissingFunction } from "./rpc-helpers";
 
 export interface TransferClient {
@@ -60,7 +69,18 @@ const resultSchema = z
     reason: z.string().optional(),
   })
   .nullable();
+const peerKeySchema = z.object({
+  sign_id: z.string(),
+  enc_id: z.string(),
+  sign_key: z.string(),
+  enc_key: z.string(),
+  fingerprint: z.string(),
+  added_at: z.string(),
+  revoked_at: z.string().nullable(),
+});
 const overviewSchema = z.object({
+  /** Od migrácie 0049; bez nej sa šifrovanie neponúka. */
+  organization_id: z.string().optional(),
   streams: z.array(
     z.object({
       stream: z.string(),
@@ -71,6 +91,8 @@ const overviewSchema = z.object({
       peer_seen_at: z.string().nullable(),
       pending_receipts: int,
       overdue: int,
+      encrypted: z.boolean().default(false),
+      keys: z.array(peerKeySchema).default([]),
     }),
   ),
   kiosks: z.array(
@@ -101,6 +123,7 @@ const overviewSchema = z.object({
 });
 export type TransferOverview = z.infer<typeof overviewSchema>;
 export type TransferBatch = TransferOverview["batches"][number];
+export type TransferStream = TransferOverview["streams"][number];
 
 export const loadTransfer = async (client = db) =>
   check(overviewSchema, await call(client, "hr_transfer_overview"));
@@ -157,6 +180,7 @@ export async function createBatch(
   punches: MonthExport,
   voids: MonthExport,
   onProgress: (text: string) => void = () => undefined,
+  encrypted = false,
   client = db,
 ): Promise<Download> {
   const h = check(headSchema, await call(client, "hr_batch_prepare", { _stream: "HR1" }));
@@ -174,7 +198,13 @@ export async function createBatch(
     _content: toBase64(bytes),
     _sha: await sha256Bytes(bytes),
   });
-  return downloadBatch(h.batch_id, client);
+  return encrypted ? sealedBatch(h.batch_id) : downloadBatch(h.batch_id, client);
+}
+
+/** Zašifrovaná uložená dávka (null = len potvrdenia). Obal je zakaždým iný, dávka vnútri tá istá. */
+export async function sealedBatch(batchId: string | null): Promise<Download> {
+  const r = await hrSealBatch({ data: { batch: batchId } });
+  return { name: r.name, bytes: fromBase64(r.content) };
 }
 
 /** Vždy tie isté bajty; prvé stiahnutie dávku označí ako odoslanú. */
@@ -256,3 +286,71 @@ export const rejectBatch = async (b: ParsedBatch, client = db) =>
     acceptSchema,
     await call(client, "hr_batch_reject", { _head: b.head, _sha: b.sha256, _reason: "CONTENT" }),
   );
+
+// ------------------------------------------------------------------ šifrovanie (kontrakt 1.11.0, migrácia 0049)
+export interface ServerKey extends Download {
+  fingerprint: string;
+}
+/** Verejný kľúč aplikácie pre HR Access; null, keď ho server nemá. */
+export async function serverKey(): Promise<ServerKey | null> {
+  const r = await hrServerKey();
+  if (!r) return null;
+  return { name: "aplikacia_HR1.dochsk", bytes: fromBase64(r.file), fingerprint: r.fingerprint };
+}
+/** Overí súbor s kľúčom z HR; pridá sa až po porovnaní odtlačku. */
+export async function readHrKey(bytes: Download["bytes"], organizationId: string) {
+  const k = await parseKeyFile(bytes);
+  if (k.side !== "HR")
+    throw new Error("Toto je kľúč aplikácie. Vyberte kľúč, ktorý vytvoril HR Access.");
+  if (k.organization_id !== organizationId || k.stream !== "HR1")
+    throw new Error("Kľúč patrí inej organizácii alebo inej databáze HR.");
+  return k;
+}
+export const addHrKey = async (k: KeyFile, client = db) => {
+  const f = check(
+    z.string(),
+    await call(client, "hr_key_add", {
+      _stream: k.stream,
+      _sign_key: k.sign_key,
+      _enc_key: k.enc_key,
+    }),
+  );
+  if (f !== k.fingerprint) throw new Error("Databáza spočítala iný odtlačok. Kľúč zrušte.");
+};
+export const revokeHrKey = (signId: string, client = db) =>
+  call(client, "hr_key_revoke", { _stream: "HR1", _sign_id: signId });
+export const setEncryption = (on: boolean, client = db) =>
+  call(client, "hr_encryption_set", { _stream: "HR1", _on: on });
+
+/** Súbor z HR: zašifrovaný overí a otvorí, nešifrovaný pri zapnutom šifrovaní odmietne. */
+export async function openIncoming(
+  bytes: Download["bytes"],
+  stream: Pick<TransferStream, "encrypted" | "keys">,
+  organizationId: string | undefined,
+): Promise<ParsedBatch> {
+  if (!isEnvelope(bytes)) {
+    if (stream.encrypted)
+      throw new Error(
+        "Šifrovanie je zapnuté, nešifrovaný súbor sa neprijíma. Zapnite šifrovanie aj v HR Accesse a dávku vytvorte znova.",
+      );
+    return parseBatch(bytes);
+  }
+  const keys = stream.keys.filter((k) => !k.revoked_at);
+  if (!organizationId || !keys.length)
+    throw new Error("Súbor je zašifrovaný, ale nie je pridaný žiadny platný kľúč HR.");
+  const envelope = await verifyEnvelope(
+    bytes,
+    { organization_id: organizationId, stream: "HR1", direction: "HR_SRV" },
+    keys,
+  );
+  const { cek } = await hrUnwrapKey({ data: { recipients: envelope.recipients } });
+  const batch = await parseBatch(await decryptEnvelope(envelope, fromBase64(cek)));
+  const h = batch.head;
+  if (
+    h.organization_id !== organizationId ||
+    h.stream !== envelope.stream ||
+    h.direction !== envelope.direction
+  )
+    throw new Error("Obsah nepatrí k obalu. Súbor sa nepoužil.");
+  return batch;
+}

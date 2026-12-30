@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.8.0
+'@Verzia 1.8.1
 Option Compare Database
 Option Explicit
 
@@ -758,7 +758,10 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                 GoTo Dalsi
             End If
             If bPr And cas > lPrZ Then
-                Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
+                ' príchod v tej istej minúte končí predošlé prerušenie, nadčas po ňom teda nie je prekryv (mod_19, SparujRazenia)
+                bNasiel = False
+                If c = CISLO_NADCAS And i < i1 Then bNasiel = (u(i + 1).Cislo = 1 And u(i + 1).Smer = "Z" And u(i + 1).Cas = cas)
+                If Not bNasiel Then Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
                 Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
                 bPr = False
             End If

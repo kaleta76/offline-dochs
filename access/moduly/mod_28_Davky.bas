@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -979,7 +979,7 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
     If lCaka > 0 Then rep = rep & "Čakajú záznamy z uzavretého mesiaca alebo zneplatnenia, ktoré ešte nemajú svoje razenie (tabuľky TerminalInbox a TerminalZneplatnenia)." & vbCrLf
     If lFronta > 0 Then rep = rep & "SKONTROLUJTE " & lFronta & " záznamov vo fronte (TerminalInbox stav CHYBA, TerminalZneplatnenia stav NEZHODA)." & vbCrLf
     If lVSubore > 0 Then rep = rep & "SKONTROLUJTE " & lVSubore & " razení, ktoré sa neprijali vôbec, napríklad pre neznámy kód (riadky s chybou v celom reporte)." & vbCrLf
-    If lStrat > 0 Then rep = rep & "SKONTROLUJTE " & lStrat & " razení, ktoré už boli prijaté, ale v dochádzke chýbajú. Zoznam je v kontrole pred uzávierkou." & vbCrLf
+    If lStrat > 0 Then rep = rep & "SKONTROLUJTE " & lStrat & " razení, ktoré už boli prijaté, ale v dochádzke chýbajú. Počty podľa zamestnanca sú v kontrole pred uzávierkou, tá ráta aj razenia z klienta." & vbCrLf
     SpracujObsah = True
 End Function
 

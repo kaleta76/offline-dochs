@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.10.0
+'@Verzia 1.10.1
 Option Compare Database
 Option Explicit
 
@@ -554,6 +554,7 @@ Private Sub SparujRazenia(ByRef r() As TRazenie, ByRef ix() As Long, ByVal n As 
                           ByRef mapa As Object, ByRef kodDic As Object)
     Dim g0 As Long, g1 As Long, i As Long, k As Long, lastIn As Long, openNo As Long
     Dim cislo As Long, strSmer As String, lObed As Long
+    Dim bVPraci As Boolean, bNadcasZvonku As Boolean, dNadcas As Date
     lObed = CLng(Val(mod_00_Common.GetNastavenie("TerminalObedCislo", "7")))
     g0 = 0
     Do While g0 < n
@@ -567,33 +568,42 @@ Private Sub SparujRazenia(ByRef r() As TRazenie, ByRef ix() As Long, ByVal n As 
             If r(ix(k)).Kod = "WORK" And r(ix(k)).Smer = "IN" Then lastIn = k
         Next k
         openNo = 0
+        bVPraci = False: bNadcasZvonku = False
         For k = g0 To g1
             i = ix(k)
             If Len(r(i).Chyba) = 0 Then
                 cislo = 0: strSmer = ""
                 If r(i).Kod = "WORK" Then
                     If r(i).Smer = "IN" Then
-                        If openNo <> 0 Then
+                        If openNo = mod_24_Nadcas.CISLO_NADCAS And bNadcasZvonku And DateDiff("n", dNadcas, r(i).Lokalny) = 0 Then
+                            ' príchod v minúte nadčasu, keď zamestnanec predtým nebol v práci, je príchod do nadčasu, nie jeho koniec;
+                            ' na poradí razení nezáleží (opravy majú čísla podľa schválenia). Rovnaké pravidlo má aplikácia (engine.ts, pair).
+                            cislo = 1: strSmer = "Z": bNadcasZvonku = False
+                        ElseIf openNo <> 0 Then
                             cislo = openNo: strSmer = "K": openNo = 0
                         Else
                             cislo = 1: strSmer = "Z"
                         End If
+                        bVPraci = True
                     Else
                         If k > lastIn Then
-                            cislo = 1: strSmer = "K": openNo = 0
+                            cislo = 1: strSmer = "K": openNo = 0: bVPraci = False
                         ElseIf bObed Then
                             cislo = lObed: strSmer = "Z": openNo = lObed
                         Else
-                            cislo = 1: strSmer = "K": openNo = 0
+                            cislo = 1: strSmer = "K": openNo = 0: bVPraci = False
                         End If
                     End If
                 ElseIf mapa.Exists(r(i).Kod) Then
                     cislo = CLng(mapa(r(i).Kod))
                     If r(i).Smer = "OUT" Then
+                        ' mimo práce je aj ten, kto má otvorené iné prerušenie (obed po odchode bez dôvodu, lekár)
+                        bNadcasZvonku = (cislo = mod_24_Nadcas.CISLO_NADCAS And (Not bVPraci Or (openNo <> 0 And openNo <> mod_24_Nadcas.CISLO_NADCAS)))
                         strSmer = "Z": openNo = cislo
+                        If bNadcasZvonku Then dNadcas = r(i).Lokalny
                     Else
                         strSmer = "K"
-                        If openNo = cislo Then openNo = 0
+                        If openNo = cislo Then openNo = 0: bVPraci = True
                     End If
                 Else
                     r(i).Chyba = "Kód '" & r(i).Kod & "' nie je v TerminalMapaKodov"

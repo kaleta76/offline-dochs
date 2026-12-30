@@ -269,6 +269,35 @@ describe("spôsob výpočtu prerušenia", () => {
     expect(r.byCode["DOCTOR"]).toBe(60);
     expect(r.byCode["ERRAND"]).toBeUndefined();
   });
+  it("príchod a nadčas v tej istej minúte vyjdú rovnako v oboch poradiach, ak predtým nebol v práci", () => {
+    const s: EngineSettings = {
+      ...M,
+      interruptions: new Map<string, InterruptionProps>([
+        ...DEFAULT_INTERRUPTIONS,
+        ["PRER3", { number: 3, calc: "COUNTED" }],
+      ]),
+    };
+    const OVER = (hm: string) => p("PRER3", "OUT", hm);
+    const run = (ps: PunchLike[], isWorkday = false) =>
+      computeDay(day(ps, { isWorkday, overtimeOrder: true }), s);
+    const good = run([IN("05:00"), OVER("05:00"), OUT("13:00")]);
+    expect(good).toMatchObject({ workMin: 0, overtimeMin: 480, open: false, anomalies: [] });
+    expect(run([OVER("05:00"), IN("05:00"), OUT("13:00")])).toEqual(good);
+    // aj druhý príchod dňa po odchode
+    const again = [IN("07:00"), OUT("15:00")];
+    expect(run([...again, OVER("17:00"), IN("17:00"), OUT("19:00")], true)).toEqual(
+      run([...again, IN("17:00"), OVER("17:00"), OUT("19:00")], true),
+    );
+    const doctor = [IN("07:00"), p("DOCTOR", "OUT", "10:00")];
+    expect(run([...doctor, OVER("17:00"), IN("17:00"), OUT("19:00")], true)).toEqual(
+      run([...doctor, IN("17:00"), OVER("17:00"), OUT("19:00")], true),
+    );
+    // kto už v práci je, príchodom v tej istej minúte nadčas ruší (preklep), a neskorší príchod ho končí ako doteraz
+    expect(run([IN("07:00"), OVER("15:00"), IN("15:00"), OUT("18:00")], true).overtimeMin).toBe(0);
+    expect(run([OVER("05:00"), IN("05:01"), OUT("13:00")]).overtimeMin).toBe(1);
+    // iné prerušenie sa nemení
+    expect(run([p("DOCTOR", "OUT", "08:00"), IN("08:00"), OUT("16:00")], true).workMin).toBe(450);
+  });
   it("dve prerušenia v tej istej minúte sa nepočítajú dvakrát", () => {
     const r = computeDay(
       day([

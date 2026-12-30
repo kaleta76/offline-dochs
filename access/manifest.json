@@ -1,6 +1,6 @@
 {
-  "balik": "2.29.1",
-  "vytvorene": "2026-12-30 11:51:30",
+  "balik": "2.29.2",
+  "vytvorene": "2026-12-30 13:46:22",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -63,9 +63,9 @@
     },
     "mod_08_UdalostiDna": {
       "subor": "moduly/mod_08_UdalostiDna.bas",
-      "verzia": "1.8.0",
-      "sha256": "af3f1694944cd59e69d1c329cf58a10127b93139842acb20f8447fb5836e6b8b",
-      "obsah_sha256": "601e529df176a124ab4ced36b2f9e9a8ed0130c19a34d415d17f7ea400827ab6"
+      "verzia": "1.8.1",
+      "sha256": "d3b83b27820573b8fe1abb9bd75163e25a37b441a9616ef447afb1ddde83d7ed",
+      "obsah_sha256": "9ec31bf9ac2c72c06a147e99136bf2a33044b9e300d4a37d86cf30c767b5780d"
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
@@ -129,9 +129,9 @@
     },
     "mod_19_TerminalImport": {
       "subor": "moduly/mod_19_TerminalImport.bas",
-      "verzia": "1.10.0",
-      "sha256": "7f2807cccfb40936d6e599f55ef6d175f4bdc60f34681e96b11b92c28f0648d9",
-      "obsah_sha256": "87ac9107ca0828f14d76b4c1290c8c60ba92138dc0138234c034040fcbfd17f7"
+      "verzia": "1.10.1",
+      "sha256": "1611d637856c8fd057eb72b676ea50109eb2715fc81a9c64bfe962a44209437d",
+      "obsah_sha256": "bd9d092da3aef9f444f20a4ab44793b5a51a481f41cd37512f36665ef599b548"
     },
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",
@@ -183,9 +183,9 @@
     },
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
-      "verzia": "1.0.1",
-      "sha256": "865238c44d1fcc09f3c0a63e40633b8498a6ad21c7c129630caa447b532568ec",
-      "obsah_sha256": "1be5af612e76383fc83389fe18c1155e34c879b8790fe224fb2eb42eb7be0a92"
+      "verzia": "1.0.2",
+      "sha256": "c4219c6ad6e1b289f771cdbab71570145b0867798498cef05f7fda4fd743e18b",
+      "obsah_sha256": "2f9cc825ce9fd5c7528652fb0ebe8e09544921aca16eb20cc227b7d722570ce4"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",

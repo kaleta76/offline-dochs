@@ -1,9 +1,10 @@
 # Dochádzka – zmeny
 
-## Balík 2.34.0
+## Balík 2.34.1
 **Denný prenos pri prvom otvorení databázy.** Keď je nastavený priečinok na prenos, Access sa pri prvom otvorení v daný deň spýta raz. Na Áno prevezme razenia z klientov, spracuje dávky z aplikácie, pripraví dávku pre ňu a ukáže jeden súhrn. Ukáže aj to, čo treba skontrolovať.
-- Po Nie sa v ten deň už nepýta, ostáva tlačidlo na karte 7. Keď nie je čo preniesť, neukáže sa nič.
+- Po Nie sa denná otázka v ten deň neopakuje. Pri ďalšom otvorení môže Access ponúknuť už len jednotlivé čakajúce veci. Keď nie je čo preniesť, neukáže sa nič.
 - **Klient v Accesse a aplikácia bez razenia:** nové razenia z klienta sa ponúknu poslať najviac raz za deň, aby ich zamestnanec videl v Môj mesiac. V aplikácii stačí prijať poslednú dávku. „Zdroje razení“ pri tejto kombinácii nastavte na klienta **aj** aplikáciu.
+- Poslanie sa ponúkne aj po zmene v editore dochádzky (oprava dňa, dovolenka, PN), najviac raz za deň, a po znovuotvorení mesiaca.
 - Potvrdenie sa samostatným súborom posiela, len keď neodíde dávka.
 - **Oprava 2.32.0:** ponuka pri otvorení sa neukázala, keď bol zamknutý import zo starého systému.
 - Pravidlá prijatia, obsah dávky ani výpočet sa nemenia. **V Accesse neoverené.**

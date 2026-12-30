@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -67,7 +67,7 @@ Znova:
     strSub = CurrentProject.Path & "\davka_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)
     ' najdôležitejšie je na začiatku (hlavička) a na konci (počty a výsledok)
-    If Len(strRep) > 900 Then strRep = Left$(strRep, 300) & vbCrLf & "..." & vbCrLf & Mid$(strRep, Len(strRep) - 500)
+    If Len(strRep) > 900 Then strRep = Left$(strRep, 150) & vbCrLf & "..." & vbCrLf & Mid$(strRep, Len(strRep) - 699)
     MsgBox strRep & vbCrLf & "Celý report: " & strSub & IIf(strStav = "PROCESSED" Or strStav = "UZ_BOLA", vbCrLf & vbCrLf & "Súbor dávky už netreba. Zmažte ho, sú v ňom osobné čísla a časy.", ""), _
            IIf(strStav = "PROCESSED" Or strStav = "POTVRDENIA" Or strStav = "UZ_BOLA" Or strStav = "SUPERSEDED", vbInformation, vbExclamation), NADPIS
     If Len(strKod) > 0 Then Call InputBox("Kód potvrdenia pre aplikáciu. Netreba ho, ak vytvoríte dávku alebo súbor s potvrdeniami. Inak ho skopírujte a zadajte v aplikácii (Správa, Prenos s HR).", NADPIS, strKod)
@@ -101,7 +101,7 @@ Private Function VytvorUI() As Boolean
     DoCmd.Hourglass True
     bNast = mod_28_Davky.TrebaNastavenia()
     DoCmd.Hourglass False
-    odp = MsgBox(IIf(bNast, "Nastavenia (pravidlá, prerušenia, plány zmien) sa od poslednej spracovanej dávky zmenili, alebo sa ešte dávkou neposlali.", "Nastavenia sa od poslednej spracovanej dávky nezmenili.") & _
+    odp = MsgBox(IIf(bNast, "Nastavenia (pravidlá, prerušenia, plány zmien) sa od poslednej spracovanej dávky zmenili, alebo sa nevie, či ich server má.", "Nastavenia sa od poslednej spracovanej dávky nezmenili.") & _
                  vbCrLf & vbCrLf & "Pridať ich do dávky?", vbQuestion + vbYesNoCancel + IIf(bNast, vbDefaultButton1, vbDefaultButton2), NADPIS)
     If odp = vbCancel Then Exit Function
     DoCmd.Hourglass True

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -859,8 +859,6 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     bZapis = True
     If SpracujObsah(db, strH, rep, lNove, lZname, lCaka, lChyb) Then
         strVys = "PROCESSED": strDov = "-"
-        rep = rep & "Nové záznamy: " & lNove & ", už známe: " & lZname & ", čakajú (uzavretý mesiac): " & lCaka & ", s chybou: " & lChyb & vbCrLf
-        If lChyb > 0 Then rep = rep & "SKONTROLUJTE záznamy s chybou (tabuľka TerminalInbox, stav CHYBA; napríklad neznáme osobné číslo)." & vbCrLf
         If lNove > 0 Then rep = rep & "Prepočítajte dotknuté mesiace (karta 6)." & vbCrLf
     Else
         strVys = "REJECTED": strDov = "INTERNAL"
@@ -923,7 +921,7 @@ End Function
 ' Počty hovoria o stave po dávke: čakajúce a chybné sú aj tie, čo prišli skôr a stále nie sú v dochádzke.
 Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String, ByRef rep As String, ByRef lNove As Long, ByRef lZname As Long, ByRef lCaka As Long, ByRef lChyb As Long) As Boolean
     Dim v As Variant, strN As String, strR As String, i As Long, strVzn As String, n1 As Long, n2 As Long, n3 As Long, lMaxI As Long, lMaxZ As Long
-    Dim lM As Long, strObd As String, lCakaN As Long, lChybN As Long, lStare As Long
+    Dim lM As Long, strObd As String, lCakaN As Long, lChybN As Long, lStare As Long, lVSubore As Long, lFronta As Long, lStrat As Long
     Call mod_12_TerminalPriprava.ZabezpecTabulky(db)
     lMaxI = CLng(Nz(DMax("ID", "TerminalInbox"), 0))
     If mod_00_Common.TabulkaExistujeDB(db, "TerminalZneplatnenia") Then lMaxZ = CLng(Nz(DMax("ID", "TerminalZneplatnenia"), 0))
@@ -943,7 +941,7 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
                     SysCmd acSysCmdClearStatus
                     Exit Function
                 End If
-                lNove = lNove + n1: lZname = lZname + n2: lChyb = lChyb + n3
+                lNove = lNove + n1: lZname = lZname + n2: lVSubore = lVSubore + n3
                 If i = 1 Then
                     ' razenia mesiaca prijaté skôr, ktoré v dochádzke stále nie sú
                     lM = MesiacSuboru(strN)
@@ -952,7 +950,10 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
                     lStare = DCount("*", "TerminalInbox", "Stav = 'UZAVRETY'" & strObd)
                     lCaka = lCaka + lStare: lZname = lZname - lStare
                     lStare = DCount("*", "TerminalInbox", "Stav = 'CHYBA'" & strObd)
-                    lChyb = lChyb + lStare: lZname = lZname - lStare
+                    lFronta = lFronta + lStare: lZname = lZname - lStare
+                    ' prijaté a prenesené, ale z dochádzky zmizli (niekto ich zmazal alebo prepísal)
+                    lStare = mod_12_TerminalPriprava.PocetStratenych(db, lM \ 100, lM Mod 100, "", lMaxI)
+                    lStrat = lStrat + lStare: lZname = lZname - lStare
                 End If
             End If
         Next v
@@ -963,12 +964,22 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
     If mod_00_Common.TabulkaExistujeDB(db, "TerminalZneplatnenia") Then
         lCakaN = lCakaN + DCount("*", "TerminalZneplatnenia", "Stav IN ('CAKA','UZAVRETY') AND ID > " & lMaxZ)
         lChybN = lChybN + DCount("*", "TerminalZneplatnenia", "Stav = 'NEZHODA' AND ID > " & lMaxZ)
+        ' aj staršie zneplatnenia, ktoré sa stále nepoužili
+        lStare = DCount("*", "TerminalZneplatnenia", "Stav IN ('CAKA','UZAVRETY') AND ID <= " & lMaxZ)
+        lCaka = lCaka + lStare: lZname = lZname - lStare
+        lStare = DCount("*", "TerminalZneplatnenia", "Stav = 'NEZHODA' AND ID <= " & lMaxZ)
+        lFronta = lFronta + lStare: lZname = lZname - lStare
     End If
     lNove = lNove - lCakaN - lChybN
-    lCaka = lCaka + lCakaN: lChyb = lChyb + lChybN
+    lCaka = lCaka + lCakaN: lFronta = lFronta + lChybN
+    lChyb = lVSubore + lFronta + lStrat
     If lNove < 0 Then lNove = 0
     If lZname < 0 Then lZname = 0
-    rep = rep & vbCrLf
+    rep = rep & vbCrLf & "Nové záznamy: " & lNove & ", už známe: " & lZname & ", čakajú: " & lCaka & ", s chybou: " & lChyb & vbCrLf
+    If lCaka > 0 Then rep = rep & "Čakajú záznamy z uzavretého mesiaca alebo zneplatnenia, ktoré ešte nemajú svoje razenie (tabuľky TerminalInbox a TerminalZneplatnenia)." & vbCrLf
+    If lFronta > 0 Then rep = rep & "SKONTROLUJTE " & lFronta & " záznamov vo fronte (TerminalInbox stav CHYBA, TerminalZneplatnenia stav NEZHODA)." & vbCrLf
+    If lVSubore > 0 Then rep = rep & "SKONTROLUJTE " & lVSubore & " razení, ktoré sa neprijali vôbec, napríklad pre neznámy kód (riadky s chybou v celom reporte)." & vbCrLf
+    If lStrat > 0 Then rep = rep & "SKONTROLUJTE " & lStrat & " razení, ktoré už boli prijaté, ale v dochádzke chýbajú. Zoznam je v kontrole pred uzávierkou." & vbCrLf
     SpracujObsah = True
 End Function
 
@@ -1023,9 +1034,11 @@ Private Sub ZnizD(ByRef l As Long, ByVal v As Variant)
     If Not IsNull(v) Then Call Zniz(l, Year(CDate(v)) * 12 + Month(CDate(v)))
 End Sub
 
-' Číslo poslednej verzie nastavení, ktorú server spracoval; 0 = žiadna
+' Číslo poslednej verzie nastavení, ktorú server spracoval; 0 = žiadna, alebo sa to po obnove niektorej databázy nedá vedieť
 Private Function VerziaNaServeri() As Long
-    VerziaNaServeri = CLng(Nz(DMax("VerziaNastaveni", "DavkyOdoslane", "Vysledok = 'PROCESSED'"), 0))
+    If mod_00_Common.GetNastavenie("DavkyPoslatVsetko", "0") = "1" Then Exit Function
+    VerziaNaServeri = CLng(Nz(DMax("VerziaNastaveni", "DavkyOdoslane", "Vysledok = 'PROCESSED' AND Generacia = " & _
+                      mod_00_Common.SqlText(mod_00_Common.GetNastavenie("DavkyGeneracia", ""))), 0))
 End Function
 
 ' Zmenili sa nastavenia (pravidlá, prerušenia, plán) od poslednej dávky, ktorú server spracoval?

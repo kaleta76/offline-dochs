@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.11.0
+'@Verzia 1.11.1
 Option Compare Database
 Option Explicit
 
@@ -36,6 +36,7 @@ Private Const DOVOD_VYRADENY As String = "zamestnanec je ku dňu razenia vyraden
 '                                                na kontrolu (vloží sa ako doteraz).
 ' - ZdrojeMesiaca / PridajZdroje / PopisZdrojov : Odkiaľ sa od ktorého mesiaca razí (nastavenie ZdrojeRazeni).
 ' - KontrolaPredUzavierkou(rok, mes, zoznam, n) : Čo má HR skontrolovať pred uzavretím mesiaca (neoverené, front, dni s dvomi zdrojmi).
+' - PocetStratenych(db, rok, mes, oc, maxID)   : Prijaté razenia, ktoré už v DochadzkaImport nie sú (zmazané alebo prepísané).
 ' - GenerujKonfiguraciuJSON(rok)               : JSON konfigurácia (kódy, pravidlá, sviatky) bez osobných údajov.
 ' - VytvorVerziuKonfiguracie(autor, json)      : Uloží novú verziu konfigurácie (v2; hotový JSON možno odovzdať); vráti jej číslo (0 = bez zmeny).
 ' - ExportujKonfiguraciuDoSuboru(priecinok)    : Uloží aktuálnu konfiguráciu s plánom do dochs_config.json; "" pri chybe.
@@ -271,6 +272,14 @@ Private Function PocetSql(ByRef db As DAO.Database, ByVal strSQL As String) As L
     rs.Close
 End Function
 
+' Razenia mesiaca, ktoré sa preniesli do dochádzky (stav SPRACOVANE), ale ich riadok tam už nie je. Neplatný riadok sa ráta ako prítomný.
+' strOC = "" všetci zamestnanci; lMaxID > 0 = len záznamy po toto ID.
+Public Function PocetStratenych(ByRef db As DAO.Database, ByVal lRok As Long, ByVal lMes As Long, ByVal strOC As String, Optional ByVal lMaxID As Long = 0) As Long
+    PocetStratenych = PocetSql(db, "SELECT COUNT(*) FROM TerminalInbox AS T LEFT JOIN DochadzkaImport AS D ON T.ExterneID = D.ExterneID WHERE D.ID Is Null AND T.Stav = 'SPRACOVANE' " & _
+        "AND Len(T.ExterneID) > 0 AND T.CasRazenia >= " & mod_00_Common.SqlDatum(DateSerial(lRok, lMes, 1)) & " AND T.CasRazenia < " & mod_00_Common.SqlDatum(DateSerial(lRok, lMes + 1, 1)) & _
+        IIf(Len(strOC) > 0, " AND T.OsobneCislo = " & mod_00_Common.SqlText(strOC), "") & IIf(lMaxID > 0, " AND T.ID <= " & lMaxID & " AND Left(T.ExterneID, 3) <> 'KL-'", "") & ";")
+End Function
+
 '-------------------------------------------------------------------------------
 ' Čo treba skontrolovať pred uzavretím mesiaca. vZoznam = pole osobných čísel. nPoloziek = počet vecí na kontrolu (0 = nič).
 ' Neuzavretie nevynucuje; potvrdenie vyžaduje okno uzávierky (mod_UI_Uzavierka). Text neobsahuje mená.
@@ -328,6 +337,11 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
         If n > 0 Then
             nPoloziek = nPoloziek + n
             strOs = strOs & "  razenia, ktoré sa nedostali do dochádzky: " & n & " (tabuľka TerminalInbox, stav CHYBA alebo NOVE)" & vbCrLf
+        End If
+        n = PocetStratenych(db, lRok, lMes, strOC)
+        If n > 0 Then
+            nPoloziek = nPoloziek + n
+            strOs = strOs & "  prijaté razenia, ktoré v dochádzke chýbajú (zmazané alebo prepísané): " & n & " (tabuľka TerminalInbox, stav SPRACOVANE)" & vbCrLf
         End If
         n = mod_22_KlientRazenia.PocetOdmietnutych(db, lRok, lMes, strOC)
         If n > 0 Then

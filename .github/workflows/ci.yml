@@ -67,6 +67,10 @@ jobs:
           for f in contract/examples/batch_*.dochs; do python3 -I contract/tools/verify_batch.py "$f" || exit 1; done
       - name: Testy overovača dávok
         run: python3 -I contract/tools/test_verify_batch.py
+      - name: Zlatý šifrovaný obal a kľúč (kontrakt 1.11.0)
+        run: |
+          node contract/tools/envelope.mjs kluc contract/examples/key_srv_example.dochsk
+          node contract/tools/envelope.mjs over contract/examples/envelope_srv_hr_example.dochsx contract/examples/key_srv_example.dochsk
       - name: Kontrola balíka Access (kontrolné súčty modulov, verzie, zakázané súbory)
         run: python3 -I tools/over_access_balik.py
       - name: Testy kontroly balíka Access

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Pomocnik"
-'@Verzia 1.2.9
+'@Verzia 1.2.10
 Option Compare Database
 Option Explicit
 
@@ -34,7 +34,7 @@ Option Explicit
 '===============================================================================
 
 ' Musí sa rovnať verzii modulu mod_UI_PomocnikTexty, inak sa nové texty do existujúcej databázy nezapíšu (stráži tools/kontrola_vba.py).
-Public Const POMOCNIK_VERZIA As String = "1.6.8"
+Public Const POMOCNIK_VERZIA As String = "1.6.9"
 Private Const FRM_POM As String = "frmPomocnik"
 Private Const FRM_KON As String = "frmHlavnaKonzola"
 Private Const VERZIA_FORMULARA As String = "1.3"

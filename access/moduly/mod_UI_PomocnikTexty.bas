@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.8
+'@Verzia 1.6.9
 Option Compare Database
 Option Explicit
 
@@ -204,6 +204,7 @@ Private Sub SeedAD()
     Riadok "KROK", "Kontajner (OU)", "Pole Kontajner je nepovinné. Zadajte ho, ak chcete čítať len časť domény, napríklad OU=Zamestnanci,DC=firma,DC=local. Prázdne pole = celá doména."
     Riadok "KROK", "Synchronizovať existujúcich", "Tlačidlo SYNCHRONIZOVAŤ EXISTUJÚCICH ZAMESTNANCOV S AD doplní údaje len zamestnancom, ktorí už sú v databáze (po importe na karte 1)."
     Riadok "MOZNOST", "Načítať z domény", "Tlačidlo NAČÍTAŤ ZAMESTNANCOV Z DOMÉNY pridá aj nových zamestnancov, ktorí majú v AD osobné číslo. Hodí sa, ak nemáte export z Ordata alebo chcete doplniť nových."
+    Riadok "MOZNOST", "Top manažér", "Ak vyplníte prihlasovacie meno top manažéra, NAČÍTAŤ ZAMESTNANCOV Z DOMÉNY pridá len aktívne účty jeho podriadených na všetkých úrovniach. Najprv ukáže počty a zapíše celú štruktúru do súboru ad-struktura.txt vedľa databázy; uvidíte v nej aj účty bez osobného čísla. Top manažér sa nepridá."
     Riadok "MOZNOST", "Prepočítať hierarchiu", "Tlačidlo Prepočítať hierarchiu a roly vedúcich znova určí vedúcich z väzieb nadriadený {-} podriadený. Ručne nastavené roly (napríklad ADMIN) sa nemenia."
     Riadok "TIP", "Kedy sa karta zobrazí", "Karta sa zobrazí sama len vtedy, keď počítač vidí doménu. Bez domény ju môžete trvalo zapnúť alebo skryť na karte 8 (Karta Active Directory: automaticky / vždy / nikdy)."
     Riadok "TIP", "Stav synchronizácie", "Riadok pod tlačidlami ukazuje počet zamestnancov, počet s nadriadeným a počet vedúcich. Podľa neho poznáte, či synchronizácia zabrala."

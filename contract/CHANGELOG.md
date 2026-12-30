@@ -106,3 +106,10 @@
 * Tvar je riadková hlavička a bajty súborov (nie JSON ani ZIP), aby ho Access prečítal bez ďalšieho programu.
 * Terminál ani Access dávky zatiaľ nevytvárajú ani neprijímajú, je to samostatná práca. Prenos jednotlivých súborov platí ďalej. Šifrovanie a podpis v tejto verzii nie sú.
 * Pred prvým použitím treba: kiosk hlási počet čakajúcich razení, Access prijme prázdny mesiac (`rows=0`).
+
+## 1.11.0 – 2026-12-30 (doplnok, doterajšie súbory ani dávka `.dochs` sa nemenia)
+* Šifrovaný a podpísaný obal `prenos_*.dochsx` okolo celého súboru `.dochs` a súbor s verejným kľúčom `*.dochsk` (AES-256-GCM, RSA 3072 OAEP a PSS so SHA-256). Pravidlá sú v `README.md`.
+* Obal má 1 až 5 príjemcov, aby dávku z aplikácie otvoril každý človek v HR vlastným kľúčom.
+* Po zapnutí šifrovania sa nešifrovaná dávka odmietne aj pri ručnom prenose. Kým nie je zapnuté, nič sa nemení.
+* Referencia `tools/envelope.mjs`, zlaté súbory `examples/envelope_srv_hr_example.dochsx` a `examples/key_srv_example.dochsk`, testy `tests/envelope.contract.test.ts`.
+* Schválené vlastníkom repozitára 30. 12. 2026. Aplikácia ani Access obal zatiaľ nevedia, pribudne samostatnými balíkmi.

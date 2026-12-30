@@ -363,5 +363,55 @@ Rozhoduje čas vzniku, nie čas prijatia. Razenia, ktoré ostali v mobile bez si
 Access pri uzávierke bez záverečnej dávky **upozorní a vyžiada dôvod**, ktorý uloží k uzávierke; uzávierku nezastaví.
 
 ### Ochrana mimo priameho spojenia
-Obal **nie je šifrovaný ani podpísaný**. Obsahuje osobné čísla, časy a dni neprítomnosti pre chorobu, preto sa bez šifrovania smie prenášať len ručne cez prihlásenú aplikáciu a po použití sa zmaže.
-Šifrovanie a podpis pre ostatné cesty budú samostatnou vrstvou okolo celého súboru `.dochs`; SHA-256 v potvrdení ostane z nezašifrovaného súboru.
+Samotný súbor `.dochs` **nie je šifrovaný ani podpísaný**. Obsahuje osobné čísla, časy a dni neprítomnosti pre chorobu, preto sa bez šifrovania smie prenášať len ručne cez prihlásenú aplikáciu a po použití sa zmaže.
+Pre ostatné cesty je šifrovaný obal `.dochsx` (ďalšia kapitola). SHA-256 v potvrdení je vždy z nezašifrovaného súboru `.dochs`.
+
+## Šifrovaný obal `prenos_*.dochsx` a kľúče `*.dochsk` (kontrakt 1.11.0)
+Vrstva okolo **celého** súboru `.dochs` (dávka aj samostatné potvrdenie), ktorý sa nemení. Zmení sa len to, že ho prečíta iba druhá strana a podvrhnutý alebo zmenený súbor sa odmietne.
+Referencia `tools/envelope.mjs`, zlaté súbory `examples/envelope_srv_hr_example.dochsx` a `examples/key_srv_example.dochsk`, testy `tests/envelope.contract.test.ts`. Súkromné kľúče k zlatým súborom neexistujú, dá sa na nich overiť tvar a podpis, nie obsah.
+
+**Zapnutie.** Kým strany nemajú vymenené kľúče, platí doterajšie správanie. Po zapnutí šifrovania prijímateľ nešifrovaný `.dochs` **odmietne, aj pri ručnom prenose**. Zapnutie sa nedá zrušiť obsahom prijatého súboru, len zásahom správcu.
+
+### Kľúče
+* Každá strana má dva páry RSA 3072 s exponentom 65537: na podpis a na šifrovanie. Páry sa nesmú zamieňať.
+* Server má jeden podpisový a jeden šifrovací pár. Každý človek v HR má vlastné (1 až 5 na inštanciu), súkromná časť ostáva v jeho účte Windows a nedá sa vyviezť. Server šifruje pre **všetkých** platných príjemcov inštancie, HR podpisuje ten, kto súbor vytvoril.
+* Označenie kľúča je SHA-256 z jeho verejnej časti v tvare SPKI (DER), malými písmenami hex.
+* Súkromný kľúč nepatrí do databázy, zálohy databázy, repozitára ani do súboru na prenos. Po strate sa strana spáruje znova a nevybavené dávky sa pošlú nanovo.
+* Zrušený kľúč sa zo zoznamu odstráni a ďalšie obaly sa preň nešifrujú. Čo už bolo preň zašifrované, sa odvolať nedá.
+
+### Súbor s verejným kľúčom
+Riadky ASCII ukončené `LF`, presne v tomto poradí: `#DOCHS-KLUC;1`, `organization_id`, `side` (`SRV` alebo `HR`), `stream`, `created_at` (UTC), `sign_key` a `enc_key` (SPKI v base64), `signature`.
+`signature` je podpis všetkých bajtov pred týmto riadkom podpisovým kľúčom zo súboru. Dokazuje len to, že kľúče patria k sebe.
+
+**Odtlačok na porovnanie človekom.** SHA-256 textu `DOCHS-KLUC|1|<organization_id>|<side>|<stream>|<sign_key>|<enc_key>`; z prvých 16 bajtov sa z každého vezme zvyšok po delení 32 a znak z `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, zápis `XXXX-XXXX-XXXX-XXXX`.
+Kľúč sa smie označiť za dôveryhodný, až keď človek porovná odtlačok s obrazovkou druhej strany **inou cestou**, než prišiel súbor (osobne alebo telefónom). Súbor ani jeho podpis dôveru sám nezakladá.
+
+### Tvar obalu
+Hlavička sú riadky ASCII ukončené `LF`, najviac 8 kB, presne v tomto poradí; za ňou sú bajty šifrovaného obsahu.
+
+| riadok | význam |
+|---|---|
+| `#DOCHS-OBAL;1` | verzia obalu; inú verziu prijímateľ odmietne |
+| `envelope_id` | náhodné uuid obalu, s číslom dávky nesúvisí |
+| `organization_id`, `stream`, `direction` | ako v dávke vnútri |
+| `signer` | označenie podpisového kľúča odosielateľa |
+| `recipient` | `označenie šifrovacieho kľúča;zašifrovaný kľúč obsahu v base64`, 1 až 5 riadkov zoradených podľa označenia, každé raz |
+| `nonce` | 12 náhodných bajtov, hex |
+| `size` | veľkosť nešifrovaného súboru, najviac 50 MB |
+| `signature` | podpis, base64; posledný riadok hlavičky |
+
+* **Obsah:** AES-256-GCM, kľúč obsahu je 32 náhodných bajtov a pre každý obal nový, značka 16 bajtov na konci. Dodatočne overované údaje (AAD) sú všetky bajty hlavičky pred riadkom `signature`.
+* **Kľúč obsahu:** RSA-OAEP so SHA-256 (aj MGF1), bez štítku.
+* **Podpis:** RSA-PSS so SHA-256 (aj MGF1), soľ 32 bajtov, nad bajtmi hlavičky pred riadkom `signature`, za ktorými nasleduje šifrovaný obsah so značkou.
+* Base64 je štandardný s doplnením a len v kanonickom zápise. Názov súboru `prenos_<prvých 8 znakov envelope_id>.dochsx` je len pomôcka a neprezrádza smer ani poradie.
+
+### Prijatie
+1. Overí sa tvar a to, že `signer` je dôveryhodný kľúč druhej strany pre túto organizáciu, inštanciu a smer.
+2. Overí sa podpis. **Až potom** sa niečo dešifruje.
+3. Dešifruje sa kľúč obsahu a obsah; `organization_id`, `stream` a `direction` vnútri sa musia rovnať obalu.
+4. Ďalej platia pravidlá pre `.dochs` vrátane poradia a opakovania. Opakované poslanie tej istej dávky môže mať iný obal, vnútorný súbor je bajtovo ten istý.
+
+Pri chybe v krokoch 1 až 3 sa nepoužije nič a potvrdenie nevznikne, lebo číslu dávky sa nedá veriť; človek dostane správu, odosielateľa upozorní lehota.
+
+### Čo obal nezaručí
+Zmazanie alebo zdržanie súboru (zistí to lehota potvrdenia), utajenie toho, že a kedy sa niečo posiela, a ochranu pred napadnutým počítačom HR alebo serverom. Ručný kód potvrdenia chráni aj naďalej len pred omylom.

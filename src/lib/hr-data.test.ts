@@ -160,6 +160,28 @@ describe("údaje z HR: príkazy na nadčas", () => {
     // null = rozhoduje HR
     expect(view(hr(["2026-11-04"]), late, base.version, null).overtimeMin).toBe(330);
   });
+  it("príchod a nadčas v tej istej minúte rozhoduje číslo razenia, nie poradie z databázy", () => {
+    // sobota 7. 11., nález 30. 12. 2026: výkaz 8:00 nadčas, súbor s hodinami 6:30 bežnej práce
+    const sat = [
+      punch(1, "WORK", "IN", at(7, 5)),
+      punch(2, "PRER3", "OUT", at(7, 5)),
+      punch(3, "WORK", "OUT", at(7, 13)),
+    ];
+    for (const order of [
+      [0, 1, 2],
+      [1, 0, 2],
+      [2, 1, 0],
+    ]) {
+      const m = view(
+        null,
+        order.map((n) => sat[n]!),
+        base.version,
+        ["2026-11-07"],
+      );
+      expect(m.byCode).toEqual({ PRER3: 480 });
+      expect(m.overtimeMin).toBe(480);
+    }
+  });
   it("mesiac bez nadčasu o príkazoch nič nepíše", () => {
     const m = view(hr(["2026-11-04"]), work(1, 4));
     expect(day(m, 4).overtimeNote).toBeNull();

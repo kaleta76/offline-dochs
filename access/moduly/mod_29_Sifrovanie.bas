@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_29_Sifrovanie"
-'@Verzia 1.0.0
+'@Verzia 1.1.0
 Option Compare Binary
 Option Explicit
 
@@ -78,6 +78,7 @@ Private Declare PtrSafe Function BCryptFinishHash Lib "bcrypt" (ByVal hHash As L
 Private Declare PtrSafe Function BCryptDestroyHash Lib "bcrypt" (ByVal hHash As LongPtr) As Long
 
 Private mSprava As String
+Private mVadny As Boolean
 
 Public Function SpravaSifry() As String
     SpravaSifry = mSprava
@@ -686,15 +687,22 @@ Public Function JeObal(ByRef b() As Byte, ByVal lN As Long) As Boolean
     JeObal = True
 End Function
 
+' True = posledný obal je poškodený alebo zmenený, takže sa neotvorí ani neskôr (na rozdiel od chýbajúceho alebo iného kľúča)
+Public Function ObalJeVadny() As Boolean
+    ObalJeVadny = mVadny
+End Function
+
 ' Overí a otvorí obal zo servera. True: v b je dávka .dochs a v lN jej dĺžka. False: dôvod v strChyba, b sa nesmie použiť.
 Public Function OtvorObal(ByRef b() As Byte, ByRef lN As Long, ByRef strChyba As String) As Boolean
     Dim strH As String, podp() As Byte, lT As Long, strP As String, strS As String, strO As String, h() As Byte, s() As Byte, hE As LongPtr, e() As Byte
     Dim q As Long, strMoj As String, ck() As Byte, kl() As Byte, cek() As Byte, nonce() As Byte, telo() As Byte, aad() As Byte, ox As TOaep, strA As String, n As Long, st As Long
     On Error GoTo Chyba
+    mVadny = True
     Rozdel b, lN, strH, podp, lT
     strChyba = ChybaObalu(strH)
-    If Len(strChyba) > 0 Then Exit Function
+    If Len(strChyba) > 0 Then mVadny = (strChyba = POSKODENY): Exit Function
     If lN - lT <> CLng(Pole(strH, "size")) + 16 Then strChyba = POSKODENY: Exit Function
+    mVadny = False
     If Pole(strH, "direction") <> "SRV_HR" Then strChyba = "Toto je dávka z HR Accessu pre aplikáciu. Nahrajte ju v aplikácii (Správa, Prenos s HR).": Exit Function
     If Not KlucServera(strP, strS, strO) Then strChyba = "Dávka je zašifrovaná, ale kľúč aplikácie tu nie je načítaný (Prenos dávkami, 6 = šifrovanie).": Exit Function
     If Pole(strH, "organization_id") <> Org() Or Pole(strH, "stream") <> Inst() Then strChyba = "Dávka patrí inej organizácii alebo inej databáze HR. Nič sa nepoužilo.": Exit Function
@@ -703,7 +711,7 @@ Public Function OtvorObal(ByRef b() As Byte, ByRef lN As Long, ByRef strChyba As
     End If
     h = Sha(VarPtr(b(0)), Len(strH), VarPtr(b(lT)), lN - lT)
     s = ZB64(strP)
-    If Not PodpisSedi(s, h, podp) Then strChyba = "Podpis dávky nesedí. Súbor sa cestou poškodil alebo ho niekto zmenil. Nič sa nepoužilo.": Exit Function
+    If Not PodpisSedi(s, h, podp) Then mVadny = True: strChyba = "Podpis dávky nesedí. Súbor sa cestou poškodil alebo ho niekto zmenil. Nič sa nepoužilo.": Exit Function
 
     hE = OtvorKluc(MenoKluca("SIFRA"))
     If hE = 0 Then strChyba = "Na tomto počítači nemáte svoj kľúč, dávka sa nedá otvoriť (Prenos dávkami, 6 = šifrovanie).": Exit Function
@@ -720,7 +728,7 @@ Public Function OtvorObal(ByRef b() As Byte, ByRef lN As Long, ByRef strChyba As
     strA = "SHA256": ox.pAlg = StrPtr(strA)
     st = NCryptDecrypt(hE, VarPtr(ck(0)), 384, VarPtr(ox), VarPtr(kl(0)), 384, n, VYPLN_OAEP)
     Call NCryptFreeObject(hE)
-    If st <> 0 Or n <> 32 Then strChyba = POSKODENY: Exit Function
+    If st <> 0 Or n <> 32 Then mVadny = True: strChyba = POSKODENY: Exit Function
     sifMove VarPtr(cek(0)), VarPtr(kl(0)), 32
     ReDim telo(0 To lN - lT - 1)
     sifMove VarPtr(telo(0)), VarPtr(b(lT)), lN - lT

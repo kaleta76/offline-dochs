@@ -1,5 +1,13 @@
 # Dochádzka – zmeny
 
+## Balík 2.35.1
+**Poškodená dávka už nezastaví prenos** (nálezy zo skúšky 2.35.0).
+- Súbor, ktorý sa cestou poškodil alebo zmenil, sa odloží do `prijate\nepouzite` a spracujú sa ďalšie. Súbor, ktorý sa zatiaľ nedá otvoriť (chýba kľúč, je pre iný kľúč), ostane na mieste a ďalšie tiež nezdrží.
+- **Jedno okno so súhrnom** aj pri viacerých súboroch. Povie počty, mesiace na prepočet a všetko, čo treba skontrolovať, aj s dňami (najviac päť, zvyšok v `davka_report.txt`).
+- **Prenos dávkami:** po Nie na čakajúce veci sa otvorí ponuka (kód potvrdenia, šifrovanie, priečinok).
+- Otázka na opakované poslanie sa nezobrazí, kým je na ceste novšia dávka. Na dlho nepotvrdené dávky upozorní denný súhrn.
+- Pravidlá prijatia, obsah dávky ani výpočet sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.35.0
 **Oprava urobená v HR sa v aplikácii ukáže po najbližšej dávke, nie až po uzávierke** (kontrakt 1.12.0).
 - Deň upravený v editore dochádzky ide do aplikácie celý: všetky platné razenia bez ohľadu na pôvod, čísla dňa a zrušené razenia. Po tlačidle Pôvodný deň sa v aplikácii vráti pôvodný stav. Kto a prečo deň zmenil, sa neposiela.

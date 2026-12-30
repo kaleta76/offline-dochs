@@ -7,9 +7,11 @@ const m = vi.hoisted(() => ({
   owned: false,
   codesError: null as { message: string } | null,
   blob: null as Blob | null,
+  exempt: [] as { id: string; from: string; to: string | null }[],
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: async () => ({ data: m.exempt, error: null }),
     from: () => ({
       select: () => ({
         order: async () => ({
@@ -63,6 +65,7 @@ beforeEach(() => {
   m.owned = false;
   m.codesError = null;
   m.blob = null;
+  m.exempt = [];
   URL.createObjectURL = (b) => {
     m.blob = b as Blob;
     return "blob:x";
@@ -99,6 +102,21 @@ describe("Hodiny za mesiac (.xlsx)", () => {
     show();
     expect(await screen.findByText(/Záväzné sú čísla v HR Accesse/)).toBeTruthy();
   });
+  it("kto neeviduje dochádzku, v súbore nie je a jeho číslo sa nekontroluje", async () => {
+    m.exempt = [{ id: "a", from: "2020-01-01", to: null }];
+    show("");
+    click();
+    await waitFor(() => expect(m.blob).not.toBeNull());
+    const bytes = await new Promise<ArrayBuffer>((done) => {
+      const r = new FileReader();
+      r.onload = () => done(r.result as ArrayBuffer);
+      r.readAsArrayBuffer(m.blob!);
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    expect(wb.worksheets[0]?.rowCount).toBe(1);
+  });
+
   it("bez osobného čísla alebo číselníka súbor nevznikne", async () => {
     show("");
     click();

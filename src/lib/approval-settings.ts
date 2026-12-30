@@ -78,6 +78,11 @@ export const EXCEPTION_KINDS = [
   "void_approved",
   "void_rejected",
   "punch.device_confirmed",
+  "absence.approved",
+  "absence.rejected",
+  "absence.cancel_approved",
+  "absence.cancel_rejected",
+  "absence.acknowledged",
 ] as const;
 export type ExceptionKind = (typeof EXCEPTION_KINDS)[number] | "other";
 
@@ -131,6 +136,11 @@ const KIND_TEXT: Record<ExceptionKind, string> = {
   void_approved: "Zneplatnenie schválené",
   void_rejected: "Zneplatnenie zamietnuté",
   "punch.device_confirmed": "Neoverené razenie potvrdené",
+  "absence.approved": "Neprítomnosť schválená",
+  "absence.rejected": "Neprítomnosť zamietnutá",
+  "absence.cancel_approved": "Zrušenie neprítomnosti schválené",
+  "absence.cancel_rejected": "Zrušenie neprítomnosti zamietnuté",
+  "absence.acknowledged": "Neprítomnosť vzatá na vedomie",
   other: "Iné rozhodnutie",
 };
 
@@ -142,6 +152,7 @@ const BASIS_TEXT: Record<string, string> = {
   deputy: "zástupca",
   admin: "správca",
   admin_fallback: "správca ako záloha",
+  self: "schválil sám sebe",
 };
 
 export const describeBasis = (basis: string): string => BASIS_TEXT[basis] ?? "iný základ";

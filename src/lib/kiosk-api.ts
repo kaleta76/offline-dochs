@@ -80,6 +80,8 @@ export type KioskTap =
       lastPunch: KioskLastPunch | null;
       /** Má držiteľ karty kiosk PIN? null = server to nepovedal (starší server, migrácia 0027 chýba). */
       hasPin: boolean | null;
+      /** Účet neeviduje dochádzku (migrácia 0050), na kiosku len schvaľuje. */
+      noAttendance?: true;
     }
   | { known: false; claimCode: string; expiresAt: string };
 
@@ -298,6 +300,7 @@ export function parseTap(data: unknown): KioskTap | null {
       known: true,
       sapId,
       lastPunch,
+      ...(data["attendance"] === false ? { noAttendance: true as const } : {}),
       hasPin: typeof rawHasPin === "boolean" ? rawHasPin : null,
     };
   }

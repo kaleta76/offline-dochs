@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { z } from "zod";
 import { MonthPicker } from "@/components/MonthTable";
 import { SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadMonth, MONTHS } from "@/lib/month";
 import { personnelNumberSchema } from "@/lib/personnel";
 import { loadSettingsForMonth } from "@/lib/settings-model";
+
+const codeMapSchema = z.array(z.object({ code: z.string(), interruption: z.number() }));
 
 interface Person {
   id: string;
@@ -49,6 +52,19 @@ export function HoursExport({
         .order("sort");
       if (codesError) throw new Error("Názvy druhov sa nepodarilo načítať. Skúste to znova.");
       const byCode = new Map((codes ?? []).map((c) => [c.code, c]));
+      // kód z HR alebo doplnený kód má v číselníku namiesto názvu len sám seba; názov má prerušenie v nastaveniach mesiaca
+      const config = (await loadSettingsForMonth({ y: ym.y, m: ym.m })).config;
+      const map = codeMapSchema.safeParse(config["terminal_code_map"]);
+      const named = new Map(
+        (map.success ? map.data : []).map((t) => [
+          t.code,
+          config.interruptions.find((i) => i.code === t.interruption)?.name,
+        ]),
+      );
+      const label = (code: string) => {
+        const name = byCode.get(code)?.name;
+        return (name !== code && name) || named.get(code) || code;
+      };
       const ExcelJS = (await import("exceljs")).default;
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet(`${MONTHS[ym.m - 1]} ${ym.y}`);
@@ -69,7 +85,7 @@ export function HoursExport({
             person: p.sap_id ?? "",
             department: p.department ?? "",
             code: c?.sap_code ?? code,
-            label: c?.name ?? code,
+            label: label(code),
             hours: Math.round((min / 60) * 100) / 100,
             closed: m.hrClosed ? "v HR" : m.closedAt ? "áno" : "NIE",
           });

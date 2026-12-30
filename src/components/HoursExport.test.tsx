@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         order: async () => ({
           data: [
             { code: "WORK", sap_code: "1000", name: "Práca" },
-            { code: "PRER3", sap_code: "PRER3", name: "Nadčas" },
+            { code: "PRER3", sap_code: "PRER3", name: "PRER3" },
           ],
           error: m.codesError,
         }),
@@ -33,7 +33,13 @@ vi.mock("@/lib/month", async (o) => ({
 }));
 vi.mock("@/lib/settings-model", async (o) => ({
   ...(await o<typeof import("@/lib/settings-model")>()),
-  loadSettingsForMonth: async () => ({ ownedByAccess: m.owned }),
+  loadSettingsForMonth: async () => ({
+    ownedByAccess: m.owned,
+    config: {
+      interruptions: [{ code: 3, name: "Nadčas", calc: "COUNTED" }],
+      terminal_code_map: [{ code: "PRER3", interruption: 3 }],
+    },
+  }),
 }));
 import { HoursExport } from "./HoursExport";
 
@@ -70,7 +76,7 @@ afterEach(() => {
 });
 
 describe("Hodiny za mesiac (.xlsx)", () => {
-  it("nadčas je samostatný riadok", async () => {
+  it("nadčas je samostatný riadok s názvom z nastavení", async () => {
     show();
     click();
     await waitFor(() => expect(m.blob).not.toBeNull());

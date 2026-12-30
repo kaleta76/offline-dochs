@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.9.2
+'@Verzia 2.9.3
 Option Compare Database
 Option Explicit
 
@@ -49,6 +49,7 @@ Private Const KLUC_VERZIA_DIALOGU As String = "EditorDlgVerzia"
 Private Const CISLO_NV As Long = 14
 
 Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
+Private mEdCaka As Long                 ' minúta + 1 nadčasu, ktorý začal počas iného prerušenia; o upozornení rozhodne ďalšie razenie (0 = nič)
 Private mUpraveneDni As Object
 
 '-------------------------------------------------------------------------------
@@ -495,6 +496,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
             bWork = False
             bPrer = False
             bVrat = False
+            mEdCaka = 0
             iPrev = d
         End If
         aPoc(d) = aPoc(d) + 1
@@ -503,7 +505,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
             aPlat(d) = aPlat(d) + 1
             lCis = CLng(Nz(rs!CisloPreruseni, 0))
             sSmer = UCase$(Trim$(CStr(Nz(rs!Smer, ""))))
-            Call Ed_KrokStavu(lCis, sSmer, bWork, bPrer, bVrat, aVar(d))
+            Call Ed_KrokStavu(lCis, sSmer, CLng(Nz(rs!Cas, 0)), bWork, bPrer, bVrat, aVar(d))
         End If
         rs.MoveNext
     Loop
@@ -621,7 +623,10 @@ End Sub
 '-------------------------------------------------------------------------------
 ' Kontrola parovania razeni (rovnaka logika prechodov ako vypoctovy motor).
 '-------------------------------------------------------------------------------
-Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork As Boolean, ByRef bPrer As Boolean, ByRef bVrat As Boolean, ByRef strVar As String)
+Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas As Long, ByRef bWork As Boolean, ByRef bPrer As Boolean, ByRef bVrat As Boolean, ByRef strVar As String)
+    ' príchod v minúte nadčasu ukončil predošlé prerušenie, je to v poriadku (rovnako mod_08 SpracujDen, mod_19 SparujRazenia)
+    If mEdCaka > 0 And Not (lCis = 1 And sSmer = "Z" And lCas = mEdCaka - 1) Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
+    mEdCaka = 0
     If lCis = 0 Or (sSmer <> "Z" And sSmer <> "K") Then
         Call Ed_Varuj(strVar, "razenie s neznámym kódom")
     ElseIf lCis = 1 Then
@@ -639,7 +644,9 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork 
         End If
     Else
         If sSmer = "Z" Then
-            If bPrer Then
+            If bPrer And lCis = CISLO_NADCAS And mEdPrer <> CISLO_NADCAS Then
+                mEdCaka = lCas + 1
+            ElseIf bPrer Then
                 Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
             Else
                 bVrat = bWork
@@ -660,6 +667,8 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByRef bWork 
 End Sub
 
 Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByRef strVar As String)
+    If mEdCaka > 0 Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
+    mEdCaka = 0
     If bPrer And Not bCelodenny Then Call Ed_Varuj(strVar, "chýba koniec prerušenia")
     If bWork Then Call Ed_Varuj(strVar, "chýba odchod z práce")
 End Sub
@@ -764,6 +773,7 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
     Set db = CurrentDb
     Set dicKod = Ed_NacitajKody(db)
     lSel = Ed_VybraneID(frm)
+    mEdCaka = 0
 
     Set rs = db.OpenRecordset("SELECT * FROM DochadzkaImport WHERE OsobneCislo = " & Ed_SqlText(strOC) & _
             " AND Datum = " & Ed_SqlDatum(dDen) & " ORDER BY Cas, ID;", dbOpenSnapshot)
@@ -781,7 +791,7 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
         End If
         If bPlat Then
             lPlat = lPlat + 1
-            Call Ed_KrokStavu(lCis, sSmer, bWork, bPrer, bVrat, strVar)
+            Call Ed_KrokStavu(lCis, sSmer, lCas, bWork, bPrer, bVrat, strVar)
         End If
         strZdroj = Ed_ZdrojText(rs)
 

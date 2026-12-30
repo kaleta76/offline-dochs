@@ -1,6 +1,6 @@
 {
-  "balik": "2.29.2",
-  "vytvorene": "2026-12-30 13:46:22",
+  "balik": "2.29.3",
+  "vytvorene": "2026-12-30 14:35:05",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -51,9 +51,9 @@
     },
     "mod_05_UI_AttendanceEditor": {
       "subor": "moduly/mod_05_UI_AttendanceEditor.bas",
-      "verzia": "2.9.2",
-      "sha256": "79a8f48caed67fb44a9a0891a25e72ddffb9be6a41cb414f5fd53731e835afb7",
-      "obsah_sha256": "42cc84e8722d4e422699084f9d7614771d9fcf5df2d44da76d5146d477f0857d"
+      "verzia": "2.9.3",
+      "sha256": "468225dadb9867207be514d21a47395f15e384c565c23b9792439b6b928a7131",
+      "obsah_sha256": "f9841f9238ece1c777d049cbc9ec4b37d5c9909ba252cff5b2ccdaf878b8d394"
     },
     "mod_06_AdminTools": {
       "subor": "moduly/mod_06_AdminTools.bas",

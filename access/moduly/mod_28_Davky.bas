@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -24,6 +24,7 @@ Option Explicit
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - PrijmiDavku(cesta, bZapnut, bNovaGen, stav, kod) : Overí a spracuje súbor zo servera; vráti report.
+' - DovodPrijmu()                             : Kód dôvodu z posledného príjmu (INTERNAL = zápis sa prerušil, súbor treba načítať znova).
 ' - VytvorDavku(priecinok, rok, mes, bKonfig)  : Dávka pre server od zvoleného mesiaca; vráti cestu ("" = chyba, dôvod v SpravaDavky).
 ' - VytvorPotvrdenie(priecinok)                : Samostatný súbor len s potvrdeniami.
 ' - PotvrdKodom(kod)                           : Potvrdenie odoslanej dávky kódom zo servera.
@@ -31,6 +32,7 @@ Option Explicit
 ' - ZmenenyOdMesiaca() / TrebaNastavenia()     : Čo má niesť ďalšia dávka.
 ' - PlatiaDavky(rok, mes) / ChybaZaverecnejDavky(rok, mes) : Pre kontrolu pred uzávierkou.
 ' - PocetNepotvrdenych() / Prehlad()           : Stav prenosu.
+' - CoPoslat()                                 : Čo sa zmenilo od poslednej dávky a aplikácia to má dostať ("" = nič).
 ' - ChybaHlavicky(...), KodPotvrdenia(...), DovodNezaverecnej(...) : Pravidlá kontraktu nad textom hlavičky (tools/test_davky.py).
 '===============================================================================
 
@@ -72,6 +74,11 @@ End Type
 #End If
 
 Private mSprava As String
+Private mDovod As String
+
+Public Function DovodPrijmu() As String
+    DovodPrijmu = mDovod
+End Function
 
 Public Function SpravaDavky() As String
     SpravaDavky = mSprava
@@ -756,7 +763,7 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     Dim strId As String, strGen As String, lSeq As Long, strOrg As String, strSrvGen As String, strVys As String, strDov As String, v As Variant, lTop As Long, bZapis As Boolean
     Dim lNove As Long, lZname As Long, lCaka As Long, lChyb As Long, strInst As String, lOd As Long, bObal As Boolean
     On Error GoTo Chyba
-    strStav = "NEPOUZITA": strKod = ""
+    strStav = "NEPOUZITA": strKod = "": mDovod = ""
     lN = FileLen(strCesta)
     If lN < 200 Then PrijmiDavku = "Súbor nie je dávka z aplikácie (davka_*.dochs).": Exit Function
     If lN > MAX_SUBOR Then PrijmiDavku = "Súbor je väčší než 50 MB.": Exit Function
@@ -884,7 +891,7 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
 Vysledok:
     Call VycistiDocasne
     Call ZapisPrijatu(db, strH, strSha, strVys, strDov, lNove, lZname, lCaka, lChyb)
-    strStav = strVys
+    strStav = strVys: mDovod = strDov
     ' poškodený súbor stačí preniesť znova, kód by správcu len zmiatol
     If strDov <> "DAMAGED" Then strKod = KodPotvrdenia(strId, strSha, strVys)
     Call mod_00_Common.ZapisLog("mod_28_Davky.PrijmiDavku", "INFO", "Dávka č. " & lSeq & " " & Left$(strId, 8) & ": " & strVys & " " & strDov & ", nové " & lNove & ", známe " & lZname & ", čakajú " & lCaka & ", chybné " & lChyb)
@@ -1268,6 +1275,38 @@ Public Function PocetNepotvrdenych() As Long
     Exit Function
 Chyba:
     Call mod_00_Common.ZapisLog("mod_28_Davky.PocetNepotvrdenych", "ERROR", Err.Description)
+End Function
+
+' Uzávierky a príkazy na nadčas novšie než posledná vytvorená dávka. Odmietnutá dávka sa neráta, treba ju nahradiť.
+Public Function CoPoslat() As String
+    Dim db As DAO.Database, v As Variant, strU As String, strP As String, lOd As Long, lDo As Long, strOd As String, s As String
+    On Error GoTo Chyba
+    If mod_00_Common.GetNastavenie("DavkyZapnute", "") <> "A" Then Exit Function
+    Set db = CurrentDb
+    Call ZabezpecTabulky(db)
+    v = DMax("VytvorenaKedy", "DavkyOdoslane", "Vysledok Is Null OR Vysledok <> 'REJECTED'")
+    If IsNull(v) Then
+        strOd = mod_00_Common.GetNastavenie("DavkyOdMesiaca", "")
+        If Len(strOd) <> 7 Then Exit Function
+        strU = "Rok * 12 + Mesiac >= " & (CLng(Left$(strOd, 4)) * 12 + CLng(Right$(strOd, 2)))
+        strP = "DatumOd >= " & mod_00_Common.SqlDatum(DateSerial(CLng(Left$(strOd, 4)), CLng(Right$(strOd, 2)), 1))
+    Else
+        strOd = "#" & Format$(CDate(v), "mm\/dd\/yyyy hh\:nn\:ss") & "#"
+        strU = "UzavrelDna > " & strOd
+        strP = "VytvoreneDna > " & strOd & " OR ZmeneneDna > " & strOd
+    End If
+    If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUzavierka") Then
+        lOd = CLng(Nz(DMin("Rok * 12 + Mesiac", "DochadzkaUzavierka", strU), 0))
+        lDo = CLng(Nz(DMax("Rok * 12 + Mesiac", "DochadzkaUzavierka", strU), 0))
+        If lOd > 0 Then s = "uzávierka " & ((lOd - 1) Mod 12 + 1) & "/" & ((lOd - 1) \ 12) & IIf(lDo > lOd, " až " & ((lDo - 1) Mod 12 + 1) & "/" & ((lDo - 1) \ 12), "")
+    End If
+    If mod_00_Common.TabulkaExistujeDB(db, "NadcasPrikazy") Then
+        If DCount("*", "NadcasPrikazy", strP) > 0 Then s = s & IIf(Len(s) > 0, ", ", "") & "príkazy na nadčas"
+    End If
+    CoPoslat = s
+    Exit Function
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_28_Davky.CoPoslat", "ERROR", Err.Description)
 End Function
 
 Public Function Prehlad() As String

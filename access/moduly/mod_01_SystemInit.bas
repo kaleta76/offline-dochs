@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_01_SystemInit"
-'@Verzia 2.10.2
+'@Verzia 2.10.3
 Option Compare Database
 Option Explicit
 
@@ -40,6 +40,9 @@ Public Function AutoExecStart() As Boolean
 
     ' Úvodné info okno aktívnej karty (napr. postup importu pri prázdnej databáze)
     Call mod_UI_Pomocnik.PomocnikPriStarte
+
+    ' Čo prišlo z aplikácie a čo jej treba poslať (len ak je nastavený priečinok na prenos)
+    Call mod_UI_Davky.DavkyPriStarte
 
     AutoExecStart = True
     Exit Function

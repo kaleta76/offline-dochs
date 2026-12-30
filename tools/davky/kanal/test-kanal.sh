@@ -67,6 +67,8 @@ bash priprav-kanal.sh platnost bez >/dev/null; ps -Pokyn prenes -Strana APP; ove
 cp $K/server.txt $T/zaloha; ssh-keygen -q -t ed25519 -N "" -f $T/iny; echo "[127.0.0.1]:$PORT $(cut -d" " -f1,2 $T/iny.pub)" > $K/server.txt
 cisto; daj $S; ps -Pokyn prenes -Strana APP; over "cudzí server sa odmietne" '[ $kod = 1 ] && [ $(srv) = 0 ] && grep -q "iný kľúč" $T/vystup'; cp $T/zaloha $K/server.txt
 ( exec 9>>$A/odoslat/$S; sleep 0 ); ps -Pokyn stav; over "stav" '[ $kod = 0 ] && grep -q "APP.odoslat: 1" $T/vystup'
+cisto; cp $PRIKLADY/key_srv_example.dochsk $R/odoslat/hr_HR1_ABCD.dochsk; cp $PRIKLADY/batch_hr_srv_example.dochs $R/odoslat/$H; ps -Pokyn prenes -Strana HR
+over "kľúč v odoslat nie je chyba, dávka odíde" '[ $kod = 0 ] && [ "$(ls $R/odoslat)" = hr_HR1_ABCD.dochsk ] && [ "$(ls /srv/dochs-kanal/HR_SRV)" = $H ] && grep -q "odovzdajte ho správcovi" $T/vystup'
 O=$PRIKLADY/envelope_srv_hr_example.dochsx; E=prenos_e0000000.dochsx
 cisto; cp $O $A/odoslat/$E; ps -Pokyn prenes -Strana APP; ps -Pokyn prenes -Strana HR; over "zašifrovaná dávka cez sftp" 'cmp $R/prijate/$E $O && [ $(srv) = 0 ]'
 cisto; cp $O $R/odoslat/$E; ps -Pokyn prenes -Strana HR; over "zašifrovaná dávka opačného smeru sa neodošle" '[ $kod = 1 ] && [ -f $R/odoslat/$E ]'

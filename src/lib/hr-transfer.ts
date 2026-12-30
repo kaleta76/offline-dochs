@@ -6,6 +6,7 @@ import {
   batchFileName,
   batchJson,
   buildBatch,
+  CLIENT_VOIDS_FILE,
   fromBase64,
   parseBatch,
   sha256Bytes,
@@ -25,6 +26,7 @@ import {
 } from "./hr-envelope";
 import { hrSealBatch, hrServerKey, hrUnwrapKey } from "./hr-envelope.functions";
 import { isMissingFunction } from "./rpc-helpers";
+import { buildClientVoidsCsv, clientVoidsSchema } from "./void-export";
 
 export interface TransferClient {
   rpc(
@@ -175,6 +177,14 @@ export type MonthExport = (ym: {
   month: number;
 }) => Promise<{ filename: string; csv: string }>;
 
+/** Schválené zneplatnenia razení z klienta, ktoré HR ešte neurobila; server bez migrácie 0052 ich nemá. */
+async function loadClientVoids(client: TransferClient) {
+  const { data, error } = await client.rpc("client_void_export");
+  if (error && isMissingFunction(error)) return [];
+  if (error) throw new Error(error.message);
+  return check(clientVoidsSchema, data);
+}
+
 /** Vytvorí dávku pre HR, uloží ju a vydá na stiahnutie. Kým sa neuloží celá, nikde nie je ako platná. */
 export async function createBatch(
   punches: MonthExport,
@@ -191,6 +201,9 @@ export async function createBatch(
     for (const part of [await punches(at), await voids(at)])
       files.push({ name: part.filename, bytes: utf8(part.csv) });
   }
+  const clientVoids = await loadClientVoids(client);
+  if (clientVoids.length > 0)
+    files.push({ name: CLIENT_VOIDS_FILE, bytes: utf8(await buildClientVoidsCsv(clientVoids)) });
   const bytes = await buildBatch(h, files);
   onProgress("Ukladám dávku…");
   await call(client, "hr_batch_store", {

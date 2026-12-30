@@ -110,7 +110,7 @@ class Struktura(unittest.TestCase):
         d = golden()
         d["closures"] = []
         del d["absences"]
-        del d["client_punches"], d["overtime_orders"]
+        del d["client_punches"], d["overtime_orders"], d["hr_days"]
         d["counts"] = {"closures": 0, "counted_punches": 0}
         self.assertEqual(errors(d, strict=True), [])
 
@@ -308,7 +308,7 @@ class DniANepritomnosti(unittest.TestCase):
     def test_subor_1_6_0_je_stale_platny(self):
         d = golden()
         del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"], d["client_punches"], d["counts"]["client_punches"]
-        del d["overtime_orders"], d["counts"]["overtime_order_days"]
+        del d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
         self.assertEqual(errors(d, strict=True), [])
 
     def test_dni_musia_dat_sucet(self):
@@ -352,12 +352,12 @@ class DniANepritomnosti(unittest.TestCase):
 
     def test_subor_1_7_0_je_stale_platny(self):
         d = golden()
-        del d["client_punches"], d["counts"]["client_punches"], d["overtime_orders"], d["counts"]["overtime_order_days"]
+        del d["client_punches"], d["counts"]["client_punches"], d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
         self.assertEqual(errors(d, strict=True), [])
 
     def test_subor_1_8_0_je_stale_platny(self):
         d = golden()
-        del d["overtime_orders"], d["counts"]["overtime_order_days"]
+        del d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
         self.assertEqual(errors(d, strict=True), [])
 
     def test_prikazy_na_nadcas(self):
@@ -373,6 +373,37 @@ class DniANepritomnosti(unittest.TestCase):
         self.zly(lambda d: d["overtime_orders"].update(days={}), "musí byť pole")
         self.zly(lambda d: d.pop("overtime_orders"), "counts musí mať presne")
         self.zly(lambda d: d["counts"].pop("overtime_order_days"), "counts musí mať presne")
+
+    def test_subor_1_9_0_je_stale_platny(self):
+        d = golden()
+        del d["hr_days"], d["counts"]["hr_days"]
+        self.assertEqual(errors(d, strict=True), [])
+
+    def test_dni_upravene_v_hr(self):
+        den = lambda d, i=0: d["hr_days"]["days"][i]
+        raz = lambda d: den(d)["punches"]
+        self.zly(lambda d: den(d).update(date="2027-01-01"), "mimo rozsahu")
+        self.zly(lambda d: den(d).update(date="2026-11-31"), "platný dátum")
+        self.zly(lambda d: den(d).update(personnel_number=5), "personnel_number")
+        for k in ("dovod", "uzivatel", "meno"):
+            self.zly(lambda d: den(d).update({k: "x"}), "presne kľúče")
+            self.zly(lambda d: raz(d)[0].update({k: "x"}), "presne kľúče")
+        self.zly(lambda d: den(d).pop("overtime_min"), "presne kľúče")
+        self.zly(lambda d: den(d).update(worked_min=-1), "mimo rozsahu")
+        self.zly(lambda d: den(d).update(punches={}), "musia byť polia")
+        self.zly(lambda d: raz(d)[0].update(time="24:00"), "HH:MM")
+        self.zly(lambda d: raz(d)[0].update(time="13:00"), "vzostupne")
+        self.zly(lambda d: raz(d)[0].update(phase="IN"), "neplatné prerušenie")
+        self.zly(lambda d: raz(d)[0].update(interruption=0), "neplatné prerušenie")
+        self.zly(lambda d: raz(d)[0].update(origin="TERMINAL"), "presne kľúče")
+        self.zly(lambda d: raz(d)[2].update(origin="HR"), "presne kľúče")
+        self.zly(lambda d: raz(d)[2].update(external_id="x"), "uuid")
+        self.zly(lambda d: den(d)["rejected"].append(raz(d)[2]["external_id"]), "dvakrát")
+        self.zly(lambda d: d["hr_days"]["days"].append(dict(den(d))), "duplicitný deň")
+        self.zly(lambda d: d["hr_days"]["days"].pop(), "nezodpovedá počtu upravených dní")
+        self.zly(lambda d: d["hr_days"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d.pop("hr_days"), "counts musí mať presne")
+        self.zly(lambda d: d["counts"].pop("hr_days"), "counts musí mať presne")
 
     def test_absence_days_prave_s_absences(self):
         self.zly(lambda d: d.pop("absences"), "counts musí mať presne")
@@ -426,6 +457,11 @@ class Schema(unittest.TestCase):
             bad(lambda d: d["client_punches"]["items"][0].update(direction="Z")),
             bad(lambda d: d.pop("overtime_orders")),
             bad(lambda d: d["overtime_orders"]["days"][0].update(dovod="x")),
+            bad(lambda d: d.pop("hr_days")),
+            bad(lambda d: d["hr_days"]["days"][0].update(dovod="x")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][0].update(origin="TERMINAL")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][2].update(origin="HR")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][0].update(time="7:00")),
         ]
         for d in cases:
             self.assertFalse(self.valid(d), d)

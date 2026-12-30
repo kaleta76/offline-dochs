@@ -19,6 +19,7 @@ import { MonthPicker } from "@/components/MonthTable";
 import { Button } from "@/components/ui/button";
 import { DevicesPanel } from "@/components/DevicesPanel";
 import { AutoApprovalPanel } from "@/components/AutoApprovalPanel";
+import { decideClientVoidRequest, loadClientVoidRequests, localTimeLabel } from "@/lib/client-voids";
 import { isNoAttendance, useNoAttendance } from "@/lib/no-attendance";
 import { isCoveredMember, loadTeamProfiles } from "@/lib/team-access";
 
@@ -149,6 +150,21 @@ function Team() {
       return rows.map((r) => ({ ...r, punch: punchById.get(r.punch_id) ?? null, name: names.get(r.user_id) ?? "?" }));
     },
   });
+  // Žiadosti o zneplatnenie razenia z klienta v Accesse (migrácia 0052); razenie zruší až HR. Server bez nej žiadne nemá.
+  const clientVoids = useQuery({
+    queryKey: ["pending-client-voids", uid, withOwn],
+    enabled: !!uid,
+    retry: false,
+    queryFn: async () => {
+      if (!uid) throw new Error("Prihlásenie je potrebné.");
+      return loadClientVoidRequests(uid, withOwn);
+    },
+  });
+  const decideClientVoid = useMutation({
+    mutationFn: ({ id, ok }: { id: string; ok: boolean }) => decideClientVoidRequest(id, ok),
+    onSuccess: () => qc.invalidateQueries(),
+    onError: (e: Error) => alert(explainDenied(e.message, "decision")),
+  });
   const decideVoid = useMutation({
     mutationFn: async ({ id, ok }: { id: string; ok: boolean }) => {
       const { error } = await supabase.rpc("decide_punch_void", { _id: id, _approve: ok });
@@ -213,7 +229,7 @@ function Team() {
 
       <section>
         <h2 className="mb-2 text-sm font-bold uppercase tracking-widest">Žiadosti o zneplatnenie razenia</h2>
-        {(pendingVoids.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Žiadne čakajúce žiadosti.</p>}
+        {(pendingVoids.data ?? []).length === 0 && (clientVoids.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Žiadne čakajúce žiadosti.</p>}
         <ul className="space-y-2">
           {(pendingVoids.data ?? []).map((v) => (
             <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
@@ -227,7 +243,20 @@ function Team() {
               <Button size="sm" variant="outline" onClick={() => decideVoid.mutate({ id: v.id, ok: false })}>Zamietnuť</Button>
             </li>
           ))}
+          {(clientVoids.data ?? []).map((v) => (
+            <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
+              <span className="font-bold">{v.name}</span>
+              <span>
+                {labelFor(v.code, v.direction)} · <span className="num">{localTimeLabel(v.at)}</span> · z klienta v Accesse
+              </span>
+              <span className="flex-1 text-muted-foreground">„{v.reason}“</span>
+              <Button size="sm" onClick={() => decideClientVoid.mutate({ id: v.id, ok: true })}>Zneplatniť v HR</Button>
+              <Button size="sm" variant="outline" onClick={() => decideClientVoid.mutate({ id: v.id, ok: false })}>Zamietnuť</Button>
+            </li>
+          ))}
         </ul>
+        {clientVoids.isError && <p className="text-sm text-destructive">Žiadosti o zneplatnenie razení z klienta sa nepodarilo načítať.</p>}
+        {(clientVoids.data ?? []).length > 0 && <p className="mt-2 text-xs text-muted-foreground">Razenie z klienta zruší HR po prijatí ďalšej dávky, dovtedy sa počíta.</p>}
         <p className="mt-2 text-xs text-muted-foreground">Zneplatnené razenie ostáva v zázname (nemaže sa), ale nepočíta sa do dochádzky a do Accessu ide v zozname zneplatnených razení.</p>
       </section>
 

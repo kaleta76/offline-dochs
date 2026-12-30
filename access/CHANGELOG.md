@@ -1,5 +1,13 @@
 # Dochádzka – zmeny
 
+## Balík 2.29.1
+Opravy zo skúšky 2.29.0 v Accesse 30. 12. 2026 (`win_access`): dávky, uzávierka a obnova zo zálohy prešli, 0 pádov.
+- **Prijaté razenie, ktoré v dochádzke chýba** (zmazané alebo prepísané), hlási kontrola pred uzávierkou aj príjem dávky. Doteraz sa rátalo ako „už známe“. Samo sa nedopĺňa.
+- **Čakajúce zneplatnenie** je v počtoch každej dávky, nielen prvej.
+- **Záznamy s chybou** sú rozdelené: vo fronte, neprijaté vôbec, chýbajúce v dochádzke.
+- **Nastavenia po obnove zo zálohy** sa ponúknu znova, lebo sa nevie, či ich server má.
+- **Pomocník:** dlhý text Údaje pre aplikáciu je rozdelený na dva.
+
 ## Balík 2.29.0
 **Prenos dávkami s aplikáciou** (kontrakt 1.10.0, karta 7, tlačidlo Prenos dávkami). Zapne sa až prijatím prvej dávky; kto dávky nepoužíva, tomu sa nič nemení a doterajší import súborov ostáva.
 - **Príjem** (nový `mod_28_Davky`): jeden súbor `davka_*.dochs` nesie razenia aj zneplatnenia všetkých zmenených mesiacov. Najprv sa overí celý, až potom sa zapíše. Tá istá dávka sa nespracuje dvakrát, staršia sa nepoužije. Po páde Accessu ju stačí načítať znova.

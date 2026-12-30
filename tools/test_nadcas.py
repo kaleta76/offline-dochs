@@ -205,7 +205,7 @@ class Nadcas(unittest.TestCase):
 
     def den(self, razenia, fond=450, tyz=1, prikaz=1, predosly=0, obed=0, sviatok=0, den=1):
         """razenia: 'Prichod 6:30, Nadcas 13:00, Odchod 18:00'; '+' pred časom = ďalší deň"""
-        kody = {"Prichod": (1, "Z"), "Odchod": (1, "K"), "Nadcas": (3, "Z"), "NadcasKoniec": (3, "K"), "Obed": (7, "Z"), "ObedKoniec": (7, "K"), "Lekar": (2, "Z")}
+        kody = {"Prichod": (1, "Z"), "Odchod": (1, "K"), "Nadcas": (3, "Z"), "NadcasKoniec": (3, "K"), "Obed": (7, "Z"), "ObedKoniec": (7, "K"), "Lekar": (2, "Z"), "LekarKoniec": (2, "K")}
         u = []
         for x in razenia.split(", "):
             k, t = x.split(" ")
@@ -243,6 +243,14 @@ class Nadcas(unittest.TestCase):
     def test_prichod_a_nadcas_v_tej_istej_minute(self):
         for r in ("Prichod 8:00, Nadcas 8:00, Odchod 13:00", "Nadcas 8:00, Prichod 8:00, Odchod 13:00"):
             self.assertEqual(self.den(r, fond=0, tyz=6), (300, 0, [], [(2, 480, 780, 300, 0, 300, 0)]))
+
+    def test_navrat_na_nadcas_v_opacnom_poradi_v_tej_istej_minute(self):
+        # párovanie dá príchodu za nadčasom význam príchod (mod_19); predošlé prerušenie ním končí a nie je to prekryv
+        for zac, kon in (("Obed 15:00", "ObedKoniec 17:00"), ("Lekar 10:00", "LekarKoniec 17:00")):
+            spravne = self.den("Prichod 7:00, %s, %s, Nadcas 17:00, Odchod 19:00" % (zac, kon))
+            self.assertEqual(self.den("Prichod 7:00, %s, Nadcas 17:00, Prichod 17:00, Odchod 19:00" % zac), spravne)
+            self.assertEqual(spravne[2], [])
+        self.assertIn("PREKRYV_PRERUSENI", self.den("Prichod 7:00, Lekar 10:00, Nadcas 17:00, Odchod 19:00")[2])
 
     def test_odchod_z_ineho_prerusenia_sa_hlasi_ako_doteraz(self):
         self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Odchod 10:00", prikaz=0)[2], ["ODCHOD_V_PRERUSENI"])

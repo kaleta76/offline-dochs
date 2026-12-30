@@ -326,17 +326,26 @@ function pair(ps: PunchLike[], R: Resolved, anomalies: string[]): Ev[] {
     if (p.code === "WORK" && p.direction === "IN") lastIn = k;
   });
   let openNo = 0;
+  // Overtime that started while the person was not at work (before the first arrival, after a departure, during another interruption): an arrival in the same minute is the arrival to it, not its end. The two punches
+  // may come in any order (corrections get their numbers in the order of approval), the result has to be the same. Same rule in Access (mod_19).
+  let present = false;
+  let overtimeFromOutside = -1;
   ps.forEach((p, k) => {
     const at = minuteOf(p.time);
     if (p.code === "WORK") {
       if (p.direction === "IN") {
-        if (openNo !== 0) {
+        present = true;
+        if (openNo === OVERTIME_NO && overtimeFromOutside === at) {
+          evs.push({ c: WORK_NO, dir: "Z", at });
+          overtimeFromOutside = -1;
+        } else if (openNo !== 0) {
           evs.push({ c: openNo, dir: "K", at });
           openNo = 0;
         } else evs.push({ c: WORK_NO, dir: "Z", at });
       } else if (k > lastIn || !R.unlabeledOutIsLunch) {
         evs.push({ c: WORK_NO, dir: "K", at });
         openNo = 0;
+        present = false;
       } else {
         evs.push({ c: LUNCH_NO, dir: "Z", at });
         openNo = LUNCH_NO;
@@ -350,10 +359,15 @@ function pair(ps: PunchLike[], R: Resolved, anomalies: string[]): Ev[] {
     }
     if (p.direction === "OUT") {
       evs.push({ c: props.number, dir: "Z", at });
+      const away = !present || (openNo !== 0 && openNo !== OVERTIME_NO);
       openNo = props.number;
+      overtimeFromOutside = openNo === OVERTIME_NO && away ? at : -1;
     } else {
       evs.push({ c: props.number, dir: "K", at });
-      if (openNo === props.number) openNo = 0;
+      if (openNo === props.number) {
+        openNo = 0;
+        present = true;
+      }
     }
   });
   return evs;
@@ -377,7 +391,7 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
     iFrom = 0;
   const parallel: number[] = [];
 
-  for (const e of evs) {
+  for (const [n, e] of evs.entries()) {
     // duplicate: the same code and direction within the limit, no opposite punch in between (the map holds the last one only)
     const prev = last.get(e.c);
     if (prev && prev.dir === e.dir && e.at - prev.at >= 0 && e.at - prev.at <= R.duplicateWindow) {
@@ -429,7 +443,10 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
         continue;
       }
       if (inter && e.at > iFrom) {
-        anomalies.push("OVERLAPPING_INTERRUPTION");
+        // the arrival in the same minute ends the previous interruption, so overtime after it is no overlap (see pair)
+        const next = evs[n + 1];
+        if (!(e.c === OVERTIME_NO && next?.c === WORK_NO && next.dir === "Z" && next.at === e.at))
+          anomalies.push("OVERLAPPING_INTERRUPTION");
         ivs.push({ c: iNo, from: iFrom, to: e.at, fromResumed: false, toDeparture: false });
         inter = false;
       }

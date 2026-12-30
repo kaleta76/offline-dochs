@@ -6,7 +6,8 @@ aj z klienta v Accesse vyjde rovnako bez ohľadu na to, v akých dávkach a v ak
 mod_08_UdalostiDna (bez zaokrúhľovania, okna práce a automatických opráv).
 """
 OBED = 7
-MAPA = {"WORK": 1, "DOCTOR": 2, "ERRAND": 4, "LUNCH": OBED, "TRIP": 12, "PRIV": 13}
+NADCAS = 3
+MAPA = {"WORK": 1, "DOCTOR": 2, "PRER3": NADCAS, "ERRAND": 4, "LUNCH": OBED, "TRIP": 12, "PRIV": 13}
 
 
 def sparuj(razenia, bez_dovodu_je_obed=True, mapa=None):
@@ -15,24 +16,31 @@ def sparuj(razenia, bez_dovodu_je_obed=True, mapa=None):
     r = sorted(razenia, key=lambda x: x[0])
     posledny_prichod = max((i for i, x in enumerate(r) if x[1:] == ("WORK", "IN")), default=-1)
     otvorene, von = 0, []
+    v_praci, nadcas_zvonku = False, None      # nadčas začatý, keď zamestnanec nebol v práci: príchod v tej istej minúte ho neukončí
     for i, (cas, kod, smer) in enumerate(r):
         if kod == "WORK" and smer == "IN":
-            von.append((cas, otvorene, "K") if otvorene else (cas, 1, "Z"))
-            otvorene = 0
+            if otvorene == NADCAS and nadcas_zvonku == cas:
+                von.append((cas, 1, "Z"))
+                nadcas_zvonku = None
+            else:
+                von.append((cas, otvorene, "K") if otvorene else (cas, 1, "Z"))
+                otvorene = 0
+            v_praci = True
         elif kod == "WORK":
             if i < posledny_prichod and bez_dovodu_je_obed:
                 von.append((cas, OBED, "Z"))
                 otvorene = OBED
             else:
                 von.append((cas, 1, "K"))
-                otvorene = 0
+                otvorene, v_praci = 0, False
         else:
             cislo = mapa[kod]
             von.append((cas, cislo, "Z" if smer == "OUT" else "K"))
             if smer == "OUT":
+                nadcas_zvonku = cas if cislo == NADCAS and (not v_praci or otvorene not in (0, NADCAS)) else None
                 otvorene = cislo
             elif otvorene == cislo:
-                otvorene = 0
+                otvorene, v_praci = 0, True
     return von
 
 

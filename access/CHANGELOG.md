@@ -1,5 +1,12 @@
 # Dochádzka – zmeny
 
+## Balík 2.31.0
+**Zamestnanci z AD podľa top manažéra** (karta 9, `mod_03_ADSync` 2.6.0). Keď vyplníte prihlasovacie meno top manažéra, „Načítať zamestnancov z domény“ pridá len aktívne účty jeho podriadených na všetkých úrovniach. Prázdne pole = celá doména ako doteraz.
+- **Najprv náhľad:** ukáže počty a celú štruktúru zapíše do `ad-struktura.txt` vedľa databázy, vrátane účtov bez osobného čísla a neaktívnych. Do tabuľky zapisuje až po potvrdení.
+- Top manažér sa nepridá. Väzba na neho pri podriadených ostáva.
+- Existujúcich zamestnancov nikdy nemaže ani nevyraďuje, ani keď v strome nie sú; údaje z AD im doplní ako doteraz.
+- **Overené mimo Accessu:** `tools/test_ad_strom.py` (poradie, úrovne, kruhová väzba). **Čítanie zo skutočnej domény a karta v Accesse neoverené.**
+
 ## Balík 2.30.0
 **Šifrované a podpísané dávky** (kontrakt 1.11.0, karta 7, Prenos dávkami, voľba 6). Kým ich HR nezapne, prenos funguje ako doteraz. Potrebuje aplikáciu s migráciou 0049.
 - **Kľúče** (nový `mod_29_Sifrovanie`): každý človek v HR má vlastný vo svojom účte Windows, súkromná časť sa nedá vyviezť a v databáze nie je. Chýbajúci kľúč sa sám nevytvorí, Access sa najprv opýta. Kľúč aplikácie sa uloží, až keď človek potvrdí odtlačok.

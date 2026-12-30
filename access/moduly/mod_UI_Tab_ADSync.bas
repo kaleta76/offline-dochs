@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_ADSync"
-'@Verzia 2.8.0
+'@Verzia 2.9.0
 Option Compare Database
 Option Explicit
 
@@ -14,7 +14,7 @@ Option Explicit
 ' - BuildUI(strFrmName, strPage)   : Ovládacie prvky záložky.
 ' - InitDefaults(frm)              : Načíta uložené nastavenia a stav.
 ' - SpustiADSyncUI()               : Doplní údaje existujúcim zamestnancom.
-' - SpustiADNacitajUI()            : Načíta zamestnancov z domény vrátane nových.
+' - SpustiADNacitajUI()            : Načíta zamestnancov z domény vrátane nových; pri zadanom top manažérovi najprv ukáže štruktúru.
 ' - SpustiSyncVeducichUI()         : Prepočíta hierarchiu a roly.
 '===============================================================================
 
@@ -62,24 +62,32 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     ctl.Caption = "Kontajner je nepovinný, napr. OU=Zamestnanci,DC=firma,DC=local (prázdne = celá doména)."
     ctl.FontSize = 8: ctl.ForeColor = RGB(100, 100, 100)
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 3150, 9500, 550)
+    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 3200, 2400, 300)
+    ctl.Caption = "Top manažér (login):"
+    Set ctl = CreateControl(strFrmName, acTextBox, acDetail, strPageName, "", 2900, 3150, 2200, 330)
+    ctl.Name = "txtADTop"
+    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 5300, 3150, 4700, 450)
+    ctl.Caption = "Nepovinný. Pridajú sa len jeho podriadení na všetkých úrovniach, on sám nie."
+    ctl.FontSize = 8: ctl.ForeColor = RGB(100, 100, 100)
+
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 3700, 9500, 550)
     btn.Name = "btnSpustitADSync"
     btn.Caption = "SYNCHRONIZOVAŤ EXISTUJÚCICH ZAMESTNANCOV S AD"
     btn.FontBold = True: btn.FontSize = 10: btn.ForeColor = RGB(15, 30, 90)
     btn.OnClick = "=SpustiADSyncUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 3850, 9500, 550)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 4400, 9500, 550)
     btn.Name = "btnADNacitaj"
     btn.Caption = "NAČÍTAŤ ZAMESTNANCOV Z DOMÉNY (pridá aj nových s osobným číslom)"
     btn.FontBold = True: btn.FontSize = 10: btn.ForeColor = RGB(0, 100, 0)
     btn.OnClick = "=SpustiADNacitajUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 4550, 4600, 420)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 5100, 4600, 420)
     btn.Name = "btnAktualizujVeducich"
     btn.Caption = "Prepočítať hierarchiu a roly vedúcich"
     btn.OnClick = "=SpustiSyncVeducichUI()"
 
-    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 5150, 9500, 600)
+    Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 5700, 9500, 600)
     ctl.Name = "lblADStav"
     ctl.Caption = ""
     ctl.ForeColor = RGB(15, 30, 90)
@@ -93,6 +101,7 @@ Public Sub InitDefaults(ByRef frm As Form)
     On Error Resume Next
     frm!txtADAtribut = mod_00_Common.GetNastavenie("ADAtributOC", "employeeID")
     frm!txtADKontajner = mod_00_Common.GetNastavenie("ADZakladnyKontajner", "")
+    frm!txtADTop = mod_00_Common.GetNastavenie("ADTopManazer", "")
     Call ObnovStavADUI
 End Sub
 
@@ -102,6 +111,7 @@ Private Sub UlozNastavenia()
     Set frm = Forms!frmHlavnaKonzola
     Call mod_00_Common.SetNastavenie("ADAtributOC", Trim$(Nz(frm!txtADAtribut, "employeeID")), "Atribút AD s osobným číslom zamestnanca")
     Call mod_00_Common.SetNastavenie("ADZakladnyKontajner", Trim$(Nz(frm!txtADKontajner, "")), "DN kontajnera (OU) pre čítanie používateľov z AD; prázdne = celá doména")
+    Call mod_00_Common.SetNastavenie("ADTopManazer", Trim$(Nz(frm!txtADTop, "")), "Prihlasovacie meno top manažéra; z AD sa pridajú len jeho podriadení, prázdne = celá doména")
 End Sub
 
 Private Sub ObnovStavADUI()
@@ -130,19 +140,34 @@ End Function
 
 Public Function SpustiADNacitajUI() As Boolean
     On Error GoTo ChybaHandler
+    Dim strTop As String, strText As String, strSubor As String, nNove As Long
     If mod_00_Common.JeImportZamknuty() Then
         MsgBox "Import je uzamknutý.", vbExclamation, "Upozornenie"
         Exit Function
     End If
-    If MsgBox("Načítať zamestnancov z domény? Do tabuľky sa pridajú všetky aktívne účty, ktoré majú osobné číslo v zvolenom atribúte.", _
-              vbYesNo + vbQuestion, "Active Directory") <> vbYes Then Exit Function
     Call UlozNastavenia
-    Call mod_03_ADSync.SynchronizujZAD(True, False)
+    strTop = mod_00_Common.GetNastavenie("ADTopManazer", "")
+    If Len(strTop) = 0 Then
+        If MsgBox("Načítať zamestnancov z domény? Do tabuľky sa pridajú všetky aktívne účty, ktoré majú osobné číslo v zvolenom atribúte.", _
+                  vbYesNo + vbQuestion, "Active Directory") <> vbYes Then Exit Function
+    Else
+        DoCmd.Hourglass True
+        nNove = mod_03_ADSync.NahladStromuAD(strTop, strText)
+        DoCmd.Hourglass False
+        If nNove < 0 Then MsgBox strText, vbExclamation, "Active Directory": Exit Function
+        strSubor = CurrentProject.Path & "\ad-struktura.txt"
+        Call mod_00_Common.UlozUTF8Sustor(strSubor, strText)
+        If MsgBox("Štruktúra pod top manažérom:" & vbCrLf & vbCrLf & Left$(strText, InStr(strText, vbCrLf & vbCrLf) - 1) & vbCrLf & _
+                  "Celý zoznam je v súbore " & strSubor & ". Najprv si ho pozrite, potom sa sem vráťte." & vbCrLf & vbCrLf & _
+                  "Pridať nových a doplniť údaje existujúcim?", vbYesNo + vbQuestion + vbDefaultButton2, "Active Directory") <> vbYes Then Exit Function
+    End If
+    Call mod_03_ADSync.SynchronizujZAD(True, False, strTop)
     Call ObnovStavADUI
     Call mod_UI_Pomocnik.OznacCinnost("AD")
     SpustiADNacitajUI = True
     Exit Function
 ChybaHandler:
+    DoCmd.Hourglass False
     MsgBox "Chyba pri načítaní z AD: " & Err.Description, vbCritical
 End Function
 

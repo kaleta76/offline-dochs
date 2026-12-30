@@ -19,6 +19,8 @@ import { CardReaderTest } from "@/components/CardReaderTest";
 import { isServiceShortcut, serviceVisibility, withServiceParam } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { ApprovalSettings } from "@/components/ApprovalSettings";
+import { NoAttendanceSettings } from "@/components/NoAttendanceSettings";
+import { useNoAttendance } from "@/lib/no-attendance";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
 import { EmployeeActiveDialog } from "@/components/EmployeeActiveDialog";
@@ -90,6 +92,8 @@ function Admin() {
   // Neaktívni zamestnanci (migrácia 0030): kľúč začína "people", takže ho obnoví rovnaká invalidácia ako zoznam zamestnancov.
   const inactive = useQuery({ queryKey: ["people", "inactive", organization?.id, session?.user.id], enabled: roles.includes('admin'), queryFn: () => loadInactiveList() });
 
+  const noAttendance = useNoAttendance(session?.user.id, isAdmin);
+
   if (!roles.includes("admin")) return <p>Táto sekcia je iba pre správcu.</p>;
 
   const run = async (p: PromiseLike<{ error: { message: string } | null }>, key: string) => {
@@ -111,7 +115,7 @@ function Admin() {
 
             <AccessExport />
 
-            <ReportList people={people.data ?? []} loading={people.isPending} failed={!!people.error} />
+            <ReportList people={people.data ?? []} noAttendance={noAttendance.data} loading={people.isPending} failed={!!people.error} />
 
             <HoursExport people={people.data ?? []} loading={people.isPending} failed={!!people.error} organizationId={organization?.id} />
 
@@ -125,7 +129,7 @@ function Admin() {
 
             <KioskAdmin people={people.data ?? []} />
 
-            <KioskPunchAdmin people={people.data ?? []} />
+            <KioskPunchAdmin people={people.data ?? []} noAttendance={noAttendance.data} />
           </>
         }
         service={
@@ -208,6 +212,8 @@ function Admin() {
                 </section>
 
                 <ApprovalSettings people={people.data ?? []} inactive={inactive.data} />
+
+                <NoAttendanceSettings people={people.data ?? []} uid={session?.user.id} />
 
                 <div className="grid gap-8 lg:grid-cols-2">
                   <SettingsVersions organizationId={organization?.id} />

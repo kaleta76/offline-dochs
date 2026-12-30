@@ -1089,6 +1089,22 @@ describe("KioskScreen: Môj mesiac", () => {
   });
 });
 
+describe("KioskScreen: účet, ktorý neeviduje dochádzku", () => {
+  it("nemá tlačidlá razenia ani mesiac", async () => {
+    api.tap.mockResolvedValue(
+      ok<KioskTap>({ known: true, sapId: SAP, lastPunch: null, hasPin: true, noAttendance: true }),
+    );
+    const bridge = await renderKiosk();
+    await screen.findByText("Priložte kartu");
+    await connectReader(bridge);
+    await tapCard(bridge);
+    expect(await screen.findByTestId("no-attendance")).toHaveTextContent("neeviduje dochádzku");
+    expect(
+      screen.queryByRole("button", { name: /Príchod|Odchod|Môj mesiac|Zabudnuté/i }),
+    ).toBeNull();
+  });
+});
+
 describe("KioskScreen: nastavenie PIN-u po priložení karty", () => {
   const PIN = "264913";
   const press = (digits: string) => {

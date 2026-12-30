@@ -112,6 +112,8 @@ interface KnownScreen {
   unverified: KioskUnverifiedItem[] | null;
   /** Schvaľovanie na kiosku (migrácia 0037): len držiteľ karty, ktorý má tím; null = nemá alebo ešte nevieme. */
   approval?: KioskApprovalInfo | null;
+  /** Účet neeviduje dochádzku (migrácia 0050): bez tlačidiel razenia, len schvaľovanie. */
+  noAttendance?: boolean;
   /** PIN zadaný bez siete: zapečatená dávka čaká na razenie, ktoré sa uloží do fronty (migrácia 0028). */
   offline: { sealed: string; clientUuid: string } | null;
 }
@@ -507,8 +509,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             return;
           }
           if (n !== seq.current) return;
-          const { lastPunch: last, hasPin } = tap.value;
-          setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
+          const { lastPunch: last, hasPin, noAttendance = false } = tap.value;
+          setScreen((s) =>
+            s.kind === "known" && s.fp === fp ? { ...s, last, hasPin, noAttendance } : s,
+          );
         });
         return;
       }
@@ -525,6 +529,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           sapId: tap.value.sapId,
           last: tap.value.lastPunch,
           hasPin: tap.value.hasPin,
+          noAttendance: tap.value.noAttendance === true,
           login: null,
           unverified: null,
           offline: null,
@@ -598,7 +603,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   }
 
   async function punch(a: TerminalAction) {
-    if (locked.current || screen.kind !== "known") return;
+    if (locked.current || screen.kind !== "known" || screen.noAttendance) return;
     locked.current = true;
     setBusy(true);
     const { fp, sapId, login, offline } = screen;
@@ -1002,8 +1007,13 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                 Bez spojenia: PIN sa overí po obnovení spojenia.
               </p>
             )}
+            {screen.noAttendance && (
+              <p role="status" className="text-2xl font-bold" data-testid="no-attendance">
+                Tento účet neeviduje dochádzku. Na kiosku môžete len schvaľovať.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {actions.map((a, i) => {
+              {(screen.noAttendance ? [] : actions).map((a, i) => {
                 const Icon = ICONS[a.icon];
                 const cls =
                   a.icon === "in"
@@ -1038,30 +1048,34 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="flex flex-wrap justify-center gap-3">
-              {device.serverReachable !== false && identityOf(screen) !== null && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    seq.current += 1;
-                    setScreen({ kind: "month", from: screen });
-                  }}
-                >
-                  Môj mesiac
-                </Button>
-              )}
-              {device.serverReachable !== false && identityOf(screen) !== null && (
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    seq.current += 1;
-                    setScreen({ kind: "forgot", from: screen });
-                  }}
-                >
-                  Zabudnuté razenie
-                </Button>
-              )}
+              {device.serverReachable !== false &&
+                identityOf(screen) !== null &&
+                !screen.noAttendance && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "month", from: screen });
+                    }}
+                  >
+                    Môj mesiac
+                  </Button>
+                )}
+              {device.serverReachable !== false &&
+                identityOf(screen) !== null &&
+                !screen.noAttendance && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "forgot", from: screen });
+                    }}
+                  >
+                    Zabudnuté razenie
+                  </Button>
+                )}
               {device.serverReachable !== false &&
                 screen.fp !== null &&
                 screen.approval?.hasPin && (

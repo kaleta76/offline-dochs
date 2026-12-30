@@ -6,6 +6,7 @@ import { SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { loadMonth, MONTHS } from "@/lib/month";
+import { isNoAttendance, loadNoAttendance } from "@/lib/no-attendance";
 import { personnelNumberSchema } from "@/lib/personnel";
 import { loadSettingsForMonth } from "@/lib/settings-model";
 
@@ -44,7 +45,9 @@ export function HoursExport({
     setBusy(true);
     setError(null);
     try {
-      if (people.some((p) => !personnelNumberSchema.safeParse(p.sap_id).success))
+      const periods = await loadNoAttendance();
+      const counted = people.filter((p) => !isNoAttendance(periods, p.id, ym));
+      if (counted.some((p) => !personnelNumberSchema.safeParse(p.sap_id).success))
         throw new Error("Najprv doplňte platné osobné čísla všetkým zamestnancom.");
       const { data: codes, error: codesError } = await supabase
         .from("organization_codes")
@@ -77,7 +80,7 @@ export function HoursExport({
         { header: "Uzavreté", key: "closed", width: 10 },
       ];
       ws.getRow(1).font = { bold: true };
-      for (const p of people) {
+      for (const p of counted) {
         const m = await loadMonth(p.id, ym.y, ym.m);
         for (const [code, min] of Object.entries(m.byCode)) {
           const c = byCode.get(code);

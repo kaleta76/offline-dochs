@@ -36,6 +36,14 @@ describe("ReportList", () => {
     expect(links[0]?.getAttribute("href")).toBe(`/vykaz/${P2.id}/${ym}`);
   });
 
+  it("kto v mesiaci neeviduje dochádzku, výkaz nemá", () => {
+    const noAttendance = [{ id: P2.id, from: "2020-01-01", to: null }];
+    render(
+      <ReportList people={[P1, P2]} noAttendance={noAttendance} loading={false} failed={false} />,
+    );
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["9000010"]);
+  });
+
   it("zmena mesiaca zmení odkazy (rovnaký formát ako výkaz z Môj tím)", () => {
     render(<ReportList people={[P2]} loading={false} failed={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Predchádzajúci mesiac" }));

@@ -25,6 +25,7 @@ import { DeviceRegistration } from "@/components/DeviceRegistration";
 import { dayKey, hm, labelOf } from "@/lib/month";
 import { buildTodayList, lastActiveEntry } from "@/lib/today-list";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
+import { isNoAttendance, useNoAttendance } from "@/lib/no-attendance";
 import { useAppPunch } from "@/lib/use-app-punch";
 import { usePhoneLoginOffered } from "@/lib/phone-login";
 import {
@@ -73,7 +74,14 @@ function Terminal() {
   // Voľba „razenie z aplikácie“ po zamestnancoch (migrácia 0027). Vypnutá = tlačidlá razenia sa neukážu a zariadenie sa neregistruje;
   // razenie, ktoré už je vo fronte zariadenia, sa odošle ako doteraz. Neznáma voľba (bez spojenia a bez uloženej hodnoty) razenie nezakazuje.
   const appPunch = useAppPunch(session?.user.id, online);
-  const punchDenied = appPunch.state === "denied";
+  // Účet, ktorý neeviduje dochádzku (migrácia 0050), nerazí nikde; bez spojenia sa to nevie a razenie by odmietol server.
+  const noAttendanceList = useNoAttendance(session?.user.id, online);
+  const date = new Date();
+  const noAttendance = isNoAttendance(noAttendanceList.data, session?.user.id, {
+    y: date.getFullYear(),
+    m: date.getMonth() + 1,
+  });
+  const punchDenied = appPunch.state === "denied" || noAttendance;
   // Kto nerazí v aplikácii, môže sa na kiosku prihlásiť mobilom (migrácia 0038), ak to správca zapol.
   const phoneLogin = usePhoneLoginOffered(session?.user.id, online && punchDenied);
   const actions = terminalActions(terminalConfig);
@@ -189,7 +197,7 @@ function Terminal() {
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
       <section>
-        {uid && !punchDenied && !appPunch.pending && (
+        {uid && appPunch.state !== "denied" && !appPunch.pending && (
           <DeviceRegistration userId={uid} online={online} />
         )}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground pb-4">
@@ -227,7 +235,15 @@ function Terminal() {
             rozhodne dochádzkový systém.
           </p>
         )}
-        {punchDenied ? (
+        {noAttendance ? (
+          <div
+            role="status"
+            className="rounded-sm border-2 border-foreground bg-card p-6 text-lg font-semibold"
+          >
+            <p className="text-2xl font-black uppercase">Dochádzku neevidujete</p>
+            <p className="mt-2">Na schvaľovanie slúži Môj tím alebo karta a PIN na kiosku.</p>
+          </div>
+        ) : punchDenied ? (
           <div
             role="status"
             className="rounded-sm border-2 border-foreground bg-card p-6 text-lg font-semibold"

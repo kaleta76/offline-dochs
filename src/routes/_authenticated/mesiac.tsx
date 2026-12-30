@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { loadMonth, ordersInfo } from "@/lib/month";
 import { punchLabeler } from "@/lib/punch-labels";
 import { personnelLabel } from "@/lib/personnel";
+import { isNoAttendance, useNoAttendance } from "@/lib/no-attendance";
 import { loadTeamProfiles, useHasTeam } from "@/lib/team-access";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
 import { correctionDeadlineOk, correctionTypes, needsApprovalCodes } from "@/lib/terminal-actions";
@@ -92,6 +93,8 @@ function MyMonth() {
     : null;
   const viewId = subjectProfile ? subjectProfile.id : uid;
   const own = viewId === uid;
+  // Účet v tomto mesiaci neeviduje dochádzku (migrácia 0050): bez tabuľky, salda a žiadostí.
+  const without = isNoAttendance(useNoAttendance(uid).data, viewId, ym);
 
   const month = useQuery({
     queryKey: ["month", viewId, ym.y, ym.m],
@@ -187,13 +190,20 @@ function MyMonth() {
             Mesiac je uzavretý manažérom.
           </p>
         )}
-        {month.data && ordersInfo(month.data.ordersAt) && (
+        {without && (
+          <p className="mb-3 rounded-sm bg-muted px-3 py-2 text-sm font-semibold">
+            {own
+              ? "Dochádzku v tomto mesiaci neevidujete."
+              : "V tomto mesiaci neeviduje dochádzku."}
+          </p>
+        )}
+        {!without && month.data && ordersInfo(month.data.ordersAt) && (
           <p className="mb-3 text-sm text-muted-foreground">{ordersInfo(month.data.ordersAt)}</p>
         )}
         {month.isLoading && <p className="text-muted-foreground">Načítavam…</p>}
         {month.error && <p className="text-destructive">Nepodarilo sa načítať (ste offline?).</p>}
         {voidRequest.panel}
-        {month.data && (
+        {!without && month.data && (
           <MonthTable
             data={month.data}
             onVoid={voidRequest.open}
@@ -202,7 +212,7 @@ function MyMonth() {
           />
         )}
       </section>
-      {own && (
+      {own && !without && (
         <aside className="space-y-6">
           {uid && <AbsencePanel userId={uid} self />}
           <form

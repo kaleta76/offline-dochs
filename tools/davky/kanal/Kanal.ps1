@@ -199,7 +199,8 @@ if ($Pokyn -eq 'naplanuj') {
     $treba = if ($Cez -eq 'sftp') { 'server.txt' } else { 'priecinok.txt' }
     if (-not (Test-Path -LiteralPath (Join-Path $Koren $treba))) { throw "Najprv nastavte cestu: -Pokyn $($treba -replace '\.txt$', '')." }
     $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Pokyn prenes -Strana {1} -Cez {2} -Ticho -Koren "{3}" -Port {4}' -f $PSCommandPath, $Strana, $Cez, $Koren, $Port
-    $akcia = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $arg
+    # bez okna: samotné -WindowStyle Hidden okno najprv ukáže a na chvíľu vezme klávesnicu tomu, kto píše
+    $akcia = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument ('--headless "{0}\System32\WindowsPowerShell\v1.0\powershell.exe" {1}' -f $env:SystemRoot, $arg)
     # strany sa rozbiehajú o minútu, aby na seba nečakali
     $spustac = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes($(if ($Strana -eq 'HR') { 1 } else { 0 })) -RepetitionInterval (New-TimeSpan -Minutes $Minut)
     $nast = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -210,6 +211,8 @@ if ($Pokyn -eq 'naplanuj') {
 }
 if ($Pokyn -eq 'zrusplan') {
     Unregister-ScheduledTask -TaskName $uloha -Confirm:$false
+    # stav zrušenej cesty by vyzeral ako platný
+    [IO.File]::Delete((Join-Path $Koren "beh_${Strana}_$Cez.txt"))
     Zapis "$Strana $Cez plán zrušený"
     exit 0
 }
@@ -249,6 +252,8 @@ try {
     # najprv odoslať
     $moje = @()
     foreach ($f in @(Get-ChildItem -LiteralPath $odoslat -File | Sort-Object LastWriteTime, Name)) {
+        # verejný kľúč sa odovzdáva ručne s porovnaním odtlačku; nie je to chyba prenosu
+        if ($f.Name -like '*.dochsk') { if (-not $Ticho) { Zapis "$Strana kľúč $($f.Name) sa neprenáša, odovzdajte ho správcovi ručne" }; continue }
         if ($f.Name -cnotmatch ('^' + $tvar.Replace('{0}', $mojSmer) + '$')) {
             $preco = if ($Cez -eq 'priecinok' -and $f.Name -clike '*.dochs') { 'cez spoločný priečinok smú ísť len zašifrované dávky (.dochsx)' } else { "nie je to súbor smeru $mojSmer alebo ho prehliadač premenoval" }
             Zapis "$Strana NEODOSLANÉ $($f.Name): $preco"; $chyby++; continue

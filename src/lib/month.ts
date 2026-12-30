@@ -99,7 +99,8 @@ export async function loadMonth(userId: string, year: number, month: number) {
       .eq("user_id", userId)
       .gte("client_time", from.toISOString())
       .lt("client_time", to.toISOString())
-      .order("client_time"),
+      .order("client_time")
+      .order("id"),
     loadSettingsForMonth({ y: year, m: month }, userId),
     supabase
       .from("profiles")
@@ -197,10 +198,14 @@ export function buildMonth<P>(i: MonthInputs<P>) {
   let remainingMin = 0;
   /** Čas budúcich dní, ktorý je už pokrytý schválenou neprítomnosťou (dovolenka, PN): netreba ho odpracovať, ale ani ešte nie je odpracovaný. */
   let plannedMin = 0;
+  // Dve razenia v tej istej minúte (Príchod a Nadčas) rozhodujú poradím: vždy podľa čísla razenia, ako databáza, kiosk a HR Access.
+  const punches = [...i.punches].sort(
+    (a, b) => new Date(a.clientTime).getTime() - new Date(b.clientTime).getTime() || a.id - b.id,
+  );
   for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
     const date = new Date(d);
     const key = dayKey(date);
-    const own: DayRow["punches"] = i.punches
+    const own: DayRow["punches"] = punches
       .filter((p) => dayKey(new Date(p.clientTime)) === key)
       .map((p) => ({
         id: p.id,

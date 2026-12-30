@@ -115,7 +115,8 @@ function Terminal() {
         .select("client_uuid, code, direction, client_time, drift_minutes, voided_at")
         .eq("user_id", uid)
         .gte("client_time", start.toISOString())
-        .order("client_time");
+        .order("client_time")
+        .order("id");
       if (error) throw error;
       return data;
     },

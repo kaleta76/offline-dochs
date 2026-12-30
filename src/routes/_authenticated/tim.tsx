@@ -83,7 +83,8 @@ function Team() {
         .select("user_id, code, direction, client_time, voided_at")
         .in("user_id", teamIds)
         .gte("client_time", start.toISOString())
-        .order("client_time");
+        .order("client_time")
+        .order("id");
       if (error) throw error;
       const byUser = new Map<string, Presence>();
       const now = new Date();

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.9.0
+'@Verzia 1.10.0
 Option Compare Database
 Option Explicit
 
@@ -58,6 +58,7 @@ Option Explicit
 ' - NastavPredvolbuMapovania(db)             : Zapíše predvolené mapovanie siedmich kódov terminála na prerušenia.
 ' - ImportujSubor(cesta, nanecisto, prisne)  : Overí a importuje súbor; vráti textový report.
 ' - MesiacZNazvuSuboru(nazov, peciatka) / CasVznikuSuboru(...) : Ktorý mesiac súbor nesie a kedy vznikol (pre kontrolu pred uzávierkou).
+' - PocetyImportu(nove, zname, zle) / OrganizaciaSuboru() : Výsledok posledného importu pre dávky (mod_28_Davky); False = nezapísalo sa všetko.
 ' - PrevedRazeniaKlienta(...)                : Párovanie razení z klienta v Accesse (mod_22_KlientRazenia) rovnako ako pri termináli.
 ' - PreparujDni(db, dni)                      : Znova spáruje dni (slovník "osobné číslo|RRRR-MM-DD") zo všetkých zdrojov; vráti report.
 ' - PreparujMesiac(rok, mesiac)              : To isté pre všetky dni mesiaca s razeniami z terminála alebo klienta (dni prijaté pred 1.5.0).
@@ -98,6 +99,12 @@ End Type
 Private mP2(0 To 30) As Long
 Private mK(0 To 63) As Long
 Private mInit As Boolean
+
+Private mImpOk As Boolean          ' posledný import prebehol celý (pozri PocetyImportu)
+Private mImpNove As Long
+Private mImpZname As Long
+Private mImpZle As Long
+Private mImpOrg As String
 
 '===============================================================================
 ' SHA-256 (čistý VBA, bez .NET) - 32-bitové Long so znamienkom, preto vlastné sčítanie a posuny
@@ -246,7 +253,7 @@ Private Function BajtSpravy(ByRef b() As Byte, ByVal lOd As Long, ByVal lDlzka A
 End Function
 
 ' SHA-256 z lDlzka bajtov poľa b od indexu lOd; vráti 64 malých hexadecimálnych znakov
-Private Function Sha256Hex(ByRef b() As Byte, ByVal lOd As Long, ByVal lDlzka As Long) As String
+Public Function Sha256Hex(ByRef b() As Byte, ByVal lOd As Long, ByVal lDlzka As Long) As String
     Dim h(0 To 7) As Long, w(0 To 63) As Long, x(0 To 3) As Long
     Dim bl As Long, j As Long, k As Long, p As Long, lCelkom As Long, lBitov As Long, s As String
     Call InitSha
@@ -278,7 +285,7 @@ Private Function Sha256Hex(ByRef b() As Byte, ByVal lOd As Long, ByVal lDlzka As
     Sha256Hex = s
 End Function
 
-Private Function Sha256Text(ByVal strText As String) As String
+Public Function Sha256Text(ByVal strText As String) As String
     Dim b() As Byte, n As Long
     b = StrConv(strText, vbFromUnicode)
     n = Len(strText)
@@ -371,7 +378,7 @@ Private Function NacitajNeoverene(ByRef db As DAO.Database) As Object
     Set NacitajNeoverene = d
 End Function
 
-Private Function CitajBajty(ByVal strCesta As String, ByRef b() As Byte) As Long
+Public Function CitajBajty(ByVal strCesta As String, ByRef b() As Byte) As Long
     Dim f As Integer, n As Long
     f = FreeFile
     Open strCesta For Binary Access Read As #f
@@ -920,7 +927,8 @@ End Function
 
 ' Zapamätá si, kedy vznikol najnovší importovaný súbor za mesiac (kľúč TerminalSuborCas_RRRRMM, prírastok TerminalSuborCas_PRIRASTOK).
 ' Číta to kontrola pred uzávierkou: čas importu nestačí, po konci mesiaca sa dá importovať aj súbor stiahnutý skôr.
-Private Sub ZapisCasSuboru(ByVal strCesta As String, ByRef rep As String)
+' strVznikol = čas vzniku z hlavičky dávky (miestny čas); vtedy sa čas súboru vo Windows nepoužije.
+Private Sub ZapisCasSuboru(ByVal strCesta As String, ByRef rep As String, ByVal strVznikol As String)
     On Error GoTo Chyba   ' chyba tu nesmie zastaviť import
     Dim lYM As Long, strPec As String, strCas As String, strKluc As String, strKoniec As String
     lYM = MesiacZNazvuSuboru(Mid$(strCesta, InStrRev(strCesta, "\") + 1), strPec)
@@ -928,7 +936,8 @@ Private Sub ZapisCasSuboru(ByVal strCesta As String, ByRef rep As String)
         Pis rep, "SKONTROLUJTE: z názvu súboru sa nedá určiť mesiac (má byť punches_RRRRMM.csv). Kontrola pred uzávierkou si vypýta súbor s pôvodným názvom."
         Exit Sub
     End If
-    strCas = CasVznikuSuboru(CasZmenySuboru(strCesta), strPec, Format$(DateAdd("n", 5, Now), "yyyy\-mm\-dd hh\:nn\:ss"))
+    If Len(strVznikol) = 0 Then strVznikol = CasZmenySuboru(strCesta)
+    strCas = CasVznikuSuboru(strVznikol, strPec, Format$(DateAdd("n", 5, Now), "yyyy\-mm\-dd hh\:nn\:ss"))
     If Len(strCas) = 0 Then
         Pis rep, "SKONTROLUJTE: čas súboru sa nedá použiť (nezistil sa alebo je v budúcnosti). Kontrola pred uzávierkou si vypýta nový súbor."
         Exit Sub
@@ -948,7 +957,29 @@ End Sub
 '===============================================================================
 ' Import súboru
 '===============================================================================
-Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecisto As Boolean = False, Optional ByVal bPrisne As Boolean = True) As String
+
+' Výsledok posledného volania ImportujSubor alebo ImportujZneplatnenia. False = súbor sa odmietol, alebo sa niečo nezapísalo či nespárovalo.
+' lNove = nové riadky (aj tie, čo čakajú alebo majú chybu vo fronte), lZname = už prijaté, lZle = riadky súboru, ktoré sa prijať nedajú.
+Public Function PocetyImportu(ByRef lNove As Long, ByRef lZname As Long, ByRef lZle As Long) As Boolean
+    lNove = mImpNove: lZname = mImpZname: lZle = mImpZle
+    PocetyImportu = mImpOk
+End Function
+
+Public Function OrganizaciaSuboru() As String
+    OrganizaciaSuboru = mImpOrg
+End Function
+
+Private Sub ZacniPocty()
+    mImpOk = False: mImpNove = 0: mImpZname = 0: mImpZle = 0: mImpOrg = ""
+End Sub
+
+' Ostrý import sa skončil: v poriadku je, len keď sa dokončil prenos do dochádzky, párovanie dní aj zneplatnenia.
+Private Sub DokonciPocty(ByVal rep As String)
+    mImpOk = (InStr(rep, "Chyba spracovania inboxu") = 0 And InStr(rep, "CHYBA párovania") = 0 And InStr(rep, "CHYBA spracovania zneplatnení") = 0)
+End Sub
+
+Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecisto As Boolean = False, Optional ByVal bPrisne As Boolean = True, _
+                              Optional ByVal strVznikol As String = "") As String
     On Error GoTo Chyba
     Dim rep As String, b() As Byte, lN As Long, lStart As Long, p As Long, lHashDlzka As Long
     Dim strPatickaText As String, vP As Variant, i As Long, k As Long
@@ -964,8 +995,9 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Dim kl() As String, ix() As Long, db As DAO.Database, mapa As Object, kodDic As Object, oscDic As Object
     Dim bObed As Boolean, nImp As Long, nDup As Long, nErrIn As Long, lID As Long, strZar As String, dtLok As Date
     Dim colNazvy As Variant, c As Variant, strZn As String
-    Dim unvDic As Object, nOverZm As Long
+    Dim unvDic As Object, nOverZm As Long, nNezap As Long
 
+    Call ZacniPocty
     Pis rep, "Import z terminála: " & strCesta & IIf(bNanecisto, "   [NANEČISTO - nič sa nezapíše]", "")
     If Len(Dir(strCesta)) = 0 Then
         Pis rep, "CHYBA: súbor sa nenašiel."
@@ -1078,6 +1110,18 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     Pis rep, "Riadkov v súbore: " & n & "  (pätička uvádza " & lRowsP & ")" & IIf(n = lRowsP, "  OK", "  NESEDÍ")
     If n <> lRowsP Then nTvrde = nTvrde + 1
     If n = 0 Then
+        ' prázdny mesiac je platný súbor: razenia nepribudnú, ale kontrola pred uzávierkou musí vedieť, že prišiel
+        If nTvrde > 0 Then
+            Pis rep, "IMPORT ZASTAVENÝ: súbor nespĺňa kontrakt (pozri vyššie). Nič sa nezapísalo."
+        ElseIf bNanecisto Then
+            Pis rep, "Súbor neobsahuje žiadne razenia."
+            mImpOk = True
+        Else
+            Pis rep, "Súbor neobsahuje žiadne razenia."
+            Call mod_00_Common.SetNastavenie("TerminalPoslednyImport", Format$(Now, "yyyy\-mm\-dd hh\:nn\:ss"), "Čas posledného importu razení z terminála")
+            Call ZapisCasSuboru(strCesta, rep, strVznikol)
+            mImpOk = True
+        End If
         ImportujSubor = rep: Exit Function
     End If
 
@@ -1149,6 +1193,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     End If
 
     ' --- organizácia ---
+    mImpOrg = strOrg
     Set db = CurrentDb
     Call ZabezpecTabulky(db)
     strOrgUlozena = mod_00_Common.GetNastavenie("TerminalOrganizationId", "")
@@ -1175,6 +1220,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
         If Len(r(i).Chyba) > 0 Then nErrIn = nErrIn + 1
     Next i
     Pis rep, "Párovanie: razení bez chyby " & (n - nErrIn) & ", s chybou " & nErrIn & "; WORK/OUT medzi príchodmi = " & IIf(bObed, "obed č. " & mod_00_Common.GetNastavenie("TerminalObedCislo", "7"), "odchod")
+    mImpZle = nErrIn
     kolko = 0
     For k = 0 To n - 1
         i = ix(k)
@@ -1200,6 +1246,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
             Pis rep, "  " & r(i).Osc & " " & Format$(r(i).Lokalny, "yyyy\-mm\-dd hh:nn") & "  " & r(i).Kod & "/" & r(i).Smer & "  ->  č." & r(i).CisloPrer & " " & r(i).SmerAccess & "  kód razenia " & r(i).KodRazenia & IIf(Len(r(i).Chyba) > 0, "  CHYBA", "")
         Next k
         Pis rep, "Nanečisto: do databázy sa nič nezapísalo."
+        mImpOk = True
         ImportujSubor = rep: Exit Function
     End If
 
@@ -1240,15 +1287,18 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
                 End If
             Else
                 nErrIn = nErrIn + 1
+                nNezap = nNezap + 1
             End If
         End If
     Next i
+    mImpNove = nImp: mImpZname = nDup
+    If nNezap > 0 Then Pis rep, "CHYBA: do fronty sa nepodarilo zapísať " & nNezap & " razení (dôvod je v protokole). Import zopakujte."
     If Len(strOrgUlozena) = 0 And Len(strOrg) > 0 Then Call mod_00_Common.SetNastavenie("TerminalOrganizationId", strOrg, "Organizácia terminála, z ktorej sa importuje")
     If lMaxId > CLng(Val(mod_00_Common.GetNastavenie("TerminalPoslednePunchId", "0"))) Then
         Call mod_00_Common.SetNastavenie("TerminalPoslednePunchId", CStr(lMaxId), "Najvyššie punch_id z posledného importu z terminála")
     End If
     Call mod_00_Common.SetNastavenie("TerminalPoslednyImport", Format$(Now, "yyyy\-mm\-dd hh\:nn\:ss"), "Čas posledného importu razení z terminála")
-    Call ZapisCasSuboru(strCesta, rep)
+    If nNezap = 0 Then Call ZapisCasSuboru(strCesta, rep, strVznikol)
     Pis rep, "Do fronty TerminalInbox: nových " & nImp & ", už existujúcich (external_id) " & nDup
     If nDierNove > 0 Then Pis rep, "Na kontrolu označených " & nOznac & " z " & nDierNove & " nových razení s chýbajúcim predchodcom (vypíše ich kontrola pred uzávierkou)."
     If nOdchNove > 0 Then Pis rep, "SKONTROLUJTE: " & nOdchNove & " nových razení má veľký rozdiel medzi časom zariadenia a servera (vypíše ich kontrola pred uzávierkou)."
@@ -1258,6 +1308,7 @@ Public Function ImportujSubor(ByVal strCesta As String, Optional ByVal bNanecist
     strZn = SpracujZneplatnenia(False)
     If Len(strZn) > 0 Then Pis rep, strZn
     Pis rep, "Posledné punch_id v súbore: " & lMaxId & " (ďalší export žiadajte od " & IIf(lMaxId > 500, lMaxId - 500, 0) & ")"
+    If nNezap = 0 Then Call DokonciPocty(rep)
     ImportujSubor = rep
     Exit Function
 Chyba:
@@ -1513,6 +1564,7 @@ Public Function ImportujZneplatnenia(ByVal strCesta As String, Optional ByVal bN
     Dim strOrg As String, strOrgRiadok As String, strOrgUlozena As String
     Dim nNovych As Long, nStarych As Long, nObnovenych As Long, st As String, strInfo As String, strOC As String, dDen As Date, strZn As String
 
+    Call ZacniPocty
     Pis rep, "Import zneplatnených razení z terminála: " & strCesta & IIf(bNanecisto, "   [NANEČISTO - nič sa nezapíše]", "")
     If Not OverSuborKontraktu(strCesta, rep, strTelo, lRowsP, nTvrde) Then
         ImportujZneplatnenia = rep: Exit Function
@@ -1572,9 +1624,11 @@ Public Function ImportujZneplatnenia(ByVal strCesta As String, Optional ByVal bN
     End If
     If n = 0 Then
         Pis rep, "Súbor neobsahuje žiadne zneplatnenia."
+        mImpOk = True
         ImportujZneplatnenia = rep: Exit Function
     End If
 
+    mImpOrg = strOrg
     Set db = CurrentDb
     Call ZabezpecTabulky(db)
     strOrgUlozena = mod_00_Common.GetNastavenie("TerminalOrganizationId", "")
@@ -1591,6 +1645,7 @@ Public Function ImportujZneplatnenia(ByVal strCesta As String, Optional ByVal bN
             If i < 120 Then Pis rep, "  " & aOsc(i) & " punch_id " & aPunch(i) & " (" & Left$(aExt(i), 8) & ")  ->  " & st & IIf(Len(strInfo) > 0, "  " & strInfo, "") & IIf(Len(strOC) > 0, "  [" & Format$(dDen, "yyyy\-mm\-dd") & "]", "")
         Next i
         Pis rep, "Nanečisto: do databázy sa nič nezapísalo."
+        mImpOk = True
         ImportujZneplatnenia = rep: Exit Function
     End If
 
@@ -1624,6 +1679,8 @@ Public Function ImportujZneplatnenia(ByVal strCesta As String, Optional ByVal bN
     Pis rep, "Do zoznamu zneplatnení: nových " & nNovych & ", už existujúcich (external_id) " & nStarych & IIf(nObnovenych > 0, ", znova skúšaných po nezhode " & nObnovenych, "")
     strZn = SpracujZneplatnenia(bPrepocitat)
     If Len(strZn) > 0 Then Pis rep, strZn
+    mImpNove = nNovych: mImpZname = nStarych + nObnovenych
+    Call DokonciPocty(rep)
     ImportujZneplatnenia = rep
     Exit Function
 Chyba:

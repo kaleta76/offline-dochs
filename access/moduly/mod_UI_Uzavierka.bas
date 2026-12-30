@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.1.1
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -257,7 +257,7 @@ Public Function Uz_UzavriUI() As Boolean
     On Error GoTo Chyba
     Dim frm As Form, lRok As Long, lMes As Long, vOC As Variant, v As Variant, strPotv As String, strPozn As String
     Dim nOk As Long, nChyb As Long, strChyby As String, strE As String, nAno As Long, nNav As Long, strUpoz As String, n As Long
-    Dim strKontrola As String, nKontrola As Long, strSubor As String
+    Dim strKontrola As String, nKontrola As Long, strSubor As String, strBezDavky As String
 
     Set frm = Forms(FRM_UZ)
     If Not ZvolenyMesiac(frm, lRok, lMes) Then Exit Function
@@ -291,6 +291,13 @@ Public Function Uz_UzavriUI() As Boolean
                   "Celý zoznam: " & strSubor & vbCrLf & vbCrLf & "Skontrolovali ste ich a potvrdzujete, že sa majú započítať tak, ako sú?", _
                   vbExclamation + vbYesNo + vbDefaultButton2, NADPIS_MSG) <> vbYes Then Exit Function
         Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "INFO", "Kontrola pred uzávierkou " & lMes & "/" & lRok & " potvrdená, položiek " & nKontrola & ", potvrdil " & mod_00_Common.Uzivatel())
+    End If
+
+    ' prenos dávkami: bez záverečnej dávky z aplikácie sa dá uzavrieť len s dôvodom, ktorý ostane v poznámke uzávierky
+    If Not mod_UI_Davky.DovodBezZaverecnej(lRok, lMes, strBezDavky) Then Exit Function
+    If Len(strBezDavky) > 0 Then
+        strPozn = Left$("Bez záverečnej dávky: " & Left$(strBezDavky, 150) & IIf(Len(strPozn) > 0, ". " & strPozn, ""), 255)
+        Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "WARN", "Uzávierka " & lMes & "/" & lRok & " bez záverečnej dávky, dôvod: " & strBezDavky & ", " & mod_00_Common.Uzivatel())
     End If
 
     For Each v In vOC

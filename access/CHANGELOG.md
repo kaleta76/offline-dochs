@@ -1,5 +1,17 @@
 # Dochádzka – zmeny
 
+## Balík 2.29.0
+**Prenos dávkami s aplikáciou** (kontrakt 1.10.0, karta 7, tlačidlo Prenos dávkami). Zapne sa až prijatím prvej dávky; kto dávky nepoužíva, tomu sa nič nemení a doterajší import súborov ostáva.
+- **Príjem** (nový `mod_28_Davky`): jeden súbor `davka_*.dochs` nesie razenia aj zneplatnenia všetkých zmenených mesiacov. Najprv sa overí celý, až potom sa zapíše. Tá istá dávka sa nespracuje dvakrát, staršia sa nepoužije. Po páde Accessu ju stačí načítať znova.
+- **Odoslanie:** jeden súbor s uzávierkami, neprítomnosťami, razeniami z klienta a príkazmi na nadčas, voliteľne aj s nastaveniami, a s potvrdeniami prijatých dávok. Potvrdiť sa dá aj samostatným súborom alebo kódom.
+- **Uzávierka** (`mod_UI_Uzavierka` 1.2.0): keď chýba záverečná dávka mesiaca, vyžiada si dôvod a uloží ho do poznámky uzávierky. Uzávierku nezastaví.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.11.0) hlási chýbajúcu záverečnú dávku a dávky pre aplikáciu bez potvrdenia dlhšie než 3 dni.
+- **Obnova zo zálohy:** Access aj server spoznajú, že druhá strana je obnovená, a pošlú všetko znova. Nové číslovanie musí potvrdiť človek.
+- **Prázdny mesiac** (`mod_19_TerminalImport` 1.10.0): súbor bez razení sa odteraz zapamätá ako prijatý.
+- **Pomocník** (`mod_UI_Pomocnik` 1.2.7): vyšší riadok, dlhé texty sa neodrežú po štvrtom riadku.
+- **Riziká:** dávka nie je šifrovaná ani podpísaná, prenáša sa len ručne. Pri príjme sú vybalené súbory krátko v dočasnom priečinku používateľa.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_davky.py` (hlavička, kódy, časy a záverečná dávka zhodné s overovačom kontraktu). **Neoverené v skutočnom Accesse.**
+
 ## Balík 2.28.1
 - **Nápoveda (Pomocník) sa po aktualizácii obnoví** (`mod_UI_Pomocnik` 1.2.6). Od 2.22.1 sa nové texty do existujúcej databázy nezapisovali, lebo číslo verzie textov ostalo na 1.5.1. Riadky, ktoré ste si upravili, ostanú.
 - Zhodu verzií odteraz stráži `tools/kontrola_vba.py`.

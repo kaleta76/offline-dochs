@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_12_TerminalPriprava"
-'@Verzia 1.10.0
+'@Verzia 1.11.0
 Option Compare Database
 Option Explicit
 
@@ -404,10 +404,19 @@ Public Function KontrolaPredUzavierkou(ByVal lRok As Long, ByVal lMes As Long, B
         strPrve = strPrve & strT
     End If
     strT = ""
-    If Len(strZdroje) = 0 Or InStr(strZdroje, "T") > 0 Then strT = PoslednyImportText(lRok, lMes)
+    If Len(strZdroje) = 0 Or InStr(strZdroje, "T") > 0 Then
+        ' pri prenose dávkami rozhoduje záverečná dávka, inak čas súboru
+        strT = mod_28_Davky.ChybaZaverecnejDavky(lRok, lMes)
+        If Len(strT) = 0 And Not mod_28_Davky.PlatiaDavky(lRok, lMes) Then strT = PoslednyImportText(lRok, lMes)
+    End If
     If Len(strT) > 0 Then
         nPoloziek = nPoloziek + 1
         strPrve = strPrve & strT & vbCrLf
+    End If
+    n = mod_28_Davky.PocetNepotvrdenych()
+    If n > 0 Then
+        nPoloziek = nPoloziek + 1
+        strPrve = strPrve & "Dávky pre aplikáciu, ktoré server nepotvrdil do " & mod_28_Davky.DNI_NA_POTVRDENIE & " dní: " & n & " (karta 7, Prenos dávkami)" & vbCrLf
     End If
     n = mod_22_KlientRazenia.PocetCakajucichSuborov(lRok, lMes)
     If n > 0 Then

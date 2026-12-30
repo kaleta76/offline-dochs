@@ -1,6 +1,6 @@
 {
   "balik": "2.30.0",
-  "vytvorene": "2026-12-30 18:04:44",
+  "vytvorene": "2026-12-30 18:07:01",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -184,8 +184,8 @@
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
       "verzia": "1.1.0",
-      "sha256": "810b748f1a1c62e43a8eaf31136b50218aab09eda1f2f9f1fc53c63c6a4018d7",
-      "obsah_sha256": "a88a2ebfc85e6e3e04a2bb0c646b52faae725f7bc10d1956a6776e4fe78dba14"
+      "sha256": "07e142e3a7e97e2f33f2729ff80e7394c175c1bd5025cd4e16f13a5f92f762bb",
+      "obsah_sha256": "1bb7544a3ea4fc65e4263fc54a49f9dca710a7e6976d60f1a0d86df7ba9c3215"
     },
     "mod_29_Sifrovanie": {
       "subor": "moduly/mod_29_Sifrovanie.bas",

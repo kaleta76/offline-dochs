@@ -12,7 +12,14 @@ import {
   type PunchLike,
   type Unconfirmed,
 } from "./engine";
-import { applyHrAbsence, applyHrClosure, hrItemNames, type HrDayItem } from "./hr-data";
+import {
+  applyHrAbsence,
+  applyHrClosure,
+  applyHrDay,
+  hrItemNames,
+  type HrDayItem,
+  type HrEditedDay,
+} from "./hr-data";
 import {
   applyStoredResult,
   engineInputs,
@@ -41,11 +48,23 @@ export interface DayRow extends DayResult {
     replaced?: boolean;
     /** HR razenie v uzavretom mesiaci nezarátalo */
     outside?: boolean;
-    /** razenie z klienta v Accesse, prišlo z HR (0045); aplikácia ho len ukáže a nedá sa v nej zneplatniť */
+    /** razenie z klienta v Accesse, prišlo z HR (0045); aplikácia ho len ukáže, zneplatniť ho môže len HR */
     client?: boolean;
+    /** Razenie z klienta: čas presne z HR, ak server prijme žiadosť o zneplatnenie (0052). */
+    clientAt?: string;
+    /** Vedúci zneplatnenie razenia z klienta schválil, HR ho ešte neurobila. */
+    voidApproved?: boolean;
+    /** V dni upravenom v HR: razenie doplnila alebo opravila HR (0052). */
+    hr?: boolean;
+    /** Názov razenia z HR, ktoré nemá kód aplikácie. */
+    label?: string;
+    /** V dni upravenom v HR: razenie aplikácie, o ktorom HR ešte nevie; do dňa sa neráta. */
+    waiting?: boolean;
   })[];
   /** Neprítomnosť z HR (0040); prázdny zoznam = HR neprítomnosť neuznalo; null = HR k dňu nič neposlalo. */
   hr?: HrDayItem[] | null;
+  /** Deň ručne upravila HR (0052): razenia aj čísla sú z HR, žiadosti sa neprijímajú. */
+  hrEdited?: boolean;
   future: boolean;
 }
 
@@ -181,14 +200,20 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     drift: 0,
     source: "client",
     voided: false,
-    voidPending: false,
+    voidPending: p.void === "pending",
     verification: "verified",
     absence: false,
     replaced: false,
     outside: false,
     client: true,
+    ...(p.void !== undefined ? { clientAt: p.at } : {}),
+    voidApproved: p.void === "approved",
   }));
-  const outside = new Set(hrClosure?.outside ?? []);
+  const hrEdited = new Map((settings.hr?.hr_days ?? []).map((d) => [d.day, d]));
+  const rejectedByHr = new Set([...hrEdited.values()].flatMap((d) => d.rejected));
+  let hrPunchId = -1 - clientPunches.length;
+  // Razenie, ktoré HR zrušila pri úprave dňa, nie je „mimo uzávierky“: HR o ňom vie.
+  const outside = new Set((hrClosure?.outside ?? []).filter((id) => !rejectedByHr.has(id)));
   const appOrders = settings.appOrders ?? null;
   const orders = new Set(appOrders ?? settings.hr?.overtime_orders ?? []);
   const ordersAt = settings.hr?.orders_at ?? null;
@@ -221,20 +246,47 @@ export function buildMonth<P>(i: MonthInputs<P>) {
         replaced: false,
         outside: outside.has(p.id),
       }));
-    const client = clientPunches.filter((p) => dayKey(p.time) === key);
-    const ps = client.length
-      ? [...own, ...client].sort((a, b) => a.time.getTime() - b.time.getTime())
+    const edited = hrEdited.get(key);
+    const fromHr = hrDays.get(key);
+    const interruptions = s.interruptions ?? DEFAULT_INTERRUPTIONS;
+    let other = clientPunches.filter((p) => dayKey(p.time) === key);
+    if (edited) {
+      const kept = new Set(edited.punches.map((p) => p.punch_id));
+      for (const p of own) {
+        p.replaced = !p.voided && edited.rejected.includes(p.id);
+        p.waiting = !p.voided && !p.replaced && !kept.has(p.id);
+      }
+      const ownIds = new Set(own.map((p) => p.id));
+      other = edited.punches
+        .filter((p) => p.punch_id === null || !ownIds.has(p.punch_id))
+        // celodenný druh ukáže neprítomnosť z HR, nie razenie
+        .filter((p) => !fromHr || !interruptions.get(nameOf(p.interruption).code)?.fullDayOnly)
+        .map((p) => ({
+          ...hrPunch(p, nameOf),
+          id: hrPunchId--,
+          time: new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate(),
+            Number(p.time.slice(0, 2)),
+            Number(p.time.slice(3)),
+          ),
+        }));
+    }
+    const ps = other.length
+      ? [...own, ...other].sort((a, b) => a.time.getTime() - b.time.getTime())
       : own;
     const weekend = date.getDay() === 0 || date.getDay() === 6;
     const holiday = hol.get(key) ?? null;
     const future = date > now;
     // Mesiac z Accessu: fond, okno a režim dňa z plánu. Bez plánu (alebo s režimom, ktorý model nepozná) je deň nepotvrdený, nie tichý odhad.
     const fromPlan = plan ? dayPlanInput(plan, date.getDate(), s.regimes) : null;
-    const fromHr = hrDays.get(key);
     if (fromHr)
       for (const p of ps)
-        p.replaced =
-          !p.voided && (s.interruptions ?? DEFAULT_INTERRUPTIONS).get(p.code)?.fullDayOnly === true;
+        if (!p.voided && interruptions.get(p.code)?.fullDayOnly === true) {
+          p.replaced = true;
+          p.waiting = false;
+        }
     const computed = computeDay(
       {
         punches: ps.filter((p) => !p.voided && !p.replaced),
@@ -247,7 +299,11 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       },
       s,
     );
-    const r = fromHr ? applyHrAbsence(computed, fromHr) : computed;
+    const r = edited
+      ? applyHrDay(computed, edited, fromHr ?? [], nameOf(OVERTIME_NO).code)
+      : fromHr
+        ? applyHrAbsence(computed, fromHr)
+        : computed;
     if (future) {
       remainingMin += r.expectedMin;
       plannedMin += Math.min(r.totalMin, r.expectedMin);
@@ -271,11 +327,14 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       punches: ps,
       future,
       hr: fromHr ?? null,
+      hrEdited: !!edited,
       overtimeNote:
         r.overtime && !future
-          ? usesHr || appOrders
-            ? overtimeText(orders.has(key), !!appOrders || ordersAt !== null, r.overtimeMin)
-            : OVERTIME_WITHOUT_HR
+          ? edited
+            ? overtimeText(true, true, r.overtimeMin)
+            : usesHr || appOrders
+              ? overtimeText(orders.has(key), !!appOrders || ordersAt !== null, r.overtimeMin)
+              : OVERTIME_WITHOUT_HR
           : null,
     });
   }
@@ -313,7 +372,7 @@ export function buildMonth<P>(i: MonthInputs<P>) {
       ? {
           changedAt: hrClosure.changed_at,
           reportCode: hrClosure.report_code,
-          outsideCount: hrClosure.outside.length,
+          outsideCount: outside.size,
         }
       : null,
     maxDrift,
@@ -355,6 +414,30 @@ export function buildMonth<P>(i: MonthInputs<P>) {
     ),
   };
 }
+/** Razenie dňa upraveného v HR ako riadok mesiaca (bez čísla a času). */
+function hrPunch(
+  p: HrEditedDay["punches"][number],
+  nameOf: (n: number) => { code: string; label: string },
+): Omit<DayRow["punches"][number], "id" | "time"> {
+  const start = p.phase === "START";
+  const work = p.interruption === 1;
+  const name = nameOf(p.interruption);
+  return {
+    code: work ? "WORK" : name.code,
+    direction: start === work ? "IN" : "OUT",
+    label: work ? (start ? "Príchod" : "Odchod") : start ? name.label : `Návrat (${name.label})`,
+    drift: 0,
+    source: "hr",
+    voided: false,
+    voidPending: false,
+    verification: "verified",
+    absence: false,
+    replaced: false,
+    outside: false,
+    ...(p.origin === "CLIENT" ? { client: true } : { hr: true }),
+  };
+}
+
 export type MonthData = Awaited<ReturnType<typeof loadMonth>>;
 
 export const UNCONFIRMED_TEXT: Record<Unconfirmed, string> = {

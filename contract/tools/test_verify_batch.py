@@ -14,7 +14,7 @@ _spec = importlib.util.spec_from_file_location("build_batch_examples", os.path.j
 ex = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ex)
 vb = ex.vb
-SRV, HR, REC = ex.examples().values()
+SRV, _CLI, HR, REC = ex.examples().values()
 CSV = [("punches_202611.csv", ex.read("punches_example.csv")), ("voids_202611.csv", ex.read("voids_example.csv"))]
 SHA = "a" * 64
 
@@ -79,6 +79,25 @@ class Obal(unittest.TestCase):
                       [("punches_202613.csv", b""), ("voids_202613.csv", b"")], CSV + [("dochs_config.json", b"{}")]):
             self.assertTrue(errors(srv(files)), [n for n, _ in files])
         self.assertTrue(errors(srv(direction="HR_SRV")))
+
+    def test_zneplatnenia_razeni_z_klienta(self):
+        raw = ex.read("client_voids_example.csv")
+        text = raw[3:raw.index(b"#END;")]
+
+        def subor(t, n=2):
+            return ("client_voids.csv", t + f"#END;rows={n};sha256={hashlib.sha256(t).hexdigest()}\r\n".encode())
+
+        self.assertEqual(errors(srv([subor(text)])), [])
+        self.assertEqual(errors(srv(CSV + [subor(text)])), [])
+        self.assertTrue(errors(srv([subor(text)] * 2)))
+        self.assertTrue(errors(srv([subor(text, 3)])))
+        self.assertTrue(errors(srv([("client_voids_202612.csv", raw)])))
+        r = text.split(b"\r\n")
+        self.assertTrue(errors(srv([subor(b"\r\n".join([r[0], r[1], r[1], b""]))])))
+        for a, b in ((b"07:02:11", b"25:02:11"), (b'"IN"', b'"Z"'), (b'"WORK"', b'"work"'), (b"00123456", b"Jan Novak"), (b"T18:20:00Z", b"T18:20:00"), (b"0b6f2f0e", b"1b6f2f0e"),
+                     (b"voided_at_utc", b"voided_at_utc;reason")):
+            self.assertIn(a, text)
+            self.assertTrue(errors(srv([subor(text.replace(a, b, 1))])), a)
 
     def test_potvrdenie_bez_suborov(self):
         r = (ex.B_HR, SHA, "RECEIVED", "2026-12-01T05:00:00Z", 0, 0, 0, 0, "-")

@@ -1,4 +1,4 @@
-# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.10)
+# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.12)
 
 Tento priečinok je **jediné miesto, na ktorom sa dohodne rozhranie** medzi terminálom (tento repozitár, vyvíja ho Lovable agent)
 a lokálnym dochádzkovým systémom v Accesse (vyvíja ho Claude). Zmena súborov tu = zmena dohody, preto ide **iba cez pull request**
@@ -248,7 +248,8 @@ zlatý súbor `examples/closures_example.json`, overovač `tools/verify_closures
 | `absences` | od 1.7.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`, `items[]` (`interruption`, `minutes`); pozri nižšie |
 | `client_punches` | od 1.8.0, voliteľne: `from_month`, `to_month` a `items[]` = `personnel_number`, `at`, `code`, `direction`; pozri nižšie |
 | `overtime_orders` | od 1.9.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`; pozri nižšie |
-| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days`, s `client_punches` aj `client_punches`, s `overtime_orders` aj `overtime_order_days` |
+| `hr_days` | od 1.12.0, voliteľne: `from_month`, `to_month` a `days[]` = dni upravené v HR; pozri nižšie |
+| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days`, s `client_punches` aj `client_punches`, s `overtime_orders` aj `overtime_order_days`, s `hr_days` aj `hr_days` |
 
 **Poradie a idempotencia.** Terminál použije záznam, len ak je jeho `state_seq` **väčšie** než číslo, ktoré už má pre toho zamestnanca a mesiac. Rovnaký súbor sa dá preto prijať opakovane a starší súbor
 nič nepokazí. Prijíma sa **celý alebo vôbec**; import smie spraviť len správca organizácie a zapíše sa do auditu (verzia súboru, počty, kto), rovnako ako pri konfigurácii.
@@ -281,6 +282,14 @@ Razenia, ktoré vznikli priamo v Accesse (editor, import z DBF), nemajú `extern
 * za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý, takže zrušený príkaz zmizne; poradie určuje `closures_version`;
 * nesie len osobné číslo a deň, **nikdy číslo spisu, dôvod ani prestávku**. Ak príkaz určuje prestávku vo voľný deň, číslo v termináli sa môže od Accessu o ňu líšiť; záväzný je Access;
 * pri mesiaci uzavretom v Accesse platia čísla z `totals` a `days`.
+
+**Dni upravené v HR (`hr_days`, 1.12.0).** Deň, ktorý HR ručne upravila (editor dochádzky), celý tak, ako v Accesse platí. Neplatia preň výnimky podľa pôvodu razenia ani podľa uzávierky.
+* `punches` sú všetky platné razenia dňa podľa času: `interruption` je číslo prerušenia (1 = práca), `phase` jeho začiatok alebo koniec (pri práci príchod a odchod), `origin` pôvod; `external_id` má práve razenie z terminálu;
+* `rejected` sú razenia z terminálu, ktoré HR v tento deň zrušila alebo nahradila opravou. Terminál ich **nezmaže ani nezneplatní**, len ukáže, že neplatia;
+* razenie z terminálu, ktoré nie je ani v jednom zozname, Access ešte nezapočítal. Terminál ho ukáže s poznámkou a do dňa nezaráta;
+* čísla dňa (`worked_min`, `expected_min`, `balance_min`, uznaný nadčas `overtime_min`) sú z Accessu a terminál ich neprepočítava. Pri uzavretom mesiaci platia čísla z `totals` a `days`;
+* za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý: keď HR vráti pôvodný deň, záznam zmizne. Poradie určuje `closures_version`;
+* súbor nenesie, kto a prečo deň zmenil.
 
 **Čo súbor zámerne nenesie** (môže pribudnúť v ďalšej verzii po rozhodnutí vlastníka): prenos salda do ďalšieho mesiaca, uznaný nadčas, dôvod otvorenia, kto mesiac uzavrel.
 Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).
@@ -321,16 +330,21 @@ Názov súboru je len pomôcka (`davka_HR1_SRV_HR_000012_ba7c0000.dochs`, potvrd
 
 ### Čo dávka nesie
 * **`SRV_HR`**: za každý mesiac dvojicu `punches_RRRRMM.csv` a `voids_RRRRMM.csv`, aj keď je niektorý zoznam prázdny (`rows=0`). Prírastkový súbor v dávke byť nesmie.
+* **`SRV_HR`** od 1.12.0 aj najviac jeden `client_voids.csv`: schválené zneplatnenia razení z klienta v Accesse. Pridá sa, len keď nejaké čakajú, a môže byť v dávke aj sám.
 * **`HR_SRV`**: `dochs_closures.json`, `dochs_config.json` alebo oba.
 * Dávka obsahuje **všetko, čo sa zmenilo od poslednej dávky, o ktorej odosielateľ vie, že je `PROCESSED`**, aj v uzavretých mesiacoch. Stratenú dávku preto nahradí ďalšia a na chýbajúce poradie sa nečaká.
 * Opakované odoslanie je **bajtovo ten istý súbor**. Nový obsah je vždy nová dávka s novým `seq` a `batch_id`.
+
+**`client_voids.csv`** má rovnaký tvar ako `voids_*.csv` (BOM, `;`, CRLF, pätička `#END` so SHA-256) a stĺpce `contract_version` (1), `organization_id`, `personnel_number`, `client_time_local` (`RRRR-MM-DD HH:MM:SS`), `code`, `direction`, `voided_at_utc`.
+Razenie určujú osobné číslo, čas, kód a smer presne tak, ako prišli v `client_punches`. Terminál posiela všetky schválené zneplatnenia razení, ktoré Access v `client_punches` stále uvádza, preto sa môžu opakovať.
+Access razenie nemaže, len zneplatní, a každé zneplatnenie použije raz. V uzavretom mesiaci a v dni, ktorý HR ručne upravila, ho nepoužije a ohlási ho. Dôvod žiadosti sa neposiela.
 
 ### Prijatie
 1. Overí sa celý obal a organizácia, inštancia, generácia a obsah. Pri chybe sa **nepoužije nič**.
 2. Dávka s `batch_id` a SHA-256, ktorá už bola spracovaná, sa znova nespracuje a vráti sa pôvodné potvrdenie.
 3. Rovnaké `seq` v tej istej generácii s iným `batch_id` alebo iným obsahom je `REJECTED` s dôvodom `DUPLICATE_SEQ`.
 4. Dávka s nižším `seq` než posledná spracovaná v tej istej generácii je `SUPERSEDED` a nepoužije sa ani čiastočne.
-5. Najprv `punches_*`, potom `voids_*`. `PROCESSED` sa vydá až po zápise údajov a spárovaní dní.
+5. Najprv `punches_*`, potom `voids_*` a `client_voids.csv`. `PROCESSED` sa vydá až po zápise údajov a spárovaní dní.
 
 ### Potvrdenie
 | výsledok | význam | u odosielateľa |

@@ -113,3 +113,9 @@
 * Po zapnutí šifrovania sa nešifrovaná dávka odmietne aj pri ručnom prenose. Kým nie je zapnuté, nič sa nemení.
 * Referencia `tools/envelope.mjs`, zlaté súbory `examples/envelope_srv_hr_example.dochsx` a `examples/key_srv_example.dochsk`, testy `tests/envelope.contract.test.ts`.
 * Schválené vlastníkom repozitára 30. 12. 2026. Aplikácia ani Access obal zatiaľ nevedia, pribudne samostatnými balíkmi.
+
+## 1.12.0 – 2026-12-30 (doplnok; doterajšie súbory bez nových častí ostávajú platné, `schema_version` ostáva 1)
+* `hr_days` (voliteľné) v `dochs_closures.json`: dni, ktoré HR ručne upravila, celé tak, ako v Accesse platia: razenia, čísla dňa a razenia z terminálu, ktoré HR zrušila. Zamestnanec uvidí opravu hneď po dávke, nie až po uzávierke. `counts.hr_days` stráži úplnosť.
+* `client_voids.csv` (voliteľné) v dávke `SRV_HR`: zneplatnenia razení z klienta v Accesse, ktoré schválil vedúci v termináli.
+* Prijímateľ staršej verzie súbor s novou časťou odmietne celý. Poradie: databáza a terminál, potom Access.
+* Overovače, schéma, zlaté súbory `closures_example.json`, `client_voids_example.csv` a `batch_srv_hr_client_voids_example.dochs`. Schválené vlastníkom repozitára 30. 12. 2026.

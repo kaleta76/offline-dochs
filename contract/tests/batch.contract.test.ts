@@ -7,6 +7,7 @@ import {
   batchFileName,
   batchJson,
   buildBatch,
+  CLIENT_VOIDS_FILE,
   fromBase64,
   parseBatch,
   sha256Bytes,
@@ -14,15 +15,17 @@ import {
   utf8,
   type BatchHead,
 } from "../../src/lib/hr-batch";
+import { buildClientVoidsCsv, clientVoidsSchema } from "../../src/lib/void-export";
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "examples");
 const read = (name: string) => new Uint8Array(readFileSync(join(dir, name)));
 const SRV = "batch_srv_hr_example.dochs";
 const HR = "batch_hr_srv_example.dochs";
 const REC = "batch_receipt_example.dochs";
+const CLIENT = "batch_srv_hr_client_voids_example.dochs";
 
 describe("dávka s HR – kontrakt 1.10.0", () => {
-  it.each([SRV, HR, REC])("%s: rozloženie a zostavenie dá tie isté bajty", async (name) => {
+  it.each([SRV, CLIENT, HR, REC])("%s: rozloženie a zostavenie dá tie isté bajty", async (name) => {
     const raw = read(name);
     const b = await parseBatch(raw);
     expect(toBase64(await buildBatch(b.head, b.files))).toBe(toBase64(raw));
@@ -41,6 +44,35 @@ describe("dávka s HR – kontrakt 1.10.0", () => {
     expect(batchFileName(srv.head)).toBe("davka_HR1_SRV_HR_000012_ba7c0000.dochs");
     expect(batchFileName((await parseBatch(read(REC))).head)).toBe(
       "potvrdenie_HR1_HR_SRV_ba7c0002.dochs",
+    );
+  });
+  it("zneplatnenia razení z klienta: aplikácia dá presne zlatý súbor a v dávke je najviac raz", async () => {
+    const golden = read("client_voids_example.csv");
+    const rows = new TextDecoder()
+      .decode(golden)
+      .split("\r\n")
+      .slice(1, -2)
+      .map((l) => l.split(";").map((x) => x.replace(/"/g, "")))
+      .map(([, organization_id, personnel_number, at, code, direction, voided_at]) => ({
+        organization_id,
+        personnel_number,
+        at,
+        code,
+        direction,
+        voided_at,
+      }));
+    expect(rows).toHaveLength(2);
+    expect(toBase64(utf8(await buildClientVoidsCsv(clientVoidsSchema.parse(rows))))).toBe(
+      toBase64(golden),
+    );
+    const { head, files } = await parseBatch(read(CLIENT));
+    expect(files.map((f) => f.name)).toEqual([CLIENT_VOIDS_FILE]);
+    const srv = await parseBatch(read(SRV));
+    await expect(
+      parseBatch(await buildBatch(head, [...srv.files, ...files])),
+    ).resolves.toBeTruthy();
+    await expect(parseBatch(await buildBatch(head, [...files, ...files]))).rejects.toThrow(
+      "Hlavička",
     );
   });
   it("zmenený, chýbajúci alebo pridaný bajt sa zistí", async () => {

@@ -61,13 +61,15 @@ export function HrDataImport() {
   const a = result?.absences;
   const c = result?.client_punches;
   const o = result?.overtime_orders;
+  const h = result?.hr_days;
   const changes =
     !!result &&
     result.closed +
       result.reopened +
       (a ? a.new + a.changed + a.removed : 0) +
       (c ? c.new + c.removed : 0) +
-      (o ? o.new + o.removed + (o.fresh ? 1 : 0) : 0) >
+      (o ? o.new + o.removed + (o.fresh ? 1 : 0) : 0) +
+      (h ? h.new + h.changed + h.removed : 0) >
       0;
   return (
     <section className="space-y-3 rounded-sm border-2 border-foreground bg-card p-4">
@@ -75,7 +77,8 @@ export function HrDataImport() {
       <p className="text-xs text-muted-foreground">
         Nahrajte súbor <span className="num">dochs_closures.json</span> z HR Accessu (karta 7, Údaje
         pre aplikáciu): uzavreté mesiace, dovolenky, PN a podobné dni zadané v HR, razenia z klienta
-        v Accesse a príkazy na nadčas. Po výbere sa ukáže náhľad, zapíše sa až po prijatí.
+        v Accesse, príkazy na nadčas a dni upravené v HR. Po výbere sa ukáže náhľad, zapíše sa až po
+        prijatí.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <input
@@ -122,6 +125,7 @@ export function HrImportDetails({ result }: { result: HrImportResult }) {
   const a = result.absences;
   const c = result.client_punches;
   const o = result.overtime_orders;
+  const h = result.hr_days;
   return (
     <ul className="list-disc space-y-1 pl-5">
       <li>
@@ -158,6 +162,17 @@ export function HrImportDetails({ result }: { result: HrImportResult }) {
         ) : (
           <li>
             Dni s príkazom na nadčas ({o.from} až {o.to}): nové {o.new}, zrušené {o.removed}
+          </li>
+        ))}
+      {h &&
+        (h.older ? (
+          <li className="text-warning-foreground">
+            Dni upravené v HR sa nepreberú: už sú prijaté z novšieho súboru.
+          </li>
+        ) : (
+          <li>
+            Dni upravené v HR ({h.from} až {h.to}): nové {h.new}, zmenené {h.changed}, vrátené{" "}
+            {h.removed}
           </li>
         ))}
       {result.outside > 0 && (

@@ -9,6 +9,8 @@ export interface VoidTarget {
   id: number;
   label: string;
   time: string;
+  /** Razenie z klienta v Accesse: číslo nemá, určuje ho zamestnanec, čas z HR, kód a smer. */
+  client?: { at: string; code: string; direction: string };
 }
 
 /**
@@ -76,6 +78,7 @@ export function MonthTable({
                     </>
                   )}
                   {/* Medzi razeniami je medzera: bez nej (a bez tlačidla „zneplatniť“) by sa riadok nikde nezalomil a výkaz by pretekal. */}
+                  {d.hrEdited && <HrEdited />}
                   {(hideVoided ? d.punches.filter((p) => !p.voided) : d.punches).map((p, i) => (
                     <Fragment key={i}>
                       <span
@@ -84,11 +87,13 @@ export function MonthTable({
                           p.voided
                             ? "Razenie je zneplatnené a nepočíta sa"
                             : p.replaced
-                              ? "V tento deň platí údaj z HR"
+                              ? d.hrEdited
+                                ? "HR toto razenie zrušila alebo opravila, nepočíta sa"
+                                : "V tento deň platí údaj z HR"
                               : undefined
                         }
                       >
-                        {labelFor(p.code, p.direction)}{" "}
+                        {p.label ?? labelFor(p.code, p.direction)}{" "}
                         {p.absence &&
                         !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
                           <span className="text-muted-foreground">celý deň</span>
@@ -119,7 +124,7 @@ export function MonthTable({
                         {p.client && (
                           <span
                             className="ml-1 rounded-sm border border-border px-1 text-[10px] font-semibold uppercase text-muted-foreground"
-                            title="Razenie z klienta v Accesse. Opravu nahláste HR."
+                            title="Razenie z klienta v Accesse."
                           >
                             z klienta
                           </span>
@@ -130,6 +135,12 @@ export function MonthTable({
                             title="HR mesiac uzavrelo bez tohto razenia. Overte ho v HR."
                           >
                             mimo uzávierky
+                          </span>
+                        )}
+                        {p.waiting && <NotYetInHr />}
+                        {p.voidApproved && (
+                          <span className="ml-1 font-semibold text-warning-foreground">
+                            (zneplatnenie schválené, čaká na HR)
                           </span>
                         )}
                         {p.voidPending && (
@@ -149,7 +160,9 @@ export function MonthTable({
                           !p.voided &&
                           !p.voidPending &&
                           !p.absence &&
-                          !p.client &&
+                          !p.voidApproved &&
+                          (!p.client || !!p.clientAt) &&
+                          !d.hrEdited &&
                           !p.replaced &&
                           !data.closedAt &&
                           !data.hrClosed && (
@@ -162,6 +175,15 @@ export function MonthTable({
                                   id: p.id,
                                   label: labelFor(p.code, p.direction),
                                   time: hm(p.time),
+                                  ...(p.clientAt
+                                    ? {
+                                        client: {
+                                          at: p.clientAt,
+                                          code: p.code,
+                                          direction: p.direction,
+                                        },
+                                      }
+                                    : {}),
                                 })
                               }
                             >
@@ -260,6 +282,23 @@ export function MonthTable({
       </table>
     </div>
   );
+}
+
+/** Deň ručne upravený v HR (aplikácia aj kiosk). */
+export function HrEdited() {
+  return (
+    <span
+      className="mr-2 whitespace-nowrap rounded-sm border border-foreground px-1 text-[10px] font-semibold uppercase"
+      title="Razenia a čas tohto dňa platia tak, ako ich upravilo HR. Zmenu nahláste HR."
+      data-testid="hr-edited"
+    >
+      upravilo HR
+    </span>
+  );
+}
+/** Razenie, ktoré v dni upravenom v HR ešte nie je započítané (aplikácia aj kiosk). */
+export function NotYetInHr() {
+  return <span className="ml-1 font-semibold text-warning-foreground">(HR ešte nezapočítalo)</span>;
 }
 
 /** Neprítomnosť z HR v riadku dňa (aplikácia aj kiosk). */

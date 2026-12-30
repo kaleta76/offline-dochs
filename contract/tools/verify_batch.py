@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overenie dávky alebo potvrdenia medzi terminálom a Accessom (davka_*.dochs, kontrakt 1.10.0, protokol 1).
+"""Overenie dávky alebo potvrdenia medzi terminálom a Accessom (davka_*.dochs, kontrakt 1.10.0, doplnok 1.12.0, protokol 1).
 
 Použitie:  python3 -I verify_batch.py davka_….dochs [--final RRRR-MM] [--code] [--extract PRIECINOK]
 
@@ -7,7 +7,7 @@ Kontroly (chyby ukončia program kódom 1):
   1. Obal: prvý riadok s verziou protokolu, kľúče v pevnom poradí, žiadny neznámy, header_sha256 sedí, len ASCII a LF.
   2. Každý súbor má presnú dĺžku a SHA-256; za posledným súborom už nič nie je.
   3. BATCH má seq aspoň 1 a aspoň jeden súbor; RECEIPT má seq 0, žiadny súbor a aspoň jedno potvrdenie.
-  4. SRV_HR nesie za každý mesiac dvojicu punches_RRRRMM.csv a voids_RRRRMM.csv; HR_SRV dochs_closures.json a/alebo dochs_config.json.
+  4. SRV_HR nesie za každý mesiac dvojicu punches_RRRRMM.csv a voids_RRRRMM.csv a najviac jeden client_voids.csv; HR_SRV dochs_closures.json a/alebo dochs_config.json.
   5. Vložené súbory prejdú svojimi overovačmi a sú z rovnakej organizácie ako dávka.
 --final   vypíše, či je dávka záverečná za daný mesiac (kód 1, ak nie je).
 --code    vypíše kódy na ručné potvrdenie (SPRACOVANÁ, ODMIETNUTÁ, PREKONANÁ).
@@ -38,6 +38,8 @@ UUID_RE = re.compile(UUID)
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 STREAM_RE = re.compile(r"[A-Z0-9]{1,12}")
 MONTHLY_RE = re.compile(r"(punches|voids)_([0-9]{4})(0[1-9]|1[0-2])\.csv")
+CLIENT_VOIDS = "client_voids.csv"
+CLIENT_VOIDS_HEADER = ["contract_version", "organization_id", "personnel_number", "client_time_local", "code", "direction", "voided_at_utc"]
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"   # bez I, L, O, U
 
 
@@ -212,9 +214,11 @@ def check_names(h, errs):
         return
     got = {"punches": set(), "voids": set()}
     for n in names:
+        if n == CLIENT_VOIDS:
+            continue
         m = MONTHLY_RE.fullmatch(n)
         if not m:
-            errs.append("SRV_HR smie niesť len punches_RRRRMM.csv a voids_RRRRMM.csv (celé mesiace, nie prírastok)")
+            errs.append("SRV_HR smie niesť len punches_RRRRMM.csv a voids_RRRRMM.csv (celé mesiace, nie prírastok) a client_voids.csv")
             return
         got[m[1]].add(m[2] + m[3])
     if got["punches"] != got["voids"]:
@@ -243,6 +247,8 @@ def check_csv(name, b, org):
         errs.append(f"{name}: počet riadkov nesedí s pätičkou")
     if any((r.get("organization_id") or "").lower() != org for r in rows):
         errs.append(f"{name}: iná organizácia než v hlavičke dávky")
+    if name == CLIENT_VOIDS and not errs:
+        errs += check_client_voids(name, body, rows)
     if name.startswith("punches_") and not errs:
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, name)
@@ -253,6 +259,27 @@ def check_csv(name, b, org):
                 bad = sibling("verify_export").main([p])
         if bad:
             errs.append(f"{name}: neprešiel overením razení")
+    return errs
+
+
+def check_client_voids(name, body, rows):
+    if body.split(b"\r\n", 1)[0].decode("utf-8") != ";".join(CLIENT_VOIDS_HEADER):
+        return [f"{name}: hlavička nemá presne stĺpce {CLIENT_VOIDS_HEADER}"]
+    errs, seen = [], set()
+    for i, r in enumerate(rows, 1):
+        try:
+            datetime.datetime.strptime(r["client_time_local"] or "", "%Y-%m-%d %H:%M:%S")
+            ok = re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", r["client_time_local"])
+        except ValueError:
+            ok = False
+        if not (ok and None not in r and r["contract_version"] == "1" and re.fullmatch(r"[0-9A-Za-z]{1,20}", r["personnel_number"] or "")
+                and re.fullmatch(r"[A-Z][A-Z0-9_]{0,19}", r["code"] or "") and r["direction"] in ("IN", "OUT") and utc(r["voided_at_utc"] or "")):
+            errs.append(f"{name}: riadok {i} má neplatné údaje")
+            continue
+        key = tuple(r[k] for k in ("personnel_number", "client_time_local", "code", "direction"))
+        if key in seen:
+            errs.append(f"{name}: riadok {i} je v súbore dvakrát")
+        seen.add(key)
     return errs
 
 

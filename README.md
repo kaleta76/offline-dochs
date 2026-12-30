@@ -34,7 +34,7 @@ Zásady:
 
 * Virtuálny terminál (príchod, odchod, lekár, služobná cesta, súkromné prerušenie …) s offline frontou a synchronizáciou po pripojení; PWA.
 * Overenie zariadení (párovací kód, schválenie, zrušenie, záchranný kód, náhrada) a audit.
-* Môj mesiac, Môj tím (korekcie, schvaľovanie, uzávierka), výkaz A4 na podpis, administrácia (nastavenia, číselník, sviatky, export do SAP .xlsx).
+* Môj mesiac, Môj tím (korekcie, schvaľovanie, uzávierka), výkaz A4 na podpis, administrácia (nastavenia, číselník, sviatky, hodiny za mesiac .xlsx).
 * Registrácia firiem a zamestnancov bez e-mailu: stály registračný kód od vlastníka, jednorazový PIN od správcu ([`docs/REGISTRACIA.md`](docs/REGISTRACIA.md)).
 * **Export razení pre Access** a **zoznam zneplatnených razení** (Administrácia → Export).
 * **Testovacia prevádzka**: import razení z CSV a stiahnutie sald na porovnanie s Accessom ([`docs/TESTOVANIE-S-ACCESSOM.md`](docs/TESTOVANIE-S-ACCESSOM.md)).

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.4.0
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
@@ -43,6 +43,7 @@ Private Const MAX_HLAVICKA As Long = 262144
 Private Const MAX_SUBOR As Long = 52428800
 Private Const MAX_POLOZIEK As Long = 200
 Private Const MAX_MESIACOV As Long = 24
+Private Const ZNEP_KLIENT As String = "client_voids.csv"
 Private Const DNI_RAZENIA_KLIENTA As Long = 1
 Private Const KLUCE As String = "kind,organization_id,stream,direction,generation,seq,batch_id,created_at,last_processed"
 Private Const VYSLEDKY As String = ",RECEIVED,PROCESSED,REJECTED,SUPERSEDED,"
@@ -239,7 +240,9 @@ Public Function ChybaHlavicky(ByVal strHlava As String) As String
                 lTyp = 3: nF = nF + 1
                 If UBound(p) <> 2 Then ChybaHlavicky = strE: Exit Function
                 If CisloH(p(1)) < 0 Or Not JeSha(p(2)) Then ChybaHlavicky = strE: Exit Function
-                If bServer Then
+                If bServer And StrComp(p(0), ZNEP_KLIENT, vbBinaryCompare) = 0 Then
+                    ' schválené zneplatnenia razení z klienta (kontrakt 1.12.0) nepatria k mesiacu
+                ElseIf bServer Then
                     If MesiacSuboru(p(0)) = 0 Then ChybaHlavicky = "súbor, ktorý v dávke zo servera nemá byť": Exit Function
                     strP = IIf(Left$(p(0), 1) = "p", "voids_", "punches_") & Right$(p(0), 10)
                     If InStr(1, strHlava, vbLf & "file=" & strP & ";", vbBinaryCompare) = 0 Then ChybaHlavicky = "mesiac nemá obidva súbory (punches_ a voids_)": Exit Function
@@ -928,6 +931,8 @@ Private Function VybalAOver(ByRef b() As Byte, ByVal lObsah As Long, ByVal strHl
         lPoz = lPoz + CLng(p(1))
         If Left$(p(0), 1) = "p" Then
             strR = mod_19_TerminalImport.ImportujSubor(strC, True, True)
+        ElseIf p(0) = ZNEP_KLIENT Then
+            strR = mod_19_TerminalImport.ImportujZneplatneniaKlienta(strC, True)
         Else
             strR = mod_19_TerminalImport.ImportujZneplatnenia(strC, True, False)
         End If
@@ -958,6 +963,8 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
                 SysCmd acSysCmdSetStatus, "Spracovanie dávky: " & strN
                 If i = 1 Then
                     strR = mod_19_TerminalImport.ImportujSubor(DocasnyPriecinok() & strN, False, True, strVzn)
+                ElseIf strN = ZNEP_KLIENT Then
+                    strR = mod_19_TerminalImport.ImportujZneplatneniaKlienta(DocasnyPriecinok() & strN, False)
                 Else
                     strR = mod_19_TerminalImport.ImportujZneplatnenia(DocasnyPriecinok() & strN, False, False)
                 End If
@@ -1003,7 +1010,7 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
     rep = rep & vbCrLf & "Nové záznamy: " & lNove & ", už známe: " & lZname & ", čakajú: " & lCaka & ", s chybou: " & lChyb & vbCrLf
     If lCaka > 0 Then rep = rep & "Čakajú záznamy z uzavretého mesiaca alebo zneplatnenia, ktoré ešte nemajú svoje razenie. Vypíše ich kontrola pred uzávierkou." & vbCrLf
     If lFronta > 0 Then rep = rep & "SKONTROLUJTE " & lFronta & " prijatých záznamov, ktoré sa nedostali do dochádzky, napríklad pre neznáme osobné číslo. Počty podľa zamestnanca sú v kontrole pred uzávierkou." & vbCrLf
-    If lVSubore > 0 Then rep = rep & "SKONTROLUJTE " & lVSubore & " razení, ktoré sa neprijali vôbec, napríklad pre neznámy kód (riadky s chybou v celom reporte)." & vbCrLf
+    If lVSubore > 0 Then rep = rep & "SKONTROLUJTE " & lVSubore & " záznamov, ktoré sa neprijali vôbec, napríklad pre neznámy kód alebo nenájdené razenie z klienta (riadky s chybou v celom reporte)." & vbCrLf
     If lStrat > 0 Then rep = rep & "SKONTROLUJTE " & lStrat & " razení, ktoré už boli prijaté, ale v dochádzke chýbajú. Počty podľa zamestnanca sú v kontrole pred uzávierkou, tá ráta aj razenia z klienta." & vbCrLf
     SpracujObsah = True
 End Function
@@ -1316,6 +1323,10 @@ Public Function CoPoslat() As String
     ' opravy dní aj dovolenka a PN zapísané v editore dochádzky
     If Len(s) = 0 And Len(strE) > 0 And mod_00_Common.TabulkaExistujeDB(db, "DochadzkaAudit") Then
         If DCount("*", "DochadzkaAudit", strE) > 0 Then s = "zmeny v editore dochádzky"
+    End If
+    ' schválené zneplatnenie razenia z klienta: aplikácia má vedieť, že ho HR urobila
+    If Len(s) = 0 And Len(strE) > 0 And Not IsNull(v) And mod_00_Common.TabulkaExistujeDB(db, "TerminalZneplatnenia") Then
+        If DCount("*", "TerminalZneplatnenia", "Left(ExterneID, 3) = 'KL-' AND Stav = 'APLIKOVANE' AND DatumSpracovania > " & strOd) > 0 Then s = "zneplatnené razenia z klienta v Accesse"
     End If
     If Len(s) = 0 And Len(strK) > 0 And mod_00_Common.TabulkaExistujeDB(db, "TerminalInbox") Then
         If DCount("*", "TerminalInbox", "Left(ExterneID, 3) = 'KL-' AND Stav = 'SPRACOVANE' AND " & strK) > 0 Then s = "nové razenia z klienta v Accesse"

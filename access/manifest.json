@@ -1,6 +1,6 @@
 {
-  "balik": "2.32.0",
-  "vytvorene": "2026-12-30 19:16:38",
+  "balik": "2.33.0",
+  "vytvorene": "2026-12-30 19:32:33",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -183,9 +183,9 @@
     },
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
-      "verzia": "1.2.0",
-      "sha256": "a2b8b969de033756c4c211e112a607ef3aeea2628ef13bb51a279edf85fc684f",
-      "obsah_sha256": "6d4c30f3dfe8048bc020100c7f23c0f13e6aec3480c97da70ccc005b706679dd"
+      "verzia": "1.3.0",
+      "sha256": "eb9871c53040a5242dae04ed523960f49cbb9cbcbe6b107ec3f126320ed35aab",
+      "obsah_sha256": "0ec6c638bd184a67eb4e7f1c7e8018407aa6b4c1b67f3cee0f5c50d83de34c6b"
     },
     "mod_29_Sifrovanie": {
       "subor": "moduly/mod_29_Sifrovanie.bas",
@@ -201,9 +201,9 @@
     },
     "mod_UI_Davky": {
       "subor": "moduly/mod_UI_Davky.bas",
-      "verzia": "1.2.0",
-      "sha256": "8bbec5eca2e7ea5057305295a07cdb2d3ea890532f8d68b554740193e73f1587",
-      "obsah_sha256": "bb408393c2b00d7fcfbecbbd33353bfb96563af313a856b2bd84c0d54b0a4ff3"
+      "verzia": "1.2.1",
+      "sha256": "f923c3324ee598de56eac1d7993a60cd04de1374f4377fe509859855509db18b",
+      "obsah_sha256": "63a75c2192684df86e03d958f966ecaf957725a05ebca50ed73a43678f820fa2"
     },
     "mod_UI_KontoVolna": {
       "subor": "moduly/mod_UI_KontoVolna.bas",
@@ -261,9 +261,9 @@
     },
     "mod_UI_Tab_Export": {
       "subor": "moduly/mod_UI_Tab_Export.bas",
-      "verzia": "2.15.0",
-      "sha256": "d86411315e66f86dd25c7c5f124351a100d6059d7f53c67a492886d82308708f",
-      "obsah_sha256": "988afa2efe44ac223dd46bc8c76da36a7b90387c501d83b598f2482ccd1becfe"
+      "verzia": "2.15.1",
+      "sha256": "95a317de2697a9604e614d65437df2751c796ca7f505d7da1863d1a4ee62f83e",
+      "obsah_sha256": "abe0a165b75d1e6e16044095ae0e5c3d346038e61f04a9f961d8302434e67571"
     },
     "mod_UI_Tab_Import": {
       "subor": "moduly/mod_UI_Tab_Import.bas",

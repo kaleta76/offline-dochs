@@ -249,7 +249,7 @@ function Terminal() {
             className="rounded-sm border-2 border-foreground bg-card p-6 text-lg font-semibold"
           >
             <p className="text-2xl font-black uppercase">Razenie z aplikácie je vypnuté</p>
-            <p className="mt-2">Razte na kiosku.</p>
+            <p className="mt-2">Razte na kiosku alebo v klientovi na počítači.</p>
             {phoneLogin.data === true && (
               <Button asChild size="lg" className="mt-3">
                 <Link to="/kiosk-telefon">Prihlásiť sa na kiosku mobilom</Link>

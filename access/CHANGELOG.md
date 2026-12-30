@@ -1,5 +1,11 @@
 # Dochádzka – zmeny
 
+## Balík 2.33.0
+**Klient v Accesse a aplikácia bez razenia:** zamestnanec razí v klientovi, žiadosti a schvaľovanie sú v aplikácii.
+- **Prenos s aplikáciou** (`mod_28_Davky` 1.3.0): keď sú prijaté nové razenia z klienta a posledná dávka je staršia ako 7 dní, Access ju ponúkne poslať, aby ich zamestnanec videl v Môj mesiac. Ponúkne ju aj hneď po príjme razení z klientov. Častejšie nie, lebo každú dávku musí v aplikácii niekto prijať. Dávka s uzávierkou alebo príkazmi ich nesie vždy.
+- Pri tejto kombinácii nastavte „Zdroje razení“ na klienta **aj** aplikáciu, aby uzávierka čakala na dávku so schválenými žiadosťami.
+- Pravidlá prijatia, obsah dávky ani výpočet sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.32.0
 **Prenos s aplikáciou bez hľadania súborov.** Správca raz nastaví priečinok na prenos (karta 7, Prenos dávkami, voľba 7), potom HR len potvrdzuje. Bez priečinka ostáva doterajší postup.
 - **Po otvorení databázy** Access ohlási, že z aplikácie prišli údaje, a na jedno Áno ich spracuje. Vybavený súbor zmaže, potvrdenie pre aplikáciu uloží na odoslanie sám. Kód potvrdenia netreba opisovať.

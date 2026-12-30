@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -11,7 +11,7 @@ Option Explicit
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - DavkyPriStarte()                  : Po otvorení databázy ohlási prijatú dávku a to, čo treba poslať.
-' - DavkyPoUzavierke()                : Po uzávierke ponúkne odoslanie.
+' - DavkyPoUzavierke()                : Po uzávierke a po príjme razení z klientov ponúkne odoslanie.
 ' - PrenosDavkamiUI()                 : Najprv ponúkne, čo treba vybaviť, inak prehľad stavu a ponuka: prijať dávku, vytvoriť dávku, potvrdenie súborom alebo kódom, vypnúť, šifrovanie.
 ' - DovodBezZaverecnej(rok, mes, dovod) : Uzávierka bez záverečnej dávky si vyžiada dôvod; False = používateľ uzávierku prerušil.
 '===============================================================================

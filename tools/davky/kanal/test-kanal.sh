@@ -67,6 +67,20 @@ bash priprav-kanal.sh platnost bez >/dev/null; ps -Pokyn prenes -Strana APP; ove
 cp $K/server.txt $T/zaloha; ssh-keygen -q -t ed25519 -N "" -f $T/iny; echo "[127.0.0.1]:$PORT $(cut -d" " -f1,2 $T/iny.pub)" > $K/server.txt
 cisto; daj $S; ps -Pokyn prenes -Strana APP; over "cudzí server sa odmietne" '[ $kod = 1 ] && [ $(srv) = 0 ] && grep -q "iný kľúč" $T/vystup'; cp $T/zaloha $K/server.txt
 ( exec 9>>$A/odoslat/$S; sleep 0 ); ps -Pokyn stav; over "stav" '[ $kod = 0 ] && grep -q "APP.odoslat: 1" $T/vystup'
+O=$PRIKLADY/envelope_srv_hr_example.dochsx; E=prenos_e0000000.dochsx
+cisto; cp $O $A/odoslat/$E; ps -Pokyn prenes -Strana APP; ps -Pokyn prenes -Strana HR; over "zašifrovaná dávka cez sftp" 'cmp $R/prijate/$E $O && [ $(srv) = 0 ]'
+cisto; cp $O $R/odoslat/$E; ps -Pokyn prenes -Strana HR; over "zašifrovaná dávka opačného smeru sa neodošle" '[ $kod = 1 ] && [ -f $R/odoslat/$E ]'
+cisto; daj $S; ps -Pokyn porucha -Strana APP -Porucha strata; ps -Pokyn prenes -Strana HR; ps -Pokyn prenes -Strana APP; over "ohlásená porucha sa použije" '[ $(srv) = 0 ] && [ -z "$(ls $A/odoslat)" ]'
+daj $S; ps -Pokyn prenes -Strana APP; over "ohlásená porucha platí raz" '[ $(srv) = 1 ]'
+mkdir "$T/one drive"; Q="$T/one drive"; cisto
+ps -Pokyn prenes -Strana APP -Cez priecinok; over "bez nastaveného priečinka to povie" '[ $kod = 1 ] && grep -q "spoločný priečinok" $T/vystup'
+ps -Pokyn priecinok -Hodnota "$Q"; cp $O $A/odoslat/$E; daj $S
+ps -Pokyn prenes -Strana APP -Cez priecinok; over "priečinok: zašifrovaná odíde, nešifrovaná nie" '[ $kod = 1 ] && [ "$(ls "$Q/SRV_HR")" = $E ] && [ "$(ls $A/odoslat)" = $S ] && grep -q "len zašifrované" $T/vystup'
+ps -Pokyn prenes -Strana HR -Cez priecinok; over "priečinok: HR prijme a uprace" '[ $kod = 0 ] && cmp $R/prijate/$E $O && [ -z "$(ls "$Q/SRV_HR")" ]'
+cisto; cp $O $A/odoslat/$E; ps -Pokyn prenes -Strana APP -Cez priecinok -Porucha prerusenie; ps -Pokyn prenes -Strana HR -Cez priecinok; over "priečinok: neúplný súbor sa neprijme" '[ -f $A/odoslat/$E ] && [ -z "$(ls $R/prijate)" ]'
+mv "$Q" "$Q.x"; ps -Pokyn prenes -Strana APP -Cez priecinok; over "priečinok zmizol: nič sa nestratí a nevytvorí" '[ $kod = 1 ] && [ -f $A/odoslat/$E ] && [ ! -e "$Q" ] && grep -q "nie je dostupný" $T/vystup'
+ps -Pokyn stav; over "stav ukáže chybu a posledný úspech" 'grep -q "APP_priecinok: CHYBA.*v poriadku nikdy" $T/vystup && grep -q "HR_priecinok: naposledy v poriadku 20" $T/vystup'
+mv "$Q.x" "$Q"; r0=$(wc -l < $K/kanal.log); ps -Pokyn prenes -Strana HR -Cez priecinok -Ticho; over "tichý beh bez práce nezapisuje" '[ $kod = 0 ] && [ $(wc -l < $K/kanal.log) = $r0 ]'
 bash priprav-kanal.sh stav > "$T/vystup"; over "stav servera" 'grep -q "bez konca" $T/vystup'
 bash priprav-kanal.sh zrus >/dev/null; over "po zrušení nič neostalo" '! id dochs-kanal >/dev/null 2>&1 && [ ! -e /srv/dochs-kanal ] && [ ! -e /etc/ssh/sshd_config.d/90-dochs-kanal.conf ] && /usr/sbin/sshd -t'
 [ $zle = 0 ] && echo "Všetko OK" || { echo "Chýb: $zle"; exit 1; }

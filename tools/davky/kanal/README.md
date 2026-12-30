@@ -1,6 +1,10 @@
-# Náhradný kanál na skúšky prenosu dávok
+# Kanál na prenos dávok
 
-Napodobňuje cestu, ktorou budú neskôr chodiť dávky medzi aplikáciou a HR Accessom (O365, e-mail alebo iná). **Len na skúšky s vymyslenými údajmi**: dávky zatiaľ nie sú zašifrované. Na srv1 sa skript odmietne spustiť.
+`Kanal.ps1` prenáša dávky medzi aplikáciou a HR Accessom, ručne alebo z Plánovača úloh. Má dve cesty:
+- **`sftp`** cez dev-linux: trvalý kanál pre agenta a skúšky, **len s vymyslenými údajmi**. Na srv1 sa skript odmietne spustiť.
+- **`priecinok`** cez spoločný priečinok, napríklad OneDrive synchronizovaný do Windows. Prepustí len zašifrované dávky `.dochsx`.
+
+Plán prenáša len súbory. Prijatie dávky v Accesse a v aplikácii ostáva na človeku.
 
 - Človek pracuje len s priečinkami `odoslat` a `prijate`, osobitne pre stranu HR a stranu aplikácie. Kanál o obsahu nič nevie.
 - Spojenie otvára vždy Windows, na dev-linuxe je len uzavretý SFTP účet `dochs-kanal`: bez hesla, bez príkazového riadka, vidí len svoj priečinok.

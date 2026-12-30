@@ -49,6 +49,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 const OPERATION = [
   "Export pre dochádzkový systém (Access)",
   "Výkazy dochádzky na tlač",
+  "Hodiny za mesiac (.xlsx)",
   "Konfigurácia z Accessu",
   "Prístup zamestnancov (osobné čísla a PIN)",
 ];
@@ -61,7 +62,6 @@ const SERVICE_TOOLS = [
   "Sviatky",
   "Odhlásenie pri nečinnosti",
   "Testovacia prevádzka a porovnanie s Accessom",
-  "Export pre SAP (len na skúšku)",
   "Testovacia organizácia",
 ];
 const DIAGNOSTICS = "Diagnostika spojenia";

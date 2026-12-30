@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.32.0
+**Prenos s aplikáciou bez hľadania súborov.** Správca raz nastaví priečinok na prenos (karta 7, Prenos dávkami, voľba 7), potom HR len potvrdzuje. Bez priečinka ostáva doterajší postup.
+- **Po otvorení databázy** Access ohlási, že z aplikácie prišli údaje, a na jedno Áno ich spracuje. Vybavený súbor zmaže, potvrdenie pre aplikáciu uloží na odoslanie sám. Kód potvrdenia netreba opisovať.
+- **Po uzávierke** ponúkne poslať ju do aplikácie. Mesiac aj nastavenia vyberie sám. To isté pri nových príkazoch na nadčas.
+- **Tlačidlo Prenos dávkami** najprv ponúkne to, čo treba vybaviť. Keď nič nečaká, povie to; staršia ponuka je pod „ďalšie možnosti“.
+- Dávka, ktorá sa nedá použiť, sa odloží do `prijate\nepouzite`. Súbor, ktorý sa nedal otvoriť alebo sa zápis prerušil, ostane na mieste a ponúkne sa znova.
+- Keď databázu otvorí program (inštalátor), okná sa neukážu.
+- **Pravidlá prijatia ani obsah dávky sa nemenia. V Accesse neoverené.**
+
 ## Balík 2.31.0
 **Zamestnanci z AD podľa top manažéra** (karta 9, `mod_03_ADSync` 2.6.0). Keď vyplníte prihlasovacie meno top manažéra, „Načítať zamestnancov z domény“ pridá len aktívne účty jeho podriadených na všetkých úrovniach. Prázdne pole = celá doména ako doteraz.
 - **Najprv náhľad:** ukáže počty a celú štruktúru zapíše do `ad-struktura.txt` vedľa databázy, vrátane účtov bez osobného čísla a neaktívnych. Do tabuľky zapisuje až po potvrdení.

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -339,6 +339,7 @@ Public Function Uz_UzavriUI() As Boolean
     End If
     Call mod_UI_Pomocnik.OznacCinnost("VYPOCET")
     Uz_UzavriUI = (nOk > 0)
+    If nOk > 0 Then Call mod_UI_Davky.DavkyPoUzavierke
     Exit Function
 Chyba:
     strE = Err.Description

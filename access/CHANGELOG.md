@@ -1,5 +1,9 @@
 # Dochádzka – zmeny
 
+## Balík 2.29.3
+- **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.3): deň s návratom na nadčas (obed alebo iné prerušenie, potom Nadčas a Príchod v tej istej minúte) už nehlási „prerušenie začaté dvakrát“. Výpočet bol správny aj predtým. Skutočne nedokončené prerušenie sa hlási ďalej.
+- **Skúška 2.29.2 v Accesse 30. 12. 2026** (`win_access`): pravidlo aj zhoda s aplikáciou v poriadku, 0 pádov; tento nález editora bol jediný.
+
 ## Balík 2.29.2
 - **Príchod a Nadčas v tej istej minúte** (`mod_19_TerminalImport` 1.10.1, `mod_08_UdalostiDna` 1.8.1): keď zamestnanec predtým nebol v práci (pred prvým príchodom, po odchode alebo počas iného prerušenia), Príchod je vždy začiatok a nadčas trvá, aj keď majú razenia opačné poradie. Opravy totiž dostávajú čísla podľa toho, v akom poradí ich vedúci schváli. Rozhodnutie majiteľky 30. 12. 2026; rovnaké pravidlo má aplikácia. Ostatné prerušenia (napríklad Lekár) sa nemenia. Dni, ktoré sú už v dochádzke, sa zmenia až pri ďalšom párovaní dňa.
 - **Text pri príjme dávky** o razeniach, ktoré v dochádzke chýbajú, odkazuje na počty, nie na zoznam.

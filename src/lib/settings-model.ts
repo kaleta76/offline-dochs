@@ -286,7 +286,7 @@ export function parseMonthResult(value: unknown): MonthResult | null {
 }
 
 interface ComputedMonth {
-  days: (DayResult & { key: string; punches: { voided: boolean; client?: boolean }[] })[];
+  days: (DayResult & { key: string; punches: { voided: boolean; client?: boolean; hr?: boolean }[] })[];
   totals: MonthResult["totals"];
   byCode: Record<string, number>;
 }
@@ -296,7 +296,7 @@ export function monthResult(data: ComputedMonth): MonthResult {
   return {
     engine: RESULT_ENGINE,
     punches: data.days.reduce(
-      (n, d) => n + d.punches.filter((p) => !p.voided && !p.client).length,
+      (n, d) => n + d.punches.filter((p) => !p.voided && !p.client && !p.hr).length,
       0,
     ),
     totals: { ...data.totals },

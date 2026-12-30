@@ -171,3 +171,35 @@ describe("MonthTable: fond a názvy kódov", () => {
     expect(screen.getByText(/Školenie/)).toBeTruthy();
   });
 });
+
+describe("MonthTable: razenie z klienta a deň upravený v HR", () => {
+  const base = data.days[0]!;
+  const client = (over = {}) => ({ ...punch(-1, 7, false), client: true, clientAt: "AT", ...over });
+  const view = (punches: object[], day = {}) =>
+    ({ ...data, days: [{ ...base, ...day, punches }] }) as unknown as MonthData;
+  const button = () => screen.queryAllByRole("button", { name: /Požiadať o zneplatnenie/ });
+
+  it("žiadosť nesie čas, kód a smer; bez podpory servera alebo po schválení sa neponúkne", () => {
+    const onVoid = vi.fn();
+    const { rerender } = render(<MonthTable data={view([client()])} onVoid={onVoid} />);
+    button()[0]!.click();
+    expect(onVoid.mock.calls[0]![0].client).toEqual({ at: "AT", code: "WORK", direction: "IN" });
+    rerender(<MonthTable data={view([client({ clientAt: undefined })])} onVoid={onVoid} />);
+    expect(button()).toHaveLength(0);
+    rerender(<MonthTable data={view([client({ voidApproved: true })])} onVoid={onVoid} />);
+    expect(button()).toHaveLength(0);
+    expect(screen.getByText(/schválené, čaká na HR/)).toBeTruthy();
+  });
+
+  it("deň upravený v HR má označenie a neponúka žiadosti", () => {
+    const punches = [
+      { ...punch(-2, 8, false), hr: true, label: "Lekár" },
+      { ...punch(1, 9, false), waiting: true },
+    ];
+    render(<MonthTable data={view(punches, { hrEdited: true })} onVoid={vi.fn()} />);
+    expect(screen.getByTestId("hr-edited")).toBeTruthy();
+    expect(screen.getByText(/Lekár/)).toBeTruthy();
+    expect(screen.getByText(/HR ešte nezapočítalo/)).toBeTruthy();
+    expect(button()).toHaveLength(0);
+  });
+});

@@ -9,9 +9,9 @@ batch_id=ba7c0001-0000-4000-8000-000000000007
 created_at=2026-12-01T08:00:00Z
 last_processed=5e000000-0000-4000-8000-000000000001;12;ba7c0000-0000-4000-8000-000000000012
 receipt=ba7c0000-0000-4000-8000-000000000012;fedae0474192b3e864f59054acc43cddac7bd0d72091468a3c63cb00dcd0fd21;PROCESSED;2026-12-01T07:15:00Z;7;1;0;0;-
-file=dochs_closures.json;2482;abcfc952030b4c91820458778b191658a65e9ef622ebe865547010f6f5a1093d
+file=dochs_closures.json;3365;4cc247a914ec13a0ef7ef6fdbeddd35082686a8ab7315a47e1566f75e375ee2b
 file=dochs_config.json;17122;8fc682ba4fc9ce810b84a71a220f7eee37ed25db4a61d01841f2129a510c6056
-header_sha256=e1174430b7da810da72c2c7eed18e619e0d6993323af1a20183be4982b8b6384
+header_sha256=20f0e6e72c02e94e9c26bdc26ae1a96fc959e45e795864f3653b71d3833faaeb
 {
   "schema_version": 1,
   "closures_version": "2026.11.20.0830",
@@ -83,7 +83,28 @@ header_sha256=e1174430b7da810da72c2c7eed18e619e0d6993323af1a20183be4982b8b6384
       { "personnel_number": "1234567", "date": "2026-12-01" }
     ]
   },
-  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3, "client_punches": 2, "overtime_order_days": 2 }
+  "hr_days": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      {
+        "personnel_number": "1234567",
+        "date": "2026-12-01",
+        "worked_min": 450,
+        "expected_min": 450,
+        "balance_min": 0,
+        "overtime_min": 30,
+        "punches": [
+          { "time": "07:00", "interruption": 1, "phase": "START", "origin": "HR" },
+          { "time": "12:03", "interruption": 7, "phase": "END", "origin": "CLIENT" },
+          { "time": "15:30", "interruption": 1, "phase": "END", "origin": "TERMINAL", "external_id": "a0000000-0000-4000-8000-000000000120" }
+        ],
+        "rejected": ["a0000000-0000-4000-8000-000000000121"]
+      },
+      { "personnel_number": "00123456", "date": "2026-11-24", "worked_min": 0, "expected_min": 450, "balance_min": -450, "overtime_min": 0, "punches": [], "rejected": [] }
+    ]
+  },
+  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3, "client_punches": 2, "overtime_order_days": 2, "hr_days": 2 }
 }
 {
   "schema_version": 2,

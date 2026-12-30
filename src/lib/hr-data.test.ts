@@ -319,6 +319,149 @@ describe("údaje z HR: razenia z klienta", () => {
   });
 });
 
+describe("údaje z HR: deň upravený v HR", () => {
+  const hrDay = (over = {}) => ({
+    day: "2026-11-04",
+    worked_min: 440,
+    expected_min: 450,
+    balance_min: -10,
+    overtime_min: 0,
+    punches: [
+      { time: "07:55", interruption: 1, phase: "START", origin: "HR", punch_id: null },
+      { time: "16:00", interruption: 1, phase: "END", origin: "TERMINAL", punch_id: 2 },
+    ],
+    rejected: [1],
+    ...over,
+  });
+  const hr = (d: object, over = {}) => ({
+    closure: null,
+    absences: [],
+    punches: [],
+    hr_days: [d],
+    ...over,
+  });
+  it("razenia a čísla sú z HR; zrušené razenie ostane preškrtnuté, neznáme čaká", () => {
+    const m = month(hr(hrDay()), [...work(1, 4), punch(3, "WORK", "IN", at(4, 17)), ...work(4, 5)]);
+    const d = day(m, 4);
+    expect(d).toMatchObject({
+      totalMin: 440,
+      expectedMin: 450,
+      balanceMin: -10,
+      hrEdited: true,
+      open: false,
+    });
+    expect(d.anomalies).toEqual([]);
+    expect(
+      d.punches.map((p) => [p.id, p.label ?? p.code, !!p.replaced, !!p.waiting, !!p.hr]),
+    ).toEqual([
+      [-1, "Príchod", false, false, true],
+      [1, "WORK", true, false, false],
+      [2, "WORK", false, false, false],
+      [3, "WORK", false, true, false],
+    ]);
+    // iný deň sa počíta ako doteraz a súčet mesiaca drží
+    expect(day(m, 5).hrEdited).toBe(false);
+    expect(m.totals.total).toBe(440 + day(m, 5).totalMin);
+    expect(d.punches.every((p) => p.id === 2 || !canVoidOnKiosk(p, true, new Date()))).toBe(true);
+    expect(monthResult(m).punches).toBe(5);
+  });
+  it("razenia z klienta v takom dni sú len z HR, raz, a názov prerušenia je z nastavení", () => {
+    const m = month(
+      hr(
+        hrDay({
+          punches: [
+            { time: "08:00", interruption: 1, phase: "START", origin: "CLIENT", punch_id: null },
+            { time: "10:00", interruption: SICK, phase: "START", origin: "HR", punch_id: null },
+            { time: "11:00", interruption: SICK, phase: "END", origin: "HR", punch_id: null },
+            { time: "12:00", interruption: 999, phase: "START", origin: "HR", punch_id: null },
+          ],
+          rejected: [],
+        }),
+        {
+          punches: [
+            { at: at(4, 8), code: "WORK", direction: "IN" },
+            { at: at(5, 8), code: "WORK", direction: "IN" },
+          ],
+        },
+      ),
+      [],
+    );
+    expect(day(m, 4).punches.map((p) => p.label)).toEqual([
+      "Príchod",
+      names(SICK).label,
+      `Návrat (${names(SICK).label})`,
+      "Prerušenie č. 999",
+    ]);
+    expect(day(m, 4).punches[0]!.client).toBe(true);
+    expect(new Set(m.days.flatMap((d) => d.punches.map((p) => p.id))).size).toBe(5);
+    expect(day(m, 5).punches).toHaveLength(1);
+  });
+  it("neprítomnosť z HR sa v upravenom dni neukáže dvakrát a je v dopočte", () => {
+    const d = day(
+      month(
+        hr(
+          hrDay({
+            worked_min: 450,
+            balance_min: 0,
+            punches: [
+              { time: "08:00", interruption: SICK, phase: "START", origin: "HR", punch_id: null },
+            ],
+          }),
+          { absences: absence(4, [[SICK, 450]]).absences },
+        ),
+        [sick(1, 4)],
+      ),
+      4,
+    );
+    expect(d.punches.map((p) => [p.id, p.replaced])).toEqual([[1, true]]);
+    expect(d).toMatchObject({ totalMin: 450, creditMin: 450, workMin: 0, byCode: { SICK: 450 } });
+  });
+  it("uznaný nadčas z HR je mimo salda", () => {
+    const m = month(hr(hrDay({ worked_min: 450, balance_min: 0, overtime_min: 30 })), work(1, 4));
+    expect(day(m, 4)).toMatchObject({ balanceMin: 0, overtimeNote: "nadčas s príkazom 0:30" });
+  });
+  it("budúci deň sa do súčtov nezapočíta", () => {
+    const m = month(hr(hrDay()), [], new Date(2026, 10, 2, 12));
+    expect(day(m, 4)).toMatchObject({ totalMin: 0, balanceMin: 0, hrEdited: true });
+  });
+  it("uzavretý mesiac má čísla z uzávierky; zrušené razenie nie je mimo nej", () => {
+    const closure = {
+      changed_at: "2026-12-01T07:30:00",
+      report_code: null,
+      worked_min: 440,
+      expected_min: 450,
+      balance_min: -10,
+      days: [{ day: 4, worked_min: 440, expected_min: 450, balance_min: -10 }],
+      outside: [1, 3],
+    };
+    const m = month(hr(hrDay(), { closure }), [...work(1, 4), punch(3, "WORK", "IN", at(4, 17))]);
+    expect(m.hrClosed?.outsideCount).toBe(1);
+    expect(day(m, 4).punches.map((p) => p.outside)).toEqual([false, false, false, true]);
+    expect(m.totals.total).toBe(440);
+  });
+  it("žiadosť o zneplatnenie razenia z klienta: stav a podpora servera", () => {
+    const m = month(
+      {
+        closure: null,
+        absences: [],
+        punches: [
+          { at: at(4, 8), code: "WORK", direction: "IN", void: null },
+          { at: at(4, 9), code: "WORK", direction: "IN", void: "pending" },
+          { at: at(4, 10), code: "WORK", direction: "IN", void: "approved" },
+          { at: at(4, 11), code: "WORK", direction: "IN" },
+        ],
+      },
+      [],
+    );
+    expect(day(m, 4).punches.map((p) => [!!p.clientAt, p.voidPending, !!p.voidApproved])).toEqual([
+      [true, false, false],
+      [true, true, false],
+      [true, false, true],
+      [false, false, false],
+    ]);
+  });
+});
+
 describe("údaje z HR: uzavretý mesiac", () => {
   const closure = (over = {}) => ({
     absences: [],

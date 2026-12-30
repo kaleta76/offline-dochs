@@ -1,9 +1,11 @@
-// Dávka a potvrdenie medzi aplikáciou a HR Accessom (kontrakt 1.10.0, protokol 1, contract/README.md; rovnaké pravidlá má
+// Dávka a potvrdenie medzi aplikáciou a HR Accessom (kontrakt 1.10.0 a doplnok 1.12.0, protokol 1, contract/README.md; rovnaké pravidlá má
 // contract/tools/verify_batch.py). Čistý modul: riadková hlavička ASCII a hneď za ňou bajty súborov bez zmeny.
 // Poradie, mesiace, stavy a prijatie rieši databáza (migrácia 0047, src/lib/hr-transfer.ts).
 
 export const BATCH_MAGIC = "#DOCHS-DAVKA;1";
 export const BATCH_MAX_BYTES = 50 * 1024 * 1024;
+/** Schválené zneplatnenia razení z klienta v Accesse (kontrakt 1.12.0), v dávke najviac raz. */
+export const CLIENT_VOIDS_FILE = "client_voids.csv";
 const MAX_HEADER = 256 * 1024;
 const MAX_LIST = 200;
 const KEYS = [
@@ -278,7 +280,11 @@ export async function parseBatch(raw: Uint8Array<ArrayBuffer>): Promise<ParsedBa
         .sort()
         .join();
     if (
-      specs.some((f) => !/^(punches|voids)_\d{4}(0[1-9]|1[0-2])\.csv$/.test(f.name)) ||
+      specs.some(
+        (f) =>
+          f.name !== CLIENT_VOIDS_FILE &&
+          !/^(punches|voids)_\d{4}(0[1-9]|1[0-2])\.csv$/.test(f.name),
+      ) ||
       months("punches_") !== months("voids_")
     )
       bad(wrong);

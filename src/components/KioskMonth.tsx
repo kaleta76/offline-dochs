@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { KioskAbsence } from "@/components/KioskAbsence";
-import { HrDay } from "@/components/MonthTable";
+import { HrDay, HrEdited, NotYetInHr } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
 import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
@@ -468,13 +468,14 @@ function DayLine({
       <td className="px-2 py-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {d.holiday && <span className="text-xs font-semibold">{d.holiday}</span>}
+          {d.hrEdited && <HrEdited />}
           {d.punches.map((p) => (
             <Fragment key={p.id}>
               <span
                 className={`whitespace-nowrap ${p.voided || p.replaced ? "text-muted-foreground line-through" : ""}`}
                 data-testid={`punch-${p.id}`}
               >
-                {labelFor(p.code, p.direction)}{" "}
+                {p.label ?? labelFor(p.code, p.direction)}{" "}
                 {isAbsence(p) &&
                 !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
                   "celý deň"
@@ -485,11 +486,17 @@ function DayLine({
                 {p.outside && !p.replaced && (
                   <span className="ml-1 text-sm font-semibold">(mimo uzávierky)</span>
                 )}
+                {p.waiting && <NotYetInHr />}
+                {p.voidApproved && (
+                  <span className="ml-1 text-sm font-semibold">
+                    (zneplatnenie schválené, čaká na HR)
+                  </span>
+                )}
                 {p.voidPending && (
                   <span className="ml-1 text-sm font-semibold">(čaká na zneplatnenie)</span>
                 )}
               </span>
-              {!isAbsence(p) && canVoidOnKiosk(p, closed, now) && (
+              {!isAbsence(p) && !d.hrEdited && canVoidOnKiosk(p, closed, now) && (
                 <Button
                   size="sm"
                   variant="outline"

@@ -145,7 +145,7 @@ function MyMonth() {
   });
 
   // žiadosť o zneplatnenie razenia (napr. duplicitné razenie); rozhodne vedúci alebo správca
-  const voidRequest = useVoidRequest();
+  const voidRequest = useVoidRequest(subjectProfile?.id ?? uid);
 
   return (
     <div className={`grid grid-cols-1 gap-8 ${own ? "lg:grid-cols-[1fr_300px]" : ""}`}>

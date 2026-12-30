@@ -100,7 +100,7 @@ const of = (fn: string) => m.calls.filter((c) => c.fn === fn).map((c) => c.args)
 let saved: Blob[] = [];
 beforeEach(() => {
   m.calls = [];
-  m.reply = { hr_transfer_overview: overview() };
+  m.reply = { hr_transfer_overview: overview(), client_void_export: [] };
   saved = [];
   URL.createObjectURL = (b) => {
     saved.push(b as Blob);
@@ -145,6 +145,16 @@ describe("HrTransfer", () => {
 
   it("dávka pre HR: zostaví mesiace, uloží ich a stiahne presne uložené bajty", async () => {
     m.reply["hr_batch_prepare"] = { ...head, months: ["2026-11", "2026-12"] };
+    m.reply["client_void_export"] = [
+      {
+        organization_id: ORG,
+        personnel_number: "9000010",
+        at: "2026-12-02 07:00:30",
+        code: "WORK",
+        direction: "IN",
+        voided_at: "2026-12-03T08:00:00Z",
+      },
+    ];
     m.reply["hr_batch_download"] = () => ({
       stream: "HR1",
       seq: 12,
@@ -164,6 +174,7 @@ describe("HrTransfer", () => {
       "voids_202611.csv",
       "punches_202612.csv",
       "voids_202612.csv",
+      "client_voids.csv",
     ]);
     expect(toBase64(parsed.files[0]!.bytes)).toBe(toBase64(utf8("\uFEFFrazenia š\r\n")));
     expect(parsed.sha256).toBe(of("hr_batch_store")[0]!["_sha"]);

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.10.1
+'@Verzia 1.11.0
 Option Compare Database
 Option Explicit
 
@@ -1335,6 +1335,7 @@ End Function
 '   CAKA        razenie ešte nie je v dochádzke (importuje sa neskôr) alebo čaká vo fronte TerminalInbox
 '   UZAVRETY    mesiac je uzavretý; zneplatnenie sa použije pri ďalšom spracovaní po otvorení mesiaca
 '   APLIKOVANE  zneplatnenie sa použilo (alebo bolo razenie už predtým neplatné)
+'   UPRAVENY    razenie z klienta v dni, ktorý HR ručne upravila; nepoužije sa, HR ho posúdi v editore
 '   NEZHODA     hash alebo osobné číslo nesedí s importovaným razením; nezneplatní sa, treba skontrolovať
 '===============================================================================
 Private Sub ZabezpecTabulkuZneplatneni(ByRef db As DAO.Database)
@@ -1482,6 +1483,18 @@ Private Function PosudZneplatnenie(ByRef db As DAO.Database, ByVal strExterneID 
         PosudZneplatnenie = "UZ"
         Exit Function
     End If
+    If Left$(strExterneID, 3) = "KL-" Then
+        ' razenie z klienta sa zneplatní len v dni, na ktorý HR nesiahla; upravený deň posúdi človek
+        If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUpraveneDni") Then
+            If DCount("*", "DochadzkaUpraveneDni", "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum = " & mod_00_Common.SqlDatum(dDen)) > 0 Then
+                strInfo = "deň ručne upravila HR"
+                PosudZneplatnenie = "UPRAVENY"
+                Exit Function
+            End If
+        End If
+        PosudZneplatnenie = "APLIKOVAT"
+        Exit Function
+    End If
     If Len(strHashInbox) = 0 Then strInfo = "hash razenia sa nedal overiť (chýba pôvodný riadok v TerminalInbox)"
     PosudZneplatnenie = "APLIKOVAT"
 End Function
@@ -1528,6 +1541,11 @@ Public Function SpracujZneplatnenia(Optional ByVal bPrepocitat As Boolean = Fals
                 rs.Update
                 nZle = nZle + 1
                 If nZle <= 20 Then Pis rep, "  NEZHODA punch_id " & Nz(rs!PunchID, 0) & ": " & strInfo
+            Case "UPRAVENY"
+                rs.Edit
+                rs!Stav = "UPRAVENY": rs!Chyba = Left$(strInfo, 255): rs!DatumSpracovania = Now
+                rs.Update
+                Pis rep, "  SKONTROLUJTE v editore dňa " & strOC & " " & Format$(dDen, "yyyy\-mm\-dd") & ": vedúci schválil zneplatnenie razenia z klienta, ale deň je ručne upravený. Nič sa nezmenilo."
             Case "UZAVRETY"
                 rs.Edit
                 rs!Stav = "UZAVRETY": rs!Chyba = Left$(strInfo, 255): rs!DatumSpracovania = Now
@@ -1559,6 +1577,106 @@ Public Function SpracujZneplatnenia(Optional ByVal bPrepocitat As Boolean = Fals
 Chyba:
     SpracujZneplatnenia = "CHYBA spracovania zneplatnení: " & Err.Number & " " & Err.Description
     Call mod_00_Common.ZapisLog("mod_19_TerminalImport.SpracujZneplatnenia", "ERROR", Err.Description)
+End Function
+
+'-------------------------------------------------------------------------------
+' Import súboru client_voids.csv z dávky (kontrakt 1.12.0): zneplatnenia razení z klienta v Accesse, ktoré schválil vedúci v aplikácii.
+' Razenie určuje osobné číslo, čas na sekundu, kód a smer. Každé sa použije raz; ten istý riadok v ďalšej dávke sa len spočíta ako známy.
+'-------------------------------------------------------------------------------
+Public Function ImportujZneplatneniaKlienta(ByVal strCesta As String, Optional ByVal bNanecisto As Boolean = False) As String
+    On Error GoTo Chyba
+    Dim rep As String, strTelo As String, lRowsP As Long, nTvrde As Long, riadky() As String, pole() As String, i As Long, n As Long, nNenas As Long, bKlient As Boolean
+    Dim db As DAO.Database, rs As DAO.Recordset, oscDic As Object, strOrg As String, strOC As String, strExt As String, dCas As Date, strZn As String
+
+    Call ZacniPocty
+    Pis rep, "Zneplatnenia razení z klienta: " & strCesta & IIf(bNanecisto, "   [NANEČISTO - nič sa nezapíše]", "")
+    If Not OverSuborKontraktu(strCesta, rep, strTelo, lRowsP, nTvrde) Then ImportujZneplatneniaKlienta = rep: Exit Function
+    riadky = Split(strTelo, vbCrLf)
+    If StrComp(riadky(0), "contract_version;organization_id;personnel_number;client_time_local;code;direction;voided_at_utc", vbBinaryCompare) <> 0 Then
+        Pis rep, "CHYBA: neznáma hlavička súboru"
+        ImportujZneplatneniaKlienta = rep: Exit Function
+    End If
+    ' najprv tvar všetkých riadkov, zapisuje sa až potom
+    For i = 1 To UBound(riadky)
+        If Len(riadky(i)) > 0 Then
+            n = n + 1
+            If Not RiadokZneplatneniaKlienta(riadky(i), pole, dCas) Then
+                Pis rep, "  Riadok " & (i + 1) & ": neplatné údaje"
+                nTvrde = nTvrde + 1
+            ElseIf Len(strOrg) = 0 Then
+                strOrg = LCase$(pole(1))
+            ElseIf LCase$(pole(1)) <> strOrg Then
+                Pis rep, "  Riadok " & (i + 1) & ": iná organizácia než predchádzajúce riadky"
+                nTvrde = nTvrde + 1
+            End If
+        End If
+    Next i
+    If n <> lRowsP Then Pis rep, "Počet riadkov nesedí s pätičkou.": nTvrde = nTvrde + 1
+    If nTvrde > 0 Then
+        Pis rep, "IMPORT ZASTAVENÝ: súbor nespĺňa kontrakt. Nič sa nezapísalo."
+        ImportujZneplatneniaKlienta = rep: Exit Function
+    End If
+    mImpOrg = strOrg
+    If bNanecisto Then mImpOk = True: ImportujZneplatneniaKlienta = rep: Exit Function
+
+    Set db = CurrentDb
+    Call ZabezpecTabulky(db)
+    Call ZabezpecTabulkuZneplatneni(db)
+    bKlient = mod_00_Common.TabulkaExistujeDB(db, "KlientRazenia")
+    Set oscDic = CreateObject("Scripting.Dictionary")
+    For i = 1 To UBound(riadky)
+        If Len(riadky(i)) > 0 Then
+            If Not RiadokZneplatneniaKlienta(riadky(i), pole, dCas) Then Exit For
+            strOC = NajdiOsobneCislo(pole(2), oscDic)
+            strExt = ""
+            If bKlient Then
+                Set rs = db.OpenRecordset("SELECT ExterneID, CasRazenia FROM KlientRazenia WHERE Stav = 'PRIJATE' AND OsobneCislo = " & mod_00_Common.SqlText(strOC) & _
+                    " AND Kod = " & mod_00_Common.SqlText(pole(4)) & " AND Smer = " & mod_00_Common.SqlText(pole(5)) & " AND CasRazenia >= " & mod_00_Common.SqlDatum(DateValue(dCas)) & _
+                    " AND CasRazenia < " & mod_00_Common.SqlDatum(DateValue(dCas) + 1) & " ORDER BY ID;", dbOpenSnapshot)
+                Do While Not rs.EOF
+                    If DateDiff("s", CDate(rs!CasRazenia), dCas) = 0 Then strExt = "KL-" & CStr(rs!ExterneID): Exit Do
+                    rs.MoveNext
+                Loop
+                rs.Close
+            End If
+            If Len(strExt) = 0 Then
+                nNenas = nNenas + 1
+                If nNenas <= 20 Then Pis rep, "  Nenašlo sa razenie z klienta: " & strOC & " " & pole(3) & " " & pole(4) & " " & pole(5)
+            ElseIf DCount("*", "TerminalZneplatnenia", "ExterneID = " & mod_00_Common.SqlText(strExt)) > 0 Then
+                mImpZname = mImpZname + 1
+            Else
+                Set rs = db.OpenRecordset("TerminalZneplatnenia", dbOpenDynaset)
+                rs.AddNew
+                rs!PrijateKedy = Now: rs!ExterneID = Left$(strExt, 50): rs!PunchID = 0: rs!OsobneCislo = Left$(strOC, 20)
+                rs!ZneplatneneUtc = pole(6): rs!Stav = "CAKA"
+                rs.Update
+                rs.Close
+                mImpNove = mImpNove + 1
+            End If
+        End If
+    Next i
+    mImpZle = nNenas
+    Pis rep, "Zneplatnenia razení z klienta: nové " & mImpNove & ", už známe " & mImpZname & ", nenájdené " & nNenas
+    strZn = SpracujZneplatnenia(False)
+    If Len(strZn) > 0 Then Pis rep, strZn
+    Call DokonciPocty(rep)
+    ImportujZneplatneniaKlienta = rep
+    Exit Function
+Chyba:
+    mImpOk = False
+    ImportujZneplatneniaKlienta = rep & "CHYBA importu zneplatnení razení z klienta: " & Err.Number & " " & Err.Description
+    Call mod_00_Common.ZapisLog("mod_19_TerminalImport.ImportujZneplatneniaKlienta", "ERROR", Err.Description)
+End Function
+
+' Rozloží a overí jeden riadok client_voids.csv. pole: 0 verzia, 1 organizácia, 2 osobné číslo, 3 čas, 4 kód, 5 smer, 6 čas schválenia (UTC).
+Private Function RiadokZneplatneniaKlienta(ByVal strRiadok As String, ByRef pole() As String, ByRef dCas As Date) As Boolean
+    Dim t As String
+    If RozdelRiadok(strRiadok, pole) <> 7 Then Exit Function
+    If pole(0) <> "1" Or Len(pole(2)) = 0 Or Len(pole(2)) > 20 Or (pole(5) <> "IN" And pole(5) <> "OUT") Then Exit Function
+    If Not JeTvarKodu(pole(4)) Then Exit Function
+    t = pole(6)
+    If Len(t) <> 20 Or Mid$(t, 11, 1) <> "T" Or Right$(t, 1) <> "Z" Then Exit Function
+    RiadokZneplatneniaKlienta = ParsujLokalny(pole(3), dCas)
 End Function
 
 '-------------------------------------------------------------------------------

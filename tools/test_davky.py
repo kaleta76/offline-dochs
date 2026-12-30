@@ -5,6 +5,7 @@ Spustenie: python3 tools/test_davky.py"""
 import datetime
 import hashlib
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -21,6 +22,7 @@ KONTRAKT = os.path.join(TU, "..", "contract")
 _s = importlib.util.spec_from_file_location("verify_batch", os.path.join(KONTRAKT, "tools", "verify_batch.py"))
 vb = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(vb)
+vc = vb.sibling("verify_closures")
 
 VOLANIA = """
 Public Function TChyba(h As String) As String
@@ -50,11 +52,14 @@ End Function
 Public Function TZloz(b As Long, o As String, i As String, g As String, n As Long, d As String, c As String, l As String, p As String, f As String) As String
 TZloz = ZlozHlavicku(b = 1, o, i, g, n, d, c, l, p, f)
 End Function
+Public Function TRazenie(c As Long, n As Long, s As String, x As String) As String
+TRazenie = RazenieDna(c, n, s, x)
+End Function
 """
 
 
 def zdroj():
-    m19, m28 = tn.modul("mod_19_TerminalImport"), tn.modul("mod_28_Davky")
+    m19, m27, m28 = tn.modul("mod_19_TerminalImport"), tn.modul("mod_27_UdajePreAplikaciu"), tn.modul("mod_28_Davky")
     s = "Option VBASupport 1\nDim mP2(0 To 30) As Long\nDim mK(0 To 63) As Long\nDim mInit As Boolean\n"
     for meno, typ, hodnota in re.findall(r"^Private Const (\w+) As (String|Long) = (.+)$", m28, re.M):
         s += "Const %s As %s = %s\n" % (meno, typ, hodnota)
@@ -63,6 +68,7 @@ def zdroj():
     s += "".join(tn.cast(m28, "Function", n) for n in (
         "LenZnaky", "JeUuidMaly", "JeSha", "CisloH", "DniMesiaca", "JeUtc", "JeInstancia", "VZozname", "PoleHlavicky", "RiadkyHlavicky", "ChybaHlavicky", "MesiacSuboru",
         "ZlozHlavicku", "KodPotvrdenia", "UpravKod", "PoslednaNedela", "Dve", "CasUtc", "KoniecMesiacaUtc", "UtcNaMiestny", "DovodNezaverecnej"))
+    s += "".join(tn.cast(m27, "Function", n) for n in ("JeUuid", "RazenieDna"))
     return s.replace("mod_19_TerminalImport.", "") + VOLANIA
 
 
@@ -85,6 +91,7 @@ class Davky(unittest.TestCase):
         finally:
             tn.zdroj = povodny
         cls.srv = hlava(priklad("batch_srv_hr_example.dochs"))
+        cls.klient = hlava(priklad("batch_srv_hr_client_voids_example.dochs"))
         cls.hr = hlava(priklad("batch_hr_srv_example.dochs"))
         cls.potv = hlava(priklad("batch_receipt_example.dochs"))
 
@@ -107,8 +114,31 @@ class Davky(unittest.TestCase):
         self.assertEqual(vba == "", prijme, vba)
 
     def test_zlate_subory(self):
-        for h in (self.srv, self.hr, self.potv):
+        for h in (self.srv, self.klient, self.hr, self.potv):
             self.zhoda(h, True)
+
+    def test_zneplatnenia_klienta(self):
+        r = "file=" + self.volaj("TRiadky", self.klient, "file") + "\n"
+        self.zhoda(self.srv + r, True)
+        self.zhoda(self.srv + r + r, False)
+        self.zhoda(self.klient.replace("client_voids.csv", "client_voids_202612.csv"), False)
+        self.zhoda(self.klient.replace("client_voids.csv", "Client_voids.csv"), False)
+        self.zhoda(self.hr + r, False)
+
+    def test_razenie_upraveneho_dna(self):
+        """Riadok razenia z mod_27 prijme overovač kontraktu; neznáme prerušenie alebo smer sa vynechá."""
+        ident = "A0000000-0000-4000-8000-000000000001"
+        casy = ((-5, 1, "Z", ""), (420, 1, "Z", ident), (725, 7, "K", "KL-" + ident), (900, 12, "Z", "x"), (1440, 1, "K", ""))
+        raz = [json.loads(self.volaj("TRazenie", *x)) for x in casy]
+        self.assertEqual([x["time"] for x in raz], ["00:00", "07:00", "12:05", "15:00", "23:59"])
+        self.assertEqual([x["origin"] for x in raz], ["HR", "TERMINAL", "CLIENT", "HR", "HR"])
+        self.assertEqual(raz[1]["external_id"], ident.lower())
+        errs = []
+        den = dict(personnel_number="9000010", date="2026-12-01", worked_min=0, expected_min=0, balance_min=0, overtime_min=0, punches=raz, rejected=[])
+        vc.check_hr_days({"from_month": "2026-12", "to_month": "2026-12", "days": [den]}, errs)
+        self.assertEqual(errs, [])
+        for x in ((420, 0, "Z", ""), (420, 1, "", ""), (420, 10000, "K", "")):
+            self.assertEqual(self.volaj("TRazenie", *x), "")
 
     def test_zle_hlavicky(self):
         s = self.srv

@@ -1,5 +1,12 @@
 # Dochádzka – zmeny
 
+## Balík 2.35.0
+**Oprava urobená v HR sa v aplikácii ukáže po najbližšej dávke, nie až po uzávierke** (kontrakt 1.12.0).
+- Deň upravený v editore dochádzky ide do aplikácie celý: všetky platné razenia bez ohľadu na pôvod, čísla dňa a zrušené razenia. Po tlačidle Pôvodný deň sa v aplikácii vráti pôvodný stav. Kto a prečo deň zmenil, sa neposiela.
+- **Zneplatnenie razenia z klienta v Accesse**, ktoré schválil vedúci v aplikácii, príde v dávke. Access razenie zneplatní a deň znova spáruje, potom mesiac prepočítajte. V dni, ktorý HR ručne upravila, nezmení nič a vypíše ho na kontrolu; v uzavretom mesiaci zneplatnenie čaká na otvorenie.
+- **Pred nasadením musí mať server migráciu 0052 a novú aplikáciu.** Starší server súbor s upravenými dňami odmietne celý.
+- Výpočet ani uzávierka sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.34.1
 **Denný prenos pri prvom otvorení databázy.** Keď je nastavený priečinok na prenos, Access sa pri prvom otvorení v daný deň spýta raz. Na Áno prevezme razenia z klientov, spracuje dávky z aplikácie, pripraví dávku pre ňu a ukáže jeden súhrn. Ukáže aj to, čo treba skontrolovať.
 - Po Nie sa denná otázka v ten deň neopakuje. Pri ďalšom otvorení môže Access ponúknuť už len jednotlivé čakajúce veci. Keď nie je čo preniesť, neukáže sa nič.

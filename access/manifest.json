@@ -1,6 +1,6 @@
 {
-  "balik": "2.34.1",
-  "vytvorene": "2026-12-30 20:15:20",
+  "balik": "2.35.0",
+  "vytvorene": "2026-12-30 20:33:56",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -129,9 +129,9 @@
     },
     "mod_19_TerminalImport": {
       "subor": "moduly/mod_19_TerminalImport.bas",
-      "verzia": "1.10.1",
-      "sha256": "1611d637856c8fd057eb72b676ea50109eb2715fc81a9c64bfe962a44209437d",
-      "obsah_sha256": "bd9d092da3aef9f444f20a4ab44793b5a51a481f41cd37512f36665ef599b548"
+      "verzia": "1.11.0",
+      "sha256": "d4b19df6049f7053ac2a4395a24f8531ef5094fabf31fedefcc9bbf70c797623",
+      "obsah_sha256": "b95fcc85e44e057a027299283dca649c2996cf0984968fbaac3791b5f180c151"
     },
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",
@@ -177,15 +177,15 @@
     },
     "mod_27_UdajePreAplikaciu": {
       "subor": "moduly/mod_27_UdajePreAplikaciu.bas",
-      "verzia": "1.2.0",
-      "sha256": "eaccf254050f0d5a1430d28aa187f7d1bfa7409e31f69294544aef5f3ebf866e",
-      "obsah_sha256": "3a17ce2c07a1085a2707b0e2a66fe6e86e491136daa876c56300d3e538675e6f"
+      "verzia": "1.3.0",
+      "sha256": "151f26c56b6fc54baa70a5f9062cded7c696d9a931c9e4bfb27a17593cdfa3b9",
+      "obsah_sha256": "d183e5e053a817680ec1dfaecbc3cab184b6c5b37e1b6ede9c869919113fe9bf"
     },
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
-      "verzia": "1.4.0",
-      "sha256": "c22d65e7d25ad3c995e2d45a15d80cd1520399b83eeba5f1e2e865dff8974ebe",
-      "obsah_sha256": "5749fe9d8c5f8421e6039d83979d466d96c16d14d950fc84431290211fa6ed4b"
+      "verzia": "1.5.0",
+      "sha256": "80464f81225976ca3c2eca4fb12196116aaa9b410dc8407106218228ecc3efd7",
+      "obsah_sha256": "6dfcd471db81a1410ca109ee05fe5f92e0ac93f732fdddeec89a1dd5f51393ed"
     },
     "mod_29_Sifrovanie": {
       "subor": "moduly/mod_29_Sifrovanie.bas",

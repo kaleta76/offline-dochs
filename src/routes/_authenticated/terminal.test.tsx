@@ -79,7 +79,7 @@ describe("terminal configured punching", () => {
         select: () => query,
         eq: () => query,
         gte: () => query,
-        order: () => Promise.resolve({ data: mocks.today, error: null }),
+        order: () => ({ order: () => Promise.resolve({ data: mocks.today, error: null }) }),
         maybeSingle: () => Promise.resolve({ data: null, error: null }),
       };
       void table;
@@ -198,7 +198,7 @@ describe("terminal configured punching", () => {
         select: () => query,
         eq: () => query,
         gte: () => query,
-        order: () => Promise.resolve({ data: [], error: null }),
+        order: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
         maybeSingle: () =>
           Promise.resolve({ data: null, error: { message: "Network unavailable" } }),
       };

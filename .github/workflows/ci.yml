@@ -102,6 +102,8 @@ jobs:
           done
       - name: Skúšky servera aplikácie
         run: node --test tools/server/aplikacia/test_server.mjs
+      - name: Náhradný kanál na skúšky dávok (skutočný sshd a Kanal.ps1)
+        run: sudo --preserve-env=PATH env KANAL_TEST=ano bash tools/davky/kanal/test-kanal.sh
       - name: Skúšky inštalácie a aktualizácie kiosku
         run: |
           bash tools/kiosk/test-instaluj-kiosk.sh

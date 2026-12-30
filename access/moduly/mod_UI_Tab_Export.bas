@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.15.0
+'@Verzia 2.15.1
 Option Compare Database
 Option Explicit
 
@@ -426,6 +426,7 @@ Public Function SpustiPrijemKlientovUI() As Boolean
     MsgBox Left$(strRep, 1800) & vbCrLf & vbCrLf & "Celý report: " & strSub, vbInformation, "Príjem razení z klientov"
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     SpustiPrijemKlientovUI = True
+    If odp = vbYes Then Call mod_UI_Davky.DavkyPoUzavierke
     Exit Function
 ChybaHandler:
     MsgBox "Chyba pri príjme razení z klientov: " & Err.Description, vbCritical

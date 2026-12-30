@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.2.0
+'@Verzia 1.4.0
 Option Compare Database
 Option Explicit
 
@@ -43,6 +43,7 @@ Private Const MAX_HLAVICKA As Long = 262144
 Private Const MAX_SUBOR As Long = 52428800
 Private Const MAX_POLOZIEK As Long = 200
 Private Const MAX_MESIACOV As Long = 24
+Private Const DNI_RAZENIA_KLIENTA As Long = 1
 Private Const KLUCE As String = "kind,organization_id,stream,direction,generation,seq,batch_id,created_at,last_processed"
 Private Const VYSLEDKY As String = ",RECEIVED,PROCESSED,REJECTED,SUPERSEDED,"
 Private Const DOVODY As String = ",DAMAGED,WRONG_ORGANIZATION,WRONG_STREAM,UNKNOWN_PROTOCOL,BAD_SIGNATURE,GENERATION,DUPLICATE_SEQ,CONTENT,INTERNAL,"
@@ -1041,6 +1042,8 @@ Public Function ZmenenyOdMesiaca() As Long
     l = Year(Date) * 12 + Month(Date) - 1
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUzavierka") Then Call Zniz(l, DMin("Rok * 12 + Mesiac", "DochadzkaUzavierka", "UzavrelDna >= " & strT & " OR OtvorenyDna >= " & strT))
     Call ZnizD(l, DMin("Datum", "DochadzkaImport", "DatumZmeny >= " & strT))
+    ' vrátenie pôvodného dňa vracia aj pôvodný DatumZmeny, zmenu preto spoľahlivo drží len záznam editora
+    If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaAudit") Then Call ZnizD(l, DMin("Datum", "DochadzkaAudit", "DatumCas >= " & strT))
     If mod_00_Common.TabulkaExistujeDB(db, "NadcasPrikazy") Then Call ZnizD(l, DMin("DatumOd", "NadcasPrikazy", "VytvoreneDna >= " & strT & " OR ZmeneneDna >= " & strT))
     If l > lMin Then ZmenenyOdMesiaca = l
     Exit Function
@@ -1277,9 +1280,10 @@ Chyba:
     Call mod_00_Common.ZapisLog("mod_28_Davky.PocetNepotvrdenych", "ERROR", Err.Description)
 End Function
 
+' Razenia z klienta samotné sa ponúknu najviac raz za deň. V aplikácii stačí prijať poslednú dávku, nesie všetko od poslednej spracovanej.
 ' Uzávierky a príkazy na nadčas novšie než posledná vytvorená dávka. Odmietnutá dávka sa neráta, treba ju nahradiť.
 Public Function CoPoslat() As String
-    Dim db As DAO.Database, v As Variant, strU As String, strP As String, lOd As Long, lDo As Long, strOd As String, s As String
+    Dim db As DAO.Database, v As Variant, strU As String, strP As String, strK As String, strE As String, lOd As Long, lDo As Long, strOd As String, s As String
     On Error GoTo Chyba
     If mod_00_Common.GetNastavenie("DavkyZapnute", "") <> "A" Then Exit Function
     Set db = CurrentDb
@@ -1290,18 +1294,31 @@ Public Function CoPoslat() As String
         If Len(strOd) <> 7 Then Exit Function
         strU = "Rok * 12 + Mesiac >= " & (CLng(Left$(strOd, 4)) * 12 + CLng(Right$(strOd, 2)))
         strP = "DatumOd >= " & mod_00_Common.SqlDatum(DateSerial(CLng(Left$(strOd, 4)), CLng(Right$(strOd, 2)), 1))
+        strK = Replace(strP, "DatumOd", "CasRazenia")
+        strE = Replace(strP, "DatumOd", "Datum")
     Else
         strOd = "#" & Format$(CDate(v), "mm\/dd\/yyyy hh\:nn\:ss") & "#"
-        strU = "UzavrelDna > " & strOd
+        strU = "UzavrelDna > " & strOd & " OR OtvorenyDna > " & strOd
         strP = "VytvoreneDna > " & strOd & " OR ZmeneneDna > " & strOd
+        If DateDiff("d", CDate(v), Now) >= DNI_RAZENIA_KLIENTA Then
+            strK = "PrijateKedy > " & strOd
+            strE = "DatumCas > " & strOd & " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial((NajskorsiMesiac() - 1) \ 12, (NajskorsiMesiac() - 1) Mod 12 + 1, 1))
+        End If
     End If
     If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUzavierka") Then
         lOd = CLng(Nz(DMin("Rok * 12 + Mesiac", "DochadzkaUzavierka", strU), 0))
         lDo = CLng(Nz(DMax("Rok * 12 + Mesiac", "DochadzkaUzavierka", strU), 0))
-        If lOd > 0 Then s = "uzávierka " & ((lOd - 1) Mod 12 + 1) & "/" & ((lOd - 1) \ 12) & IIf(lDo > lOd, " až " & ((lDo - 1) Mod 12 + 1) & "/" & ((lDo - 1) \ 12), "")
+        If lOd > 0 Then s = "uzávierka alebo otvorenie mesiaca " & ((lOd - 1) Mod 12 + 1) & "/" & ((lOd - 1) \ 12) & IIf(lDo > lOd, " až " & ((lDo - 1) Mod 12 + 1) & "/" & ((lDo - 1) \ 12), "")
     End If
     If mod_00_Common.TabulkaExistujeDB(db, "NadcasPrikazy") Then
         If DCount("*", "NadcasPrikazy", strP) > 0 Then s = s & IIf(Len(s) > 0, ", ", "") & "príkazy na nadčas"
+    End If
+    ' opravy dní aj dovolenka a PN zapísané v editore dochádzky
+    If Len(s) = 0 And Len(strE) > 0 And mod_00_Common.TabulkaExistujeDB(db, "DochadzkaAudit") Then
+        If DCount("*", "DochadzkaAudit", strE) > 0 Then s = "zmeny v editore dochádzky"
+    End If
+    If Len(s) = 0 And Len(strK) > 0 And mod_00_Common.TabulkaExistujeDB(db, "TerminalInbox") Then
+        If DCount("*", "TerminalInbox", "Left(ExterneID, 3) = 'KL-' AND Stav = 'SPRACOVANE' AND " & strK) > 0 Then s = "nové razenia z klienta v Accesse"
     End If
     CoPoslat = s
     Exit Function

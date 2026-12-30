@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.2.1
+'@Verzia 1.3.0
 Option Compare Database
 Option Explicit
 
@@ -10,13 +10,15 @@ Option Explicit
 '        potvrdzuje: pri otvorení databázy, po uzávierke a tlačidlom Prenos dávkami. Bez priečinka ostáva ručný výber súborov.
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
-' - DavkyPriStarte()                  : Po otvorení databázy ohlási prijatú dávku a to, čo treba poslať.
+' - DavkyPriStarte()                  : Pri prvom otvorení v daný deň ponúkne denný prenos (razenia z klientov, dávky z aplikácie, dávka pre ňu); inak ohlási prijatú dávku a to, čo treba poslať.
 ' - DavkyPoUzavierke()                : Po uzávierke a po príjme razení z klientov ponúkne odoslanie.
 ' - PrenosDavkamiUI()                 : Najprv ponúkne, čo treba vybaviť, inak prehľad stavu a ponuka: prijať dávku, vytvoriť dávku, potvrdenie súborom alebo kódom, vypnúť, šifrovanie.
 ' - DovodBezZaverecnej(rok, mes, dovod) : Uzávierka bez záverečnej dávky si vyžiada dôvod; False = používateľ uzávierku prerušil.
 '===============================================================================
 
 Private Const NADPIS As String = "Prenos dávkami"
+Private mTicho As Boolean      ' denný prenos: bezproblémové výsledky sa zbierajú do jedného súhrnu
+Private mSuhrn As String
 
 ' Podpriečinok priečinka na prenos s "\" na konci; "" = nie je nastavený alebo na tomto počítači nie je dostupný
 Private Function Podpriecinok(ByVal strPod As String) As String
@@ -56,9 +58,9 @@ Private Function CakajuceSubory(ByVal strPriecinok As String) As String
     CakajuceSubory = s
 End Function
 
-' Spracuje všetky čakajúce dávky. Vybavený súbor zmaže (sú v ňom osobné čísla), nepoužiteľný odloží, potvrdenie uloží na odoslanie.
-Private Sub PrijmiVsetko(ByVal strPriecinok As String, ByVal strSubory As String)
-    Dim v As Variant, strC As String, strStav As String, bPotv As Boolean, strCiel As String
+' Spracuje všetky čakajúce dávky. Vybavený súbor zmaže (sú v ňom osobné čísla), nepoužiteľný odloží. True = treba poslať potvrdenie.
+Private Function PrijmiVsetko(ByVal strPriecinok As String, ByVal strSubory As String) As Boolean
+    Dim v As Variant, strC As String, strStav As String, bPotv As Boolean
     For Each v In Split(strSubory, vbLf)
         strC = strPriecinok & CStr(v)
         strStav = SpracujSubor(strC, True)
@@ -75,10 +77,12 @@ Private Sub PrijmiVsetko(ByVal strPriecinok As String, ByVal strSubory As String
             Exit For
         End If
     Next v
-    strCiel = Podpriecinok("odoslat")
-    If bPotv And Len(strCiel) > 0 Then
-        If Len(mod_28_Davky.VytvorPotvrdenie(strCiel)) = 0 Then Call mod_00_Common.ZapisLog("mod_UI_Davky", "INFO", "Potvrdenie sa nevytvorilo: " & mod_28_Davky.SpravaDavky())
-    End If
+    PrijmiVsetko = bPotv
+End Function
+
+' Potvrdenie nesie aj každá dávka; samostatný súbor treba, len keď žiadna neodíde
+Private Sub PosliPotvrdenie()
+    If Len(mod_28_Davky.VytvorPotvrdenie(Podpriecinok("odoslat"))) = 0 Then Call mod_00_Common.ZapisLog("mod_UI_Davky", "INFO", "Potvrdenie sa nevytvorilo: " & mod_28_Davky.SpravaDavky())
 End Sub
 
 Private Sub ZmazSubor(ByVal strC As String)
@@ -108,6 +112,7 @@ Private Function PosliZmeny() As Boolean
     DoCmd.Hourglass False
     If Len(strCesta) = 0 Then MsgBox Left$(mod_28_Davky.SpravaDavky(), 900), vbExclamation, NADPIS: Exit Function
     PosliZmeny = True
+    If mTicho Then mSuhrn = mSuhrn & "Pre aplikáciu: dávka je pripravená na odoslanie." & vbCrLf: Exit Function
     MsgBox "Dávka pre aplikáciu je pripravená na odoslanie. Viac netreba robiť." & vbCrLf & vbCrLf & Left$(mod_28_Davky.SpravaDavky(), 500) & _
            IIf(mod_29_Sifrovanie.JeZapnute(), "", vbCrLf & "Šifrovanie je vypnuté, preto cez OneDrive neodíde."), vbInformation, NADPIS
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
@@ -115,23 +120,72 @@ End Function
 
 ' Ponúkne, čo treba vybaviť. Vráti True, ak bolo čo ponúknuť.
 Private Function PonukniUI(ByVal bAjNepotvrdene As Boolean) As Boolean
-    Dim strP As String, strS As String, strT As String, n As Long
+    Dim strP As String, strS As String, strT As String, n As Long, bPotv As Boolean, bDavka As Boolean
     strP = Podpriecinok("prijate")
     If Len(strP) = 0 Or Len(Podpriecinok("odoslat")) = 0 Then Exit Function
     strS = CakajuceSubory(strP)
     If Len(strS) > 0 Then
         PonukniUI = True
         n = UBound(Split(strS, vbLf)) + 1
-        If MsgBox("Z aplikácie prišli nové údaje (súborov: " & n & ")." & vbCrLf & vbCrLf & "Spracovať ich teraz?", vbQuestion + vbYesNo, NADPIS) = vbYes Then Call PrijmiVsetko(strP, strS)
+        If MsgBox("Z aplikácie prišli nové údaje (súborov: " & n & ")." & vbCrLf & vbCrLf & "Spracovať ich teraz?", vbQuestion + vbYesNo, NADPIS) = vbYes Then bPotv = PrijmiVsetko(strP, strS)
     End If
     strT = mod_28_Davky.CoPoslat()
     If Len(strT) > 0 Then
         PonukniUI = True
-        If MsgBox("Aplikácia ešte nemá: " & strT & "." & vbCrLf & vbCrLf & "Poslať to teraz? Ak ešte budete uzatvárať ďalších zamestnancov, zvoľte Nie. Access sa opýta znova.", vbQuestion + vbYesNo, NADPIS) = vbYes Then Call PosliZmeny
+        If MsgBox("Aplikácia ešte nemá: " & strT & "." & vbCrLf & vbCrLf & "Poslať to teraz? Ak ešte budete uzatvárať ďalších zamestnancov, zvoľte Nie. Access sa opýta znova.", vbQuestion + vbYesNo, NADPIS) = vbYes Then bDavka = PosliZmeny()
     ElseIf bAjNepotvrdene And mod_28_Davky.PocetNepotvrdenych() > 0 Then
         PonukniUI = True
-        If MsgBox("Aplikácia už viac než " & mod_28_Davky.DNI_NA_POTVRDENIE & " dni nepotvrdila dávku. Mohla sa stratiť, alebo ju správca ešte neprijal." & vbCrLf & vbCrLf & "Poslať údaje znova?", vbQuestion + vbYesNo, NADPIS) = vbYes Then Call PosliZmeny
+        If MsgBox("Aplikácia už viac než " & mod_28_Davky.DNI_NA_POTVRDENIE & " dni nepotvrdila dávku. Mohla sa stratiť, alebo ju správca ešte neprijal." & vbCrLf & vbCrLf & "Poslať údaje znova?", vbQuestion + vbYesNo, NADPIS) = vbYes Then bDavka = PosliZmeny()
     End If
+    If bPotv And Not bDavka Then Call PosliPotvrdenie
+End Function
+
+Private Function JeSuborKlienta() As Boolean
+    Dim s As String
+    On Error Resume Next
+    s = Trim$(mod_00_Common.GetNastavenie("KlientPriecinok", ""))
+    If Len(s) = 0 Then Exit Function
+    If Right$(s, 1) <> "\" Then s = s & "\"
+    s = Dir$(s & "prijem\*.rzn")
+    If Err.Number = 0 Then JeSuborKlienta = (Len(s) > 0)
+End Function
+
+' Riadok reportu, ktorý sa začína daným textom
+Private Function RiadokReportu(ByVal strRep As String, ByVal strZac As String) As String
+    Dim v As Variant
+    For Each v In Split(strRep, vbCrLf)
+        If Left$(CStr(v), Len(strZac)) = strZac Then RiadokReportu = CStr(v): Exit Function
+    Next v
+End Function
+
+' Prvé otvorenie v daný deň: jedna otázka a jeden súhrn. False = nebolo čo ponúknuť alebo už dnes bežal.
+Private Function DennyPrenos() As Boolean
+    Dim strDnes As String, strP As String, strS As String, strR As String, bKlient As Boolean, bPotv As Boolean, bDavka As Boolean
+    strDnes = Format$(Date, "yyyy\-mm\-dd")
+    If mod_00_Common.GetNastavenie("DavkyZapnute", "") <> "A" Or mod_00_Common.GetNastavenie("DavkyDennyBeh", "") = strDnes Then Exit Function
+    strP = Podpriecinok("prijate")
+    If Len(strP) = 0 Or Len(Podpriecinok("odoslat")) = 0 Then Exit Function
+    bKlient = JeSuborKlienta()
+    strS = CakajuceSubory(strP)
+    If Not bKlient And Len(strS) = 0 And Len(mod_28_Davky.CoPoslat()) = 0 Then Exit Function
+    DennyPrenos = True
+    ' aj po Nie sa dnes už nepýta, ostáva tlačidlo na karte 7
+    Call mod_00_Common.SetNastavenie("DavkyDennyBeh", strDnes, "Prenos dávkami: deň posledného denného prenosu")
+    If MsgBox("Dnešný prenos: prevziať razenia z klientov a vymeniť údaje s aplikáciou?", vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
+    mTicho = True: mSuhrn = ""
+    If bKlient Then
+        DoCmd.Hourglass True
+        strR = mod_22_KlientRazenia.PrijmiKlientskeRazenia(False)
+        DoCmd.Hourglass False
+        Call mod_00_Common.UlozUTF8Sustor(CurrentProject.Path & "\klient_prijem_report.txt", strR)
+        mSuhrn = mSuhrn & "Razenia z klientov. " & RiadokReportu(strR, "Výsledok:") & vbCrLf
+        If InStr(1, strR, "CHYBA", vbBinaryCompare) > 0 Or InStr(1, strR, "ODMIETNUTÉ", vbBinaryCompare) > 0 Or InStr(1, strR, "UPOZORNENIE", vbBinaryCompare) > 0 Or InStr(1, strR, "NEOVERENÉ", vbBinaryCompare) > 0 Then mSuhrn = mSuhrn & "SKONTROLUJTE ich v súbore klient_prijem_report.txt vedľa databázy." & vbCrLf
+    End If
+    If Len(strS) > 0 Then bPotv = PrijmiVsetko(strP, strS)
+    If Len(mod_28_Davky.CoPoslat()) > 0 Then bDavka = PosliZmeny()
+    If bPotv And Not bDavka Then Call PosliPotvrdenie
+    mTicho = False
+    If Len(mSuhrn) > 0 Then MsgBox "Dnešný prenos je hotový." & vbCrLf & vbCrLf & Left$(mSuhrn, 850), IIf(InStr(1, mSuhrn, "SKONTROLUJTE", vbBinaryCompare) > 0, vbExclamation, vbInformation), NADPIS
 End Function
 
 Public Sub DavkyPriStarte()
@@ -139,12 +193,13 @@ Public Sub DavkyPriStarte()
     If CLng(mod_UI_Spolocne.TVGet("DochTest", 0)) = 1 Then Exit Sub
     ' databázu otvoril program (inštalátor, skúška), nie človek: okno by ho zastavilo
     If Not Application.UserControl Then Exit Sub
-    If mod_00_Common.JeImportZamknuty() Then Exit Sub
-    Call PonukniUI(False)
+    If Not DennyPrenos() Then Call PonukniUI(False)
     Exit Sub
 Chyba:
+    mTicho = False
     DoCmd.Hourglass False
     Call mod_00_Common.ZapisLog("mod_UI_Davky.DavkyPriStarte", "ERROR", Err.Description)
+    MsgBox "Prenos sa nedokončil: " & Err.Description & vbCrLf & vbCrLf & "Skúste ho znova: karta 7, Prenos dávkami.", vbExclamation, NADPIS
 End Sub
 
 Public Sub DavkyPoUzavierke()
@@ -220,6 +275,11 @@ Znova:
     End If
     strSub = CurrentProject.Path & "\davka_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)
+    If mTicho And InStr(1, strRep, "SKONTROLUJTE", vbBinaryCompare) = 0 And (strStav = "PROCESSED" Or strStav = "POTVRDENIA" Or strStav = "UZ_BOLA" Or strStav = "SUPERSEDED") Then
+        mSuhrn = mSuhrn & "Z aplikácie: " & IIf(strStav = "PROCESSED", RiadokReportu(strRep, "Nové záznamy:"), "nič nové") & vbCrLf
+        SpracujSubor = strStav
+        Exit Function
+    End If
     ' najdôležitejšie je na začiatku (hlavička) a na konci (počty a výsledok)
     If Len(strRep) > 900 Then strRep = Left$(strRep, 150) & vbCrLf & "..." & vbCrLf & Mid$(strRep, Len(strRep) - 699)
     MsgBox strRep & vbCrLf & "Celý report: " & strSub & IIf(strStav = "PROCESSED" Or strStav = "UZ_BOLA", vbCrLf & vbCrLf & IIf(bSam, "Súbor sa zmaže a potvrdenie odíde samo.", "Súbor dávky už netreba. Zmažte ho, sú v ňom osobné čísla a časy."), ""), _

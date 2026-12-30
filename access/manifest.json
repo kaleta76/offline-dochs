@@ -1,6 +1,6 @@
 {
-  "balik": "2.33.0",
-  "vytvorene": "2026-12-30 19:32:33",
+  "balik": "2.34.0",
+  "vytvorene": "2026-12-30 19:42:21",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -183,9 +183,9 @@
     },
     "mod_28_Davky": {
       "subor": "moduly/mod_28_Davky.bas",
-      "verzia": "1.3.0",
-      "sha256": "eb9871c53040a5242dae04ed523960f49cbb9cbcbe6b107ec3f126320ed35aab",
-      "obsah_sha256": "0ec6c638bd184a67eb4e7f1c7e8018407aa6b4c1b67f3cee0f5c50d83de34c6b"
+      "verzia": "1.3.1",
+      "sha256": "7dac1296d2b258ae9a662dc37c9af0e34cee3761e55e48db6043f91f7f6a8b2a",
+      "obsah_sha256": "577196e3bce193e223c49c5cdbd4cf1f9c6a73a1231e47f8a4c956b015ee429f"
     },
     "mod_29_Sifrovanie": {
       "subor": "moduly/mod_29_Sifrovanie.bas",
@@ -201,9 +201,9 @@
     },
     "mod_UI_Davky": {
       "subor": "moduly/mod_UI_Davky.bas",
-      "verzia": "1.2.1",
-      "sha256": "f923c3324ee598de56eac1d7993a60cd04de1374f4377fe509859855509db18b",
-      "obsah_sha256": "63a75c2192684df86e03d958f966ecaf957725a05ebca50ed73a43678f820fa2"
+      "verzia": "1.3.0",
+      "sha256": "a28b312fa687c4d8ec48bb69c54955e7d81bb633d0c54d2252596d570edbc383",
+      "obsah_sha256": "057f2439971bda5280b5b18183b4a8b5dd6f1420844203b2261a3f7b75561bb7"
     },
     "mod_UI_KontoVolna": {
       "subor": "moduly/mod_UI_KontoVolna.bas",
@@ -219,15 +219,15 @@
     },
     "mod_UI_Pomocnik": {
       "subor": "moduly/mod_UI_Pomocnik.bas",
-      "verzia": "1.2.11",
-      "sha256": "ea69d51d73559052cbfce4fe6b88f510a30ccfb0fa62169ea583577d92caf2e8",
-      "obsah_sha256": "b9e52d065dc05dc5982441a05987f5225889d24e135127fda2ca3d675ef3edfd"
+      "verzia": "1.2.12",
+      "sha256": "df7cc41ddb1389056e15e1a458a4b70061da30a13fe37cc3d26782161559735a",
+      "obsah_sha256": "2111cbf62dd73d94364d1b97e0c684d438d7e954a59283ce35e0b6630ffc9725"
     },
     "mod_UI_PomocnikTexty": {
       "subor": "moduly/mod_UI_PomocnikTexty.bas",
-      "verzia": "1.6.10",
-      "sha256": "157350324d1884f60ff790bfc7ce0ebbc527b6adb4d2cd12d03109f8d9363741",
-      "obsah_sha256": "0157e5acda08b71564e3fea824139caf2994a81c62c2b6a43df3f0864bfc578b"
+      "verzia": "1.6.11",
+      "sha256": "2668709aeb08859ccb5f76808e08b9583ccfff7bfa3411d324d2abdac375e09b",
+      "obsah_sha256": "f75f51f286ab9bde2a3bb0fc44a132a2a422fc13d1ae572c723775ad4e87fcd0"
     },
     "mod_UI_Sablony": {
       "subor": "moduly/mod_UI_Sablony.bas",

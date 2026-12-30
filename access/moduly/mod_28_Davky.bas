@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.3.0
+'@Verzia 1.3.1
 Option Compare Database
 Option Explicit
 
@@ -43,7 +43,7 @@ Private Const MAX_HLAVICKA As Long = 262144
 Private Const MAX_SUBOR As Long = 52428800
 Private Const MAX_POLOZIEK As Long = 200
 Private Const MAX_MESIACOV As Long = 24
-Private Const DNI_RAZENIA_KLIENTA As Long = 7
+Private Const DNI_RAZENIA_KLIENTA As Long = 1
 Private Const KLUCE As String = "kind,organization_id,stream,direction,generation,seq,batch_id,created_at,last_processed"
 Private Const VYSLEDKY As String = ",RECEIVED,PROCESSED,REJECTED,SUPERSEDED,"
 Private Const DOVODY As String = ",DAMAGED,WRONG_ORGANIZATION,WRONG_STREAM,UNKNOWN_PROTOCOL,BAD_SIGNATURE,GENERATION,DUPLICATE_SEQ,CONTENT,INTERNAL,"
@@ -1278,7 +1278,7 @@ Chyba:
     Call mod_00_Common.ZapisLog("mod_28_Davky.PocetNepotvrdenych", "ERROR", Err.Description)
 End Function
 
-' Razenia z klienta samotné sa ponúknu najviac raz za DNI_RAZENIA_KLIENTA dní, lebo každú dávku musí v aplikácii niekto prijať.
+' Razenia z klienta samotné sa ponúknu najviac raz za deň. V aplikácii stačí prijať poslednú dávku, nesie všetko od poslednej spracovanej.
 ' Uzávierky a príkazy na nadčas novšie než posledná vytvorená dávka. Odmietnutá dávka sa neráta, treba ju nahradiť.
 Public Function CoPoslat() As String
     Dim db As DAO.Database, v As Variant, strU As String, strP As String, strK As String, lOd As Long, lDo As Long, strOd As String, s As String

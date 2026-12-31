@@ -15,7 +15,7 @@ bežné zostavenie (`bun run build`) a súbory v `src/` ostávajú rovnaké.
 ## Postup
 
 ```sh
-sh tools/server/aplikacia/priprav-env.sh 7057051.xyz
+sh tools/server/aplikacia/priprav-env.sh example.com
 sh tools/server/aplikacia/spusti.sh
 ```
 

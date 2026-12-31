@@ -3,7 +3,7 @@
 # Kroky 3 a 4 z postupu „vlastný server“ (claude/postup-vlastny-server-10-12-2026.md).
 #
 #   sudo -v                                  # raz zadať heslo
-#   bash priprav-supabase.sh 7057051.xyz     # spustiť ako bežný používateľ, nie cez sudo
+#   bash priprav-supabase.sh example.com     # spustiť ako bežný používateľ, nie cez sudo
 #
 # Čo mení:
 #   balíky docker.io, docker-compose-v2, git, openssl, curl; používateľ sa pridá do skupiny docker
@@ -23,7 +23,7 @@ chyba() { echo "CHYBA: $*" >&2; exit 1; }
 [ "$(id -u)" != "0" ] || chyba "spustite ako bežný používateľ (bez sudo): bash $0 DOMENA"
 DOMENA="${1:-}"
 [[ "$DOMENA" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
-  chyba "zadajte doménu, napr.: bash $0 7057051.xyz"
+  chyba "zadajte doménu, napr.: bash $0 example.com"
 [ ! -e "$PROJEKT" ] || chyba "$PROJEKT už existuje, nič som nezmenil. Nový kľúč by pokazil existujúcu databázu."
 
 . /etc/os-release

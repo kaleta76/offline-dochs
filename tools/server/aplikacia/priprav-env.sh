@@ -3,7 +3,7 @@
 # Vytvori ~/aplikacia.env (prava 600) pre aplikaciu: adresu servera a kluce precita zo Supabase .env
 # na tomto serveri. Kluce sa nikde nevypisuju a nikam sa neposielaju. Existujuci subor neprepise.
 set -eu
-DOM=${1:?pouzitie: sh priprav-env.sh DOMENA   (napr. 7057051.xyz)}
+DOM=${1:?pouzitie: sh priprav-env.sh DOMENA   (napr. example.com)}
 SRC=${2:-$HOME/supabase-project/.env}
 OUT=${APLIKACIA_ENV:-$HOME/aplikacia.env}
 case "$DOM" in

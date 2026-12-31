@@ -70,6 +70,20 @@ describe("isServiceShortcut (Ctrl+Alt+S)", () => {
     expect(isServiceShortcut(ev({ key: "ß" }))).toBe(true);
   });
 
+  it("slovenská klávesnica: prehliadač namiesto Ctrl a Alt hlási AltGraph", () => {
+    const altGraph = (over: Record<string, unknown> = {}) =>
+      ev({
+        ctrlKey: false,
+        altKey: false,
+        getModifierState: (k: string) => k === "AltGraph",
+        ...over,
+      });
+    expect(isServiceShortcut(altGraph({ key: "đ" }))).toBe(true);
+    expect(isServiceShortcut(altGraph({ code: "KeyD" }))).toBe(false);
+    expect(isServiceShortcut(altGraph({ target: { tagName: "INPUT" } }))).toBe(false);
+    expect(isServiceShortcut(altGraph({ getModifierState: () => false }))).toBe(false);
+  });
+
   it("iné kombinácie neplatia", () => {
     expect(isServiceShortcut(ev({ code: "KeyD" }))).toBe(false);
     expect(isServiceShortcut(ev({ ctrlKey: false }))).toBe(false);

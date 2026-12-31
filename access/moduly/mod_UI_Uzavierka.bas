@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.2.1
+'@Verzia 1.3.0
 Option Compare Database
 Option Explicit
 
@@ -314,6 +314,7 @@ Public Function Uz_UzavriUI() As Boolean
               "Otvoriť ho možno len s uvedením dôvodu a zostavu bude treba vytlačiť a podpísať znova." & strUpoz, _
               vbQuestion + vbYesNo + vbDefaultButton2, NADPIS_MSG) <> vbYes Then Exit Function
 
+    If Not mod_31_Zaloha.ZalohaPredUzavierkou() Then Exit Function
     DoCmd.Hourglass True
     For Each v In vOC
         SysCmd acSysCmdSetStatus, "Uzávierka " & lMes & "/" & lRok & ": " & CStr(v)
@@ -339,6 +340,7 @@ Public Function Uz_UzavriUI() As Boolean
     End If
     Call mod_UI_Pomocnik.OznacCinnost("VYPOCET")
     Uz_UzavriUI = (nOk > 0)
+    If nOk > 0 Then Call mod_30_MojMesiac.ZverejniZoznam(vOC)
     If nOk > 0 Then Call mod_UI_Davky.DavkyPoUzavierke
     Exit Function
 Chyba:
@@ -394,6 +396,7 @@ Public Function Uz_OtvorMesiacUI() As Boolean
         MsgBox "Otvorených: " & nOk & vbCrLf & "Nezmenených: " & nChyb & vbCrLf & vbCrLf & strChyby, vbExclamation, NADPIS_MSG
     End If
     Uz_OtvorMesiacUI = (nOk > 0)
+    If nOk > 0 Then Call mod_30_MojMesiac.ZverejniZoznam(vOC)
     Exit Function
 Chyba:
     strE = Err.Description

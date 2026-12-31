@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Core"
-'@Verzia 2.9.5
+'@Verzia 2.9.6
 Option Compare Database
 Option Explicit
 
@@ -13,7 +13,7 @@ Option Explicit
 '     (Alt+1 ... Alt+9). Záložky tab-ovládača sú skryté (Style = None), prepína sa tlačidlami v hlavičke,
 '     takže navigácia nezmizne ani pri posúvaní dlhej karty.
 '   - Čísla kariet sú pevné: 1 Import, 2 Zamestnanci, 3 Kontrola, 4 Editor, 5 Prerušenia, 6 Výpočet, 7 Exporty, 8 Admin,
-'     9 Active Directory (karta sa zobrazí len v doméne). Poradie kariet v konzole sa ukladá do nastavenia
+'     9 Active Directory (karta sa zobrazí len v doméne). Karta 1 je predvolene skrytá, zapína sa na karte 8. Poradie kariet v konzole sa ukladá do nastavenia
 '     UIKonzolaKarty; ak sa zmení dostupnosť karty (napr. AD), konzola sa vygeneruje znova.
 '   - Stred (Detail) so zvislým aj vodorovným posuvníkom - karta, ktorá sa nevojde, sa dá posúvať.
 '   - Pevná päta so stavovým riadkom (txtMainStatus).
@@ -45,7 +45,7 @@ Option Explicit
 ' - UI_DiagnostikaText()           : Stručná diagnostika rozloženia (pre protokol inštalátora).
 '===============================================================================
 
-Public Const VERZIA_UI As String = "2.10.4"
+Public Const VERZIA_UI As String = "2.10.5"
 
 Private Const FRM_KONZOLA As String = "frmHlavnaKonzola"
 Private Const TAB_KONZOLA As String = "tabMainKonzola"

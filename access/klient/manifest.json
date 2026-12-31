@@ -1,14 +1,14 @@
 {
-  "balik": "1.0.9",
-  "vytvorene": "2026-12-29 00:33:18",
+  "balik": "1.1.0",
+  "vytvorene": "2026-12-31 09:15:29",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
     "kl_00_Spolocne": {
       "subor": "moduly/kl_00_Spolocne.bas",
-      "verzia": "1.0.9",
-      "sha256": "c4269624ea9faf0b37dfb28c5bb583dff6c81dfaee30f404d498afef477c6060",
-      "obsah_sha256": "9fada0a9b688d44653a30b8e58f479425bbc1d67d402fb7b12f9b033635e43b6"
+      "verzia": "1.1.0",
+      "sha256": "cf7f4ac048ced059a6ff4735a242aa781b76c7c089ff556f9ccd3639b0a2619a",
+      "obsah_sha256": "a5e798827c3dc5796f0989338a7e8ddca240fedde5e89b731bf46a218eb456fc"
     },
     "kl_01_Identita": {
       "subor": "moduly/kl_01_Identita.bas",
@@ -36,27 +36,33 @@
     },
     "kl_05_Razenie": {
       "subor": "moduly/kl_05_Razenie.bas",
-      "verzia": "1.1.0",
-      "sha256": "34b6e9f652ab1b83d8f94584ba9bb4824601019d2f3ee7221f8419750912b164",
-      "obsah_sha256": "27328c7b2e2aaa6bb5886957006c50264a4e99081bc63aa2b22ef33a245e31e9"
+      "verzia": "1.2.0",
+      "sha256": "31a576f14f3fb4ca33368d255e7d29d88a912e0dab327a180fe0979bdeffbdf6",
+      "obsah_sha256": "02f9873730a40f6069d64160c511379b2fba9ec1bdfb7ba91d235c31a2a0dc17"
     },
     "kl_06_Okno": {
       "subor": "moduly/kl_06_Okno.bas",
-      "verzia": "1.0.4",
-      "sha256": "ad0f58991a9c3d67c95fd81bfc0b2daf74103ce2471d677ce22154e1ccd1719d",
-      "obsah_sha256": "828085ee22bfe43e3940be0295862cc9b1e00f226e8f05f3528815134eeb66ba"
+      "verzia": "1.1.0",
+      "sha256": "022091e133f6952558e786fbd4350dd4c1157f5c7b0abae64e040dce130d36b8",
+      "obsah_sha256": "0147a1b391915346f9fc853ea8b4519a81657b5fec360e7d7cc151ec8e306203"
     },
     "kl_07_Spustenie": {
       "subor": "moduly/kl_07_Spustenie.bas",
-      "verzia": "1.0.1",
-      "sha256": "f6132e4abbfbc816b687743c23aaef135f41f667870821b5f2adf2a3f30fd3c4",
-      "obsah_sha256": "17d946a4a6be523952a26a615c0a0a9813bd80a231cb2b26b45d6c8ea703b446"
+      "verzia": "1.1.0",
+      "sha256": "bf8f45c07891555c0e50e9ec0e99f0867a5156e6b00c9ecc7c439db19b0fbb0a",
+      "obsah_sha256": "d86d2ac7b2c54bdecef6971c829f211c33db2ebc256c9c54bc8aa301aac5668f"
     },
     "kl_08_Samotest": {
       "subor": "moduly/kl_08_Samotest.bas",
-      "verzia": "1.0.4",
-      "sha256": "3080d6c70fcc1d60e4d9c2990e696e9036978d39c2bd4e9bc585fd26238af9e2",
-      "obsah_sha256": "30eeb8ff97bb15419f8ed7147ba0813bc091875cf1f7609381cc155827f6ac40"
+      "verzia": "1.1.0",
+      "sha256": "420ca96e688586856f75beca5aaf4e9e356d8de6b197ec8cae1937a8b798dba9",
+      "obsah_sha256": "14162120e34a3c5b2d1ee77c3fa3fc6624f551293cd9b73481c63fcc59da35ea"
+    },
+    "kl_09_Mesiac": {
+      "subor": "moduly/kl_09_Mesiac.bas",
+      "verzia": "1.0.0",
+      "sha256": "fdf2c3031fa3577f53bdd5e7234d62415ebddde9a530bccaefd00feec24e4dc0",
+      "obsah_sha256": "924adf99833b95405d83a03a660a617f2d8d4e291dd315a6f656a52a3e7058ad"
     }
   }
 }

@@ -335,10 +335,20 @@ class StavDna(unittest.TestCase):
 
     def test_otazky(self):
         v = volania(self.samotest, "OverOtazku")
-        self.assertEqual({x[5] for x in v}, {"", "OPAKOVANE", "BEZ_PRICHODU"})
+        self.assertEqual({x[5] for x in v}, {"", "OPAKOVANE", "BEZ_PRICHODU", "NAVRAT"})
         for meno, razenia, kod, smer, utc_teraz, ocakavana in v:
             with self.subTest(vektor=meno):
                 self.assertEqual(kp.otazka_pred_razenim(_razenia(razenia), kod, smer, utc_teraz), ocakavana)
+
+    def test_navrat_namiesto_druheho_prerusenia(self):
+        """Obed stlačený aj po návrate (zvyk zo starého systému): klient sa opýta a zapíše návrat, druhý začiatok obeda nikdy."""
+        r = [("2026-11-03T06:00:00", "2026-11-03T07:00:00", "WORK", "IN"), ("2026-11-03T10:30:00", "2026-11-03T11:30:00", "LUNCH", "OUT")]
+        self.assertEqual(kp.otazka_pred_razenim(r, "LUNCH", "OUT", "2026-11-03T11:00:00", "PRER3"), "NAVRAT")
+        self.assertEqual(kp.otazka_pred_razenim(r + [("2026-11-03T16:00:00", "2026-11-03T17:00:00", "PRER3", "OUT")], "PRER3", "OUT", "2026-11-03T17:00:00", "PRER3"), "")
+        blok = self.razenie[self.razenie.index("If strOtazka = OTAZKA_NAVRAT Then"):self.razenie.index("ElseIf strOtazka = OTAZKA_OPAKOVANE")]
+        self.assertIn("vbYes Then GoTo Koniec", blok)
+        self.assertLess(blok.index("GoTo Koniec"), blok.index('strKod = "WORK"'))
+        self.assertIn('strSmer = "IN"', blok)
 
     def test_hranica_opakovania(self):
         self.assertIn("Public Const OPAKOVANE_SEK As Long = 120", self.razenie)

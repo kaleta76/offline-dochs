@@ -8,7 +8,7 @@ Malý samostatný súbor Accessu na pracovnom počítači zamestnanca. Zamestnan
 
 | Cesta | Obsah |
 |---|---|
-| `moduly/kl_00` … `kl_08` | zdrojový kód VBA (2. riadok `'@Verzia X.Y.Z`): spoločné funkcie, identita, protokol, fronta, konfigurácia, razenie, okno, štart, samotest |
+| `moduly/kl_00` … `kl_09` | zdrojový kód VBA (2. riadok `'@Verzia X.Y.Z`): spoločné funkcie, identita, protokol, fronta, konfigurácia, razenie, okno, štart, samotest, môj mesiac |
 | `manifest.json` | verzia balíka a SHA-256 modulov (`access/tools/zostav_balik.py --koren access/klient`) |
 | `Instaluj-Klienta.cmd`, `Instaluj-Klienta.ps1` | **zostavovač** (správca, raz na jednom počítači s Accessom): vytvorí `DochadzkaKlient.accdb` |
 | `Spusti-Dochadzku.cmd` | **spúšťač** (zamestnanec): skopíruje novšiu verziu zo servera a otvorí klienta; beží z lokálnej kópie, takže funguje aj pri výpadku servera |

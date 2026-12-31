@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Import"
-'@Verzia 2.8.0
+'@Verzia 2.9.0
 Option Compare Database
 Option Explicit
 
@@ -8,7 +8,7 @@ Option Explicit
 ' POPIS: Sub-modul pre záložku 1 - Import DBF dát a čiastkových číselníkov.
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
-' - IsAvailable()                     : Kontroluje dostupnosť záložky v UI konzole.
+' - IsAvailable()                     : Karta je predvolene skrytá; zobrazí ju nastavenie ImportKartaZobraz = 1 (karta 8, tlačidlo Karta Import).
 ' - GetTabCaption()                   : Vrací názov záložky pre hlavnú konzolu.
 ' - BuildUI(strFrmName, strPageName)  : Dynamicky generuje prvky užívateľského rozhrania.
 ' - InitDefaults(frm)                 : Nastavuje predvolené hodnoty polí formulára.
@@ -25,10 +25,10 @@ Option Explicit
 '===============================================================================
 
 '-------------------------------------------------------------------------------
-' Kontroluje dostupnosť záložky 1 (Import Dát) v UI konzole.
+' Karta 1 je predvolene skrytá (bežná prevádzka import nepotrebuje), zapína sa na karte 8. Skrytie nič nemaže a nemení zámok importu.
 '-------------------------------------------------------------------------------
 Public Function IsAvailable() As Boolean
-    IsAvailable = True
+    IsAvailable = (Trim$(mod_00_Common.GetNastavenie("ImportKartaZobraz", "0")) = "1")
 End Function
 
 '-------------------------------------------------------------------------------

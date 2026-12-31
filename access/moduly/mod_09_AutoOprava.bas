@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.7.0
+'@Verzia 1.7.1
 Option Compare Database
 Option Explicit
 
@@ -346,6 +346,8 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
             s = "Odchod počas otvoreného prerušenia " & a.Cislo & " - prerušenie ukončené odchodom": strZavaznost = "INFO"
         Case "PREKRYV_PRERUSENI"
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
+        Case "OPAKOVANE_PRERUSENIE"
+            s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bol možno návrat do práce, opravte ho v editore"
         Case "DVOJITY_PRICHOD"
             s = "Dvojitý príchod bez odchodu"
         Case "ODCHOD_BEZ_PRICHODU"

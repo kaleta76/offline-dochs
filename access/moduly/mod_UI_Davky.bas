@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.4.0
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
@@ -138,6 +138,7 @@ Private Function PonukniUI(ByVal bAjNepotvrdene As Boolean, Optional ByRef bCaka
             mSuhrn = ""
             bPotv = PrijmiVsetko(strP, strS)
             Call UkazSuhrn("Údaje z aplikácie:")
+            If bPotv Then Call mod_30_MojMesiac.ZverejniVsetkych
         End If
     End If
     strT = mod_28_Davky.CoPoslat()
@@ -218,18 +219,23 @@ End Function
 
 ' Prvé otvorenie v daný deň: jedna otázka a jeden súhrn. False = nebolo čo ponúknuť alebo už dnes bežal.
 Private Function DennyPrenos() As Boolean
-    Dim strDnes As String, strP As String, strS As String, strR As String, bKlient As Boolean, bPotv As Boolean, bDavka As Boolean
+    Dim strDnes As String, strP As String, strS As String, strR As String, bKlient As Boolean, bPotv As Boolean, bDavka As Boolean, bApka As Boolean
     strDnes = Format$(Date, "yyyy\-mm\-dd")
-    If mod_00_Common.GetNastavenie("DavkyZapnute", "") <> "A" Or mod_00_Common.GetNastavenie("DavkyDennyBeh", "") = strDnes Then Exit Function
-    strP = Podpriecinok("prijate")
-    If Len(strP) = 0 Or Len(Podpriecinok("odoslat")) = 0 Then Exit Function
+    If mod_00_Common.GetNastavenie("DavkyDennyBeh", "") = strDnes Then Exit Function
     bKlient = JeSuborKlienta()
-    strS = CakajuceSubory(strP)
-    If Not bKlient And Len(strS) = 0 And Len(mod_28_Davky.CoPoslat()) = 0 Then Exit Function
+    ' bez aplikácie (len klient v Accesse) sa denne prevezmú aspoň razenia z klientov
+    strP = Podpriecinok("prijate")
+    bApka = (mod_00_Common.GetNastavenie("DavkyZapnute", "") = "A" And Len(strP) > 0 And Len(Podpriecinok("odoslat")) > 0)
+    If bApka Then
+        strS = CakajuceSubory(strP)
+        If Not bKlient And Len(strS) = 0 And Len(mod_28_Davky.CoPoslat()) = 0 Then Exit Function
+    ElseIf Not bKlient Then
+        Exit Function
+    End If
     DennyPrenos = True
     ' aj po Nie sa dnes už nepýta, ostáva tlačidlo na karte 7
     Call mod_00_Common.SetNastavenie("DavkyDennyBeh", strDnes, "Prenos dávkami: deň posledného denného prenosu")
-    If MsgBox("Dnešný prenos: prevziať razenia z klientov a vymeniť údaje s aplikáciou?", vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
+    If MsgBox("Dnešný prenos: " & IIf(bApka, "prevziať razenia z klientov a vymeniť údaje s aplikáciou?", "prevziať razenia z klientov?"), vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
     mTicho = True: mSuhrn = ""
     If bKlient Then
         DoCmd.Hourglass True
@@ -240,8 +246,11 @@ Private Function DennyPrenos() As Boolean
         If InStr(1, strR, "CHYBA", vbBinaryCompare) > 0 Or InStr(1, strR, "ODMIETNUTÉ", vbBinaryCompare) > 0 Or InStr(1, strR, "UPOZORNENIE", vbBinaryCompare) > 0 Or InStr(1, strR, "NEOVERENÉ", vbBinaryCompare) > 0 Then mSuhrn = mSuhrn & "SKONTROLUJTE ich v súbore klient_prijem_report.txt vedľa databázy." & vbCrLf
     End If
     If Len(strS) > 0 Then bPotv = PrijmiVsetko(strP, strS)
-    If Len(mod_28_Davky.CoPoslat()) > 0 Then bDavka = PosliZmeny()
-    If bPotv And Not bDavka Then Call PosliPotvrdenie
+    If bApka Then
+        If Len(mod_28_Davky.CoPoslat()) > 0 Then bDavka = PosliZmeny()
+        If bPotv And Not bDavka Then Call PosliPotvrdenie
+    End If
+    mSuhrn = mSuhrn & mod_30_MojMesiac.ZverejniVsetkych()
     mTicho = False
     If mod_28_Davky.PocetNepotvrdenych() > 0 Then mSuhrn = "POZOR: aplikácia už viac než " & mod_28_Davky.DNI_NA_POTVRDENIE & " dni nepotvrdila dávku. Overte u správcu, či ich prijíma." & vbCrLf & mSuhrn
     Call UkazSuhrn("Dnešný prenos je hotový.")

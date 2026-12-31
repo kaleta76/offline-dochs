@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.15.1
+'@Verzia 2.16.0
 Option Compare Database
 Option Explicit
 
@@ -355,7 +355,7 @@ Public Function SpustiNastavenieKlientaUI() As Boolean
     Call mod_00_Common.SetNastavenie("KlientPriecinok", strNovy, "Zdieľaný priečinok klientov na razenie v Accesse (docs/KLIENT-ACCESS.md)")
     Call mod_22_KlientRazenia.NastavPredvolby
     strRep = mod_22_KlientRazenia.PripravPriecinky() & vbCrLf & vbCrLf & mod_22_KlientRazenia.GenerujKonfiguraciuKlienta()
-    MsgBox Left$(strRep, 1800), vbInformation, "Klient na razenie"
+    MsgBox Left$(strRep, 1500) & vbCrLf & vbCrLf & mod_30_MojMesiac.StavPriecinka(), vbInformation, "Klient na razenie"
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     SpustiNastavenieKlientaUI = True
     Exit Function
@@ -423,7 +423,7 @@ Public Function SpustiPrijemKlientovUI() As Boolean
     strRep = mod_22_KlientRazenia.PrijmiKlientskeRazenia(odp = vbNo)
     strSub = CurrentProject.Path & "\klient_prijem_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)
-    MsgBox Left$(strRep, 1800) & vbCrLf & vbCrLf & "Celý report: " & strSub, vbInformation, "Príjem razení z klientov"
+    MsgBox Left$(strRep, 1800) & IIf(odp = vbYes, vbCrLf & mod_30_MojMesiac.ZverejniVsetkych(), "") & vbCrLf & vbCrLf & "Celý report: " & strSub, vbInformation, "Príjem razení z klientov"
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     SpustiPrijemKlientovUI = True
     If odp = vbYes Then Call mod_UI_Davky.DavkyPoUzavierke

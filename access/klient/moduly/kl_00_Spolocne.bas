@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_00_Spolocne"
-'@Verzia 1.0.9
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -37,7 +37,7 @@ Option Explicit
 ' - NoveGuid()                                : Nové ID razenia (GUID veľkými písmenami bez zátvoriek); "" pri zlyhaní.
 '===============================================================================
 
-Public Const VERZIA_KLIENTA As String = "1.0.9"
+Public Const VERZIA_KLIENTA As String = "1.1.0"
 Public Const NAZOV_KLIENTA As String = "DochadzkaKlient"
 Public Const SUBOR_ZAKLAD As String = "zaklad.txt"
 Public Const SUBOR_TEST As String = "test.ini"
@@ -49,6 +49,8 @@ Public Const PRIECINOK_PRIJEM As String = "prijem"
 Public Const PRIECINOK_FRONTA As String = "razenia\fronta"
 Public Const PRIECINOK_ODOSLANE As String = "razenia\odoslane"
 Public Const PRIECINOK_LOG As String = "log"
+Public Const PRIECINOK_MESIAC As String = "mesiac"
+Public Const SUBOR_MESIAC As String = "mesiac.txt"
 Private Const MAX_LOG_BAJTOV As Long = 204800
 
 Private Type TSystemovyCas

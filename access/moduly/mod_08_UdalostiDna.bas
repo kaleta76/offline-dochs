@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.8.1
+'@Verzia 1.8.2
 Option Compare Database
 Option Explicit
 
@@ -761,7 +761,12 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                 ' príchod v tej istej minúte končí predošlé prerušenie, nadčas po ňom teda nie je prekryv (mod_19, SparujRazenia)
                 bNasiel = False
                 If c = CISLO_NADCAS And i < i1 Then bNasiel = (u(i + 1).Cislo = 1 And u(i + 1).Smer = "Z" And u(i + 1).Cas = cas)
-                If Not bNasiel Then Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
+                If lPrC = c And c <> CISLO_NADCAS Then
+                    ' to isté tlačidlo druhýkrát (napr. Obed aj po návrate): čas od druhého stlačenia je pravdepodobne práca, posúdi ho HR
+                    Call PridajAnomaliu(r, "OPAKOVANE_PRERUSENIE", cas, c)
+                ElseIf Not bNasiel Then
+                    Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
+                End If
                 Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
                 bPr = False
             End If

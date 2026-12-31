@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_06_Okno"
-'@Verzia 1.0.4
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -9,6 +9,7 @@ Option Explicit
 '        sú výrazy "=Funkcia()" na verejné funkcie štandardných modulov (bez triedy formulára, takže nie je čo rozbiť pri importe).
 '        Okno ukazuje: identitu (osobné číslo a účet, nikdy meno), stav dňa, čas, tlačidlá Príchod a Odchod, až 12 tlačidiel
 '        prerušení (popisky podľa konfigurácie), zoznam "Dnes" z lokálneho záznamu (najnovšie hore), počet čakajúcich razení a upozornenia.
+'        Tlačidlo Môj mesiac otvorí prehľad od HR (kl_09_Mesiac); funguje, aj keď je razenie vypnuté alebo server nedostupný.
 '
 '        Správanie tlačidla (KlientTlacidlo): zablokuje tlačidlá, kl_05_Razenie.ZapisRazenie zapíše razenie do lokálnej fronty,
 '        okno sa prekreslí (stav "Zapísané hh:mm (odosielam...)") a až potom kl_05_Razenie.DorucRazenie urobí jeden pokus o server.
@@ -229,6 +230,7 @@ Public Function VytvorFormular() As String
     Next i
 
     Call NovaPopiska(strTmp, "lblDnesNadpis", "Dnes (najnovšie hore)", 300, 6130, 3000, 280, 10, True, RGB(60, 70, 95))
+    Call NoveTlacidlo(strTmp, "btnMesiac", "Môj mesiac", 6600, 6050, 2100, 340, 10, "=MesiacOtvor()")
     Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "", 300, 6420, 8400, 1450)
     ctl.Name = "txtDnes"
     ctl.Locked = True

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.9.3
+'@Verzia 2.10.0
 Option Compare Database
 Option Explicit
 
@@ -51,6 +51,7 @@ Private Const CISLO_NV As Long = 14
 Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
 Private mEdCaka As Long                 ' minúta + 1 nadčasu, ktorý začal počas iného prerušenia; o upozornení rozhodne ďalšie razenie (0 = nič)
 Private mUpraveneDni As Object
+Private mZmenenyOC As String            ' koho deň sa v otvorenom okne zmenil
 
 '-------------------------------------------------------------------------------
 ' STANDARDNE ROZHRANIE PRE CENTRALNU KONZOLU (mod_UI_Core)
@@ -1211,6 +1212,9 @@ Public Function Ed_DenPoZatvoreni()
         Set frm = Forms(FRM_HLAVNA)
         Call Ed_ObnovPohlad(frm, Ed_VybranyDen(frm))
     End If
+    ' zmena sa hned ukaze zamestnancovi v klientovi (Moj mesiac)
+    If Len(mZmenenyOC) > 0 Then Call mod_30_MojMesiac.ZverejniZoznam(Array(mZmenenyOC))
+    mZmenenyOC = ""
 End Function
 
 '-------------------------------------------------------------------------------
@@ -1226,6 +1230,7 @@ Private Sub Ed_PoZmene(ByVal frm As Form, ByVal strOC As String, ByVal dDen As D
     On Error GoTo ChybaHandler
 
     Call Ed_Prepocitaj(strOC, Year(dDen), Month(dDen))
+    mZmenenyOC = strOC
     Call Ed_DenObnov(frm)
     If mod_00_Common.FormIsOpen(FRM_HLAVNA) Then
         Set frmH = Forms(FRM_HLAVNA)

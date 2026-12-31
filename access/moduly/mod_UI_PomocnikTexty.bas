@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.11
+'@Verzia 1.6.12
 Option Compare Database
 Option Explicit
 
@@ -137,7 +137,7 @@ Private Sub SeedProces()
     Call NovaKarta("PROCES", 0, "Postup", "Prehľad celého postupu", _
         "Od prevzatia dát z Ordata až po zostavy a export pre terminál. Karty 1 až 9 sú zoradené v odporúčanom poradí.", False)
     Riadok "UCEL", "Na čo systém slúži", "Lokálny dochádzkový systém: prevezme razenia z Ordata, skontroluje ich, doplní chýbajúce pípnutia, prepočíta odpracovaný čas a salda a vytlačí mesačné zostavy. Terminál (lovable.app) dostane len pravidlá a číselníky, bez osobných údajov."
-    Riadok "KROK", "1  Import dát", "Prevezmite zamestnancov a razenia z Ordata (DBF), zo staršej databázy, z CSV alebo zadaním osobných čísel. Robí sa pri prvom spustení a potom podľa potreby, napríklad raz za mesiac."
+    Riadok "KROK", "1  Import dát", "Prevezmite zamestnancov a razenia z Ordata (DBF), zo staršej databázy, z CSV alebo zadaním osobných čísel. Karta je predvolene skrytá, zobrazíte ju na karte 8 (Karta Import). Bez importu začnite kartou 9 alebo 2."
     Riadok "KROK", "2  Zamestnanci", "Skontrolujte zoznam zamestnancov a podľa potreby upravte kartu zamestnanca, úväzok (napríklad 50 % pre polovičný úväzok) a vyraďte tých, ktorí už v zostavách nemajú byť. Každému zamestnancovi, alebo vybranej skupine, možno priradiť vlastný pracovný fond, pravidlá prerušení a kalendár."
     Riadok "KROK", "3  Kontrola a automatické opravy", "Overte pripravenosť dát a nechajte nájsť chýbajúce pípnutia (odchod, návrat z obeda). Opravy sú len virtuálne - pôvodné razenia sa nemenia a každú opravu môžete schváliť alebo zamietnuť."
     Riadok "KROK", "4  Editor dochádzky", "Dni, ktoré auto-oprava nevyrieši, opravíte ručne: pridáte alebo zrušíte razenie či prerušenie. Pôvodný deň sa dá vždy obnoviť a každá zmena sa zapíše do auditu."
@@ -202,7 +202,7 @@ Private Sub SeedAD()
     Riadok "UCEL", "Čo karta robí", "Systém prečíta účty z domény (LDAP), nájde zamestnancov podľa osobného čísla a doplní prihlasovacie meno, e-mail, oddelenie a nadriadeného. Z väzieb nadriadený {-} podriadený určí vedúcich. Karta je voliteľná."
     Riadok "KROK", "Atribút s osobným číslom", "V poli Atribút s osobným číslom je názov atribútu AD, v ktorom je uložené osobné číslo (predvolene employeeID). Zamestnanec sa páruje len pri presnej zhode."
     Riadok "KROK", "Kontajner (OU)", "Pole Kontajner je nepovinné. Zadajte ho, ak chcete čítať len časť domény, napríklad OU=Zamestnanci,DC=firma,DC=local. Prázdne pole = celá doména."
-    Riadok "KROK", "Synchronizovať existujúcich", "Tlačidlo SYNCHRONIZOVAŤ EXISTUJÚCICH ZAMESTNANCOV S AD doplní údaje len zamestnancom, ktorí už sú v databáze (po importe na karte 1)."
+    Riadok "KROK", "Synchronizovať existujúcich", "Tlačidlo SYNCHRONIZOVAŤ EXISTUJÚCICH ZAMESTNANCOV S AD doplní údaje len zamestnancom, ktorí už sú v databáze (po importe na karte 1 alebo pridaní na karte 2)."
     Riadok "MOZNOST", "Načítať z domény", "Tlačidlo NAČÍTAŤ ZAMESTNANCOV Z DOMÉNY pridá aj nových zamestnancov, ktorí majú v AD osobné číslo. Hodí sa, ak nemáte export z Ordata alebo chcete doplniť nových."
     Riadok "MOZNOST", "Top manažér", "Ak vyplníte prihlasovacie meno top manažéra, NAČÍTAŤ ZAMESTNANCOV Z DOMÉNY pridá len aktívne účty jeho podriadených na všetkých úrovniach. Najprv ukáže počty a zapíše celú štruktúru do súboru ad-struktura.txt vedľa databázy; uvidíte v nej aj účty bez osobného čísla. Top manažér sa nepridá."
     Riadok "MOZNOST", "Prepočítať hierarchiu", "Tlačidlo Prepočítať hierarchiu a roly vedúcich znova určí vedúcich z väzieb nadriadený {-} podriadený. Ručne nastavené roly (napríklad ADMIN) sa nemenia."
@@ -334,6 +334,7 @@ Private Sub SeedAdmin()
     Riadok "MOZNOST", "Zámok importu", "Tlačidlo PREPNÚŤ ZÁMOK IMPORTU zapne alebo vypne uzamknutie dávkového importu. Chráni pred omylom po dokončení importu."
     Riadok "MOZNOST", "Skrývanie menu pri štarte", "Prepínač určuje, či sa pri spustení skryje pás kariet a ľavý navigačný panel s objektmi databázy. Pás kariet zobrazíte tlačidlom Menu v hlavičke konzoly (Alt+M), panel s objektmi tlačidlom Objekty (Alt+O). Zmena sa prejaví pri ďalšom spustení."
     Riadok "MOZNOST", "Karta Active Directory", "Tlačidlo Karta Active Directory: prepína voľby automaticky (karta je vidieť len v doméne), vždy a nikdy. Zmena sa prejaví po tlačidle Znovu vytvoriť konzolu alebo pri ďalšom štarte; karta AD je vždy posledná, číslo 9."
+    Riadok "MOZNOST", "Karta Import", "Tlačidlo Karta Import: skryje alebo zobrazí kartu 1 na prevzatie údajov zo starého systému, zo staršej databázy alebo z CSV. Predvolene je skrytá. Skrytie nezmaže žiadne údaje a nemení zámok importu ani čísla ostatných kariet."
     Riadok "MOZNOST", "Info okná", "Znovu zapnúť info okná zruší voľby Nezobrazovať. Obnoviť predvolené texty vráti texty okien; riadky, ktoré ste upravili v tabuľke PomocnikTexty (Upravene = Áno), ostanú."
     Riadok "MOZNOST", "Znovu vytvoriť konzolu", "Zahodí uloženú podobu okna konzoly a vygeneruje ju nanovo. Použite, ak sa niektoré okno zobrazuje chybne."
     Riadok "MOZNOST", "Vývojárske nástroje", "Vývojársky a testovací režim sú určené na ladenie. Počas nich ostanú pás kariet a panel objektov Accessu pri štarte viditeľné."

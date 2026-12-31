@@ -377,15 +377,18 @@ def popis_stavu(stav, nazov_prerusenia="", nadcas=False):
     return "Dnes ešte bez razenia"
 
 
-def otazka_pred_razenim(razenia, kod, smer, utc_teraz):
+def otazka_pred_razenim(razenia, kod, smer, utc_teraz, kod_nadcasu=""):
     """Na čo sa klient pred razením len opýta (kl_05_Razenie.OtazkaPredRazenim); razenie nikdy nezakáže.
 
+    NAVRAT: tlačidlo prerušenia, v ktorom zamestnanec práve je (nie nadčas); na Áno sa zapíše návrat WORK/IN, na Nie nič.
     OPAKOVANE: rovnaký kód a smer ako posledné razenie a menej než 120 s od neho. BEZ_PRICHODU: odchod (WORK/OUT) a v dnešných
     razeniach nie je žiadny príchod (smer IN). Inak "".
     """
     platne = _razenia_dna(razenia)
     p = _posledne(platne)
     if p is not None and p[2] == kod and p[3] == smer:
+        if smer == "OUT" and kod not in ("WORK", kod_nadcasu):
+            return "NAVRAT"
         if abs(int((_cas(utc_teraz, "utc") - _cas(p[0], "utc")).total_seconds())) < 120:
             return "OPAKOVANE"
     if kod == "WORK" and smer == "OUT" and not any(r[3] == "IN" for r in platne):

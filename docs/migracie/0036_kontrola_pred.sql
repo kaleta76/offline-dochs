@@ -1,6 +1,6 @@
 -- Kontrola PRED migráciou 0036 (len čítanie). Prvé štyri stĺpce majú byť t, posledný f (0036 ešte nebežala).
 -- dev-linux: docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -f - < docs/migracie/0036_kontrola_pred.sql
--- srv1:      docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0036_kontrola_pred.sql
+-- server:    docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0036_kontrola_pred.sql
 SELECT to_regprocedure('public.app_punch_allowed(uuid,timestamptz)') IS NOT NULL AS mam_0027,
        to_regprocedure('public.punches_active_guard()') IS NOT NULL AS mam_0030,
        (SELECT count(*) = 1 FROM regexp_matches(pg_get_functiondef('public.card_revoke(uuid)'::regprocedure), 'jsonb_build_object\(''card_id'', c\.id\)\);', 'g')) AS card_revoke_sedi,

@@ -1,11 +1,11 @@
 -- Skúšobná organizačná štruktúra pre skúšky na kiosku a schvaľovania (migrácia 0032): pridá skúšobných zamestnancov s vymyslenými osobnými číslami
 -- (rad 9000011 až 9000041), nastaví vedúcich, rolu manažér a zástupcov vedúcich. Správca organizácie ostáva, ako je; nikoho iného skript nemení ani nemaže.
 --
--- Spúšťa majiteľka na serveri (dev-linux alebo srv1), v databáze organizácie, ktorá je označená ako testovacia (inú skript odmietne).
+-- Spúšťa majiteľka na serveri (dev-linux alebo vlastný server), v databáze organizácie, ktorá je označená ako testovacia (inú skript odmietne).
 -- Predvolene je to SKÚŠKA: všetko sa urobí, vypíše sa výsledok a na konci sa zmeny zahodia (ROLLBACK). Na zápis treba -v zapis=1.
 --
 --   docker exec -i $DB psql -U supabase_admin -d postgres -X -v ON_ERROR_STOP=1 -v org=PREDPONA_ID_ORGANIZACIE -f - < skusobna-struktura.sql
---   (na zápis pridaj  -v zapis=1 ;  $DB je dev-linux  supabase_db_nbvsvkwizywoflbhvfzl  alebo srv1  supabase-db)
+--   (na zápis pridaj  -v zapis=1 ;  $DB je dev-linux  supabase_db_nbvsvkwizywoflbhvfzl  alebo vlastný server  supabase-db)
 --
 -- Premenné (-v meno=hodnota):
 --   org            povinná: aspoň prvých 8 znakov ID organizácie (kód organizácie v aplikácii je jeho začiatok, napr. d872faf2)

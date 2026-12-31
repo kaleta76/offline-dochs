@@ -1,5 +1,5 @@
 -- Kontrola PRED migráciou 0035 (len čítanie, nič nemení): sú splnené predpoklady a ako vyzerá platná konfigurácia organizácií, ktorú kiosk po migrácii dostane.
--- Spustenie (srv1): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_pred.sql
+-- Spustenie (vlastný server): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_pred.sql
 -- Spustenie (dev-linux): docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_pred.sql
 -- Lovable Cloud: obsah vložte do SQL editora (len SELECT).
 -- 1. Predpoklady: všetko má byť „ano“, funkcia kiosk_terminal_config pred migráciou „nie“.

@@ -1,7 +1,7 @@
 -- Kontrola PO prijatí konfigurácie z Accessu s migráciou 0034 (len čítanie, nič nemení): čo spúšťač založil, komu a čo sa zapísalo do auditu.
 -- Výstup obsahuje len identifikátory kódov, názvy tlačidiel z Accessu, verzie konfigurácie a počty; žiadne osobné čísla, PIN-y ani údaje o osobách.
 -- Parametre: skrátené id (prvých 8 znakov) skúšanej organizácie a organizácie, ktorá sa meniť nesmie (napr. domáca).
--- Spustenie (dev-linux, srv1 s `docker exec -i supabase-db`):
+-- Spustenie (dev-linux, vlastný server s `docker exec -i supabase-db`):
 --   docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -v org1=XXXXXXXX -v org2=YYYYYYYY -f - < docs/migracie/0034_kontrola_po.sql
 -- Lovable Cloud: v SQL editore nahraďte :'org1' a :'org2' hodnotami v úvodzovkách (napr. '6fbaffca') alebo zadajte do hornej dvojice SELECT.
 \echo

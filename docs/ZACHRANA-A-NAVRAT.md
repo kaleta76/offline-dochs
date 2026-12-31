@@ -2,9 +2,9 @@
 
 Čo robiť, ak po zásahu (Lovable, pull request, migrácia) aplikácia prestane fungovať. Kód a databáza sa vracajú zvlášť.
 
-Kapitoly „Bezpečný bod“, „Kód“ a „Databáza (Lovable Cloud)“ sú pre Lovable a rok 2026 do novembra. Bezpečný bod z 3. 11. je starší než kiosk a dnešná databáza; na srv1 ho nepoužívajte.
+Kapitoly „Bezpečný bod“, „Kód“ a „Databáza (Lovable Cloud)“ sú pre Lovable a rok 2026 do novembra. Bezpečný bod z 3. 11. je starší než kiosk a dnešná databáza; na vlastnom serveri ho nepoužívajte.
 
-## Vlastný server (srv1)
+## Vlastný server
 
 1. **Aplikácia po nasadení nefunguje, databáza sa nemenila:** nasaďte predošlý commit tým istým postupom (`tools/server/aplikacia/README.md`). Číslo commitu pred nasadením si vždy zapíšte.
 2. **Nefunguje po migrácii:** spustite jej `docs/migracie/00XX_spat_zachranny.sql`, potom nasaďte kód spred migrácie. Čo návrat zmaže, je v hlavičke skriptu.

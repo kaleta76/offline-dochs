@@ -3,7 +3,7 @@
 -- Prečo: razenie (punches.code) a oprava (corrections.code) majú cudzí kľúč na absence_codes(code) a funkcie kiosku vracajú „bad_code“, ak kód v nej nie je.
 -- Základné dáta (0000) majú len WORK, TRIP, DOCTOR, FAMILY, LEAVE, SICK a PRIV. Kód ERRAND ponúka kiosk vždy (pevné tlačidlo Služobné vzdialenie, Zabudnuté razenie,
 -- Prerušenie od–do) a LUNCH je tlačidlo Obed. Import z Accessu kódy do číselníkov nezakladá (zapíše len konfiguráciu a plán mesiaca), preto sa chyba ukázala až pri razení:
--- kiosk už zobrazil „Zaevidované“ a server razenie potom odmietol. Na databáze dev-linux sa LUNCH doplnil 4. 12. ručným SQL a ERRAND 23. 12. skúšobným SQL; na srv1 a
+-- kiosk už zobrazil „Zaevidované“ a server razenie potom odmietol. Na databáze dev-linux sa LUNCH doplnil 4. 12. ručným SQL a ERRAND 23. 12. skúšobným SQL; na vlastnom serveri a
 -- v Lovable Cloud to treba overiť (docs/migracie/0033_kontrola_pred.sql).
 --
 -- Čo sa mení (len pridávanie údajov, žiadna štruktúra, funkcia ani politika):

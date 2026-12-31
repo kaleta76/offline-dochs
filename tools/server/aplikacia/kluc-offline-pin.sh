@@ -4,11 +4,11 @@
 #
 # Co robi: vygeneruje par RSA 2048 (PKCS#8, DER, base64 na jednom riadku) a sukromnu cast zapise vo forme riadku
 #   KIOSK_PIN_PRIVATE_KEY=...
-# do suboru s pravami 600 (predvolene ~/kiosk-pin-kluc.txt). So --env ju pripise aj do ~/aplikacia.env (srv1).
+# do suboru s pravami 600 (predvolene ~/kiosk-pin-kluc.txt). So --env ju pripise aj do ~/aplikacia.env (vlastný server).
 # Na obrazovku sa vypise len ODTLACOK verejneho kluca (prvych 16 znakov SHA-256 z formatu SPKI v skupinach po 4); sukromny kluc sa nikdy nevypisuje,
 # nezapisuje do historie prikazov a existujuci subor ani existujuci kluc v aplikacia.env sa neprepise.
 #
-# Pravidla: JEDEN KLUC NA JEDEN SERVER (srv1, Lovable, dev-linux maju kazdy svoj; kiosk si verejny kluc nacita z toho servera, na ktorom bezi).
+# Pravidla: JEDEN KLUC NA JEDEN SERVER (vlastný server, Lovable, dev-linux maju kazdy svoj; kiosk si verejny kluc nacita z toho servera, na ktorom bezi).
 # Subor s klucom uloz na sifrovane DVD s ostatnymi klucmi a potom ho z disku zmaz (shred -u SUBOR). Bez kluca sa PIN-y z offline fronty nedaju overit.
 # Sukromny kluc nikdy neposielaj do chatu, do Gitu ani do projektu. Pre Lovable: otvor subor, skopiruj hodnotu za "KIOSK_PIN_PRIVATE_KEY="
 # a vloz ju do Lovable ako tajomstvo (Secrets) s nazvom KIOSK_PIN_PRIVATE_KEY.

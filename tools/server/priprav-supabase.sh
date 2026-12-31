@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Server srv1 (HP 705 G4, Ubuntu Server 24.04): Docker a vlastný Supabase.
+# Vlastný server (Ubuntu Server 24.04): Docker a vlastný Supabase.
 # Kroky 3 a 4 z postupu „vlastný server“ (claude/postup-vlastny-server-10-12-2026.md).
 #
 #   sudo -v                                  # raz zadať heslo

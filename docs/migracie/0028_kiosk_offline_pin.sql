@@ -38,7 +38,7 @@
 --     aby stihol zadať údaje). PIN, kľúč zariadenia ani odtlačok karty sa nezapisujú do audit_log.
 --
 -- Predpoklady: 0027 (a všetko pod ňou). Opakovateľné (CREATE OR REPLACE, IF NOT EXISTS). Údaje sa nemenia, pridáva sa tabuľka a funkcie, takže
--- postup je obvyklý: záloha (docs/ZALOHA-DATABAZY.md), najprv dev-linux, potom srv1, nakoniec Lovable Cloud (len so súhlasom vlastníka).
+-- postup je obvyklý: záloha (docs/ZALOHA-DATABAZY.md), najprv dev-linux, potom vlastný server, nakoniec Lovable Cloud (len so súhlasom vlastníka).
 -- Návrat: 0028_spat_zachranny.sql.
 
 DO $predpoklady$

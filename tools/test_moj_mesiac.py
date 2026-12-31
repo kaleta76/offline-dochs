@@ -27,8 +27,8 @@ End Function
 Public Function TDen(d As String, f As Long, o As Long, s As Long, n As Long, p As String, t As String) As String
 TDen = RiadokDna(d, f, o, s, n, p, t)
 End Function
-Public Function TMes(m As String, u As Long, d As String, f As Long, fd As Long, o As Long, s As Long, z As Long, n As Long) As String
-TMes = RiadokMesiaca(m, u = 1, d, f, fd, o, s, z, n)
+Public Function TMes(m As String, u As Long, d As String, f As Long, fd As Long, o As Long, s As Long, z As Long, n As Long, x As Long) As String
+TMes = RiadokMesiaca(m, u = 1, d, f, fd, o, s, z, n, x)
 End Function
 Public Function TPocet(t As String, o As String) As Long
 TPocet = PocetMesiacov(t, o)
@@ -62,7 +62,7 @@ def zdroj():
     s += "".join(tn.cast(m30, "Function", n) for n in ("LoginZPrav", "CasHM", "CistyText", "PridajUsek", "PriznakyDna", "RiadokDna", "RiadokMesiaca"))
     s += "".join(tn.cast(m31, "Function", n) for n in ("BezLomky", "ChybaPriecinkaZalohy", "DenKopie", "NaZmazanie"))
     s += tn.cast(k0, "Function", "RozdelRiadky").replace("As String()", "As Variant")
-    s += "".join(tn.cast(k9, "Function", n) for n in ("HM", "HMZ", "JeCislica", "JeDatum", "JeCeleCislo", "DenText", "NazovMesiaca", "TextPriznakov", "JeProblem", "Hodnota", "PocetMesiacov", "Cislo", "MesiacPreOkno"))
+    s += "".join(tn.cast(k9, "Function", n) for n in ("HM", "HMZ", "JeCislica", "JeDatum", "JeCeleCislo", "DenText", "NazovMesiaca", "TextPriznakov", "JeProblem", "ZalomText", "JePoslednyDen", "Hodnota", "PocetMesiacov", "Cislo", "MesiacPreOkno"))
     # LibreOffice nevie priradiť výsledok funkcie do poľa a() As String
     s = re.sub(r"\ba = (?:kl_00_Spolocne\.)?RozdelRiadky\(strText\)", "a = Split(Replace(Replace(strText, vbCr & vbLf, vbLf), vbCr, vbLf), vbLf)", s)
     return s + VOLANIA
@@ -105,11 +105,11 @@ class MojMesiac(unittest.TestCase):
 
     def subor(self):
         r = ["DOCHSMESIAC;1", "oc=9000001", "vytvorene=2027-01-06T07:31:10",
-             self.volaj("TMes", "2027-01", 0, "2027-01-05", 9000, 900, 480, -420, 8520, 0),
+             self.volaj("TMes", "2027-01", 0, "2027-01-05", 9000, 900, 480, -420, 8520, 0, 0),
              self.volaj("TDen", "2027-01-04", 450, 480, 30, 0, self.volaj("TPriz", "", 1, 0, 0), "7:00-15:30"),
              self.volaj("TDen", "2027-01-05", 450, 0, -450, 0, self.volaj("TPriz", "NEUKONCENA_PRACA", 0, 0, 0), "razenia: 7:02 Príchod"),
              self.volaj("TDen", "2027-01-22", 450, 450, 0, 0, "", "Dovolenka"),
-             self.volaj("TMes", "2026-12", 1, "2026-12-31", 9450, 9450, 9480, 30, -30, 270),
+             self.volaj("TMes", "2026-12", 1, "2026-12-31", 9450, 9450, 9480, 30, -30, 270, 60),
              self.volaj("TDen", "2026-12-08", 450, 450, 0, 270, "", "7:00-19:00"), "#END", "", ""]
         return "\r\n".join(r)
 
@@ -127,13 +127,33 @@ class MojMesiac(unittest.TestCase):
                                            "! Ut  5. 1.    0:00   -7:30   CHÝBA ODCHOD | razenia: 7:02 Príchod",
                                            "  Pi 22. 1.    7:30    0:00   Dovolenka"])
         a, n, s, d = self.volaj("TOkno", t, 1).split("|", 3)
-        self.assertEqual((n, s), ("December 2026 (uzavretý)", "Fond 157:30, odpracované 158:00, saldo +0:30. Nadčas s príkazom 4:30."))
+        self.assertEqual((n, s), ("December 2026 (uzavretý)", "Fond 157:30, odpracované 158:00, saldo +0:30. Nadčas s príkazom 4:30. Z neho na chýbajúci fond 1:00."))
         self.assertIn("7:00-19:00, nadčas 4:30", d)
         self.assertEqual(self.volaj("TOkno", t, 2)[0], "N")
 
     def test_mesiac_bez_udajov(self):
-        t = "DOCHSMESIAC;1\noc=1\nvytvorene=x\n" + self.volaj("TMes", "2027-01", 0, "-", 9000, 0, 0, 0, 9000, 0) + "\n#END\n"
+        t = "DOCHSMESIAC;1\noc=1\nvytvorene=x\n" + self.volaj("TMes", "2027-01", 0, "-", 9000, 0, 0, 0, 9000, 0, 0) + "\n#END\n"
         self.assertIn("ešte nie sú údaje", self.volaj("TOkno", t, 0))
+
+    def test_skonceny_otvoreny_mesiac(self):
+        def okno(chyba, stary=False):
+            m = self.volaj("TMes", "2026-12", 0, "2026-12-31", 9450, 9450, 9450 - chyba, -chyba, chyba, 0, 0)
+            if stary:
+                m = m.rsplit(";", 1)[0]
+            return self.volaj("TOkno", "DOCHSMESIAC;1\noc=1\nvytvorene=x\n" + m + "\n#END\n", 0)
+        self.assertIn("Fond mesiaca 157:30, chýba 5:30.", okno(330))
+        self.assertIn("Fond mesiaca 157:30.", okno(0))
+        self.assertNotIn("do konca mesiaca", okno(330, True))
+
+    def test_dlhy_den_sa_odsadi(self):
+        dlhy = "7:00-9:00, " + ", ".join("Návšteva lekára 9:%02d-9:%02d" % (i, i + 1) for i in range(10, 20))
+        t = "DOCHSMESIAC;1\noc=1\nvytvorene=x\n" + self.volaj("TMes", "2027-01", 0, "2027-01-05", 9000, 900, 480, 0, 0, 0, 0) + "\n" + \
+            self.volaj("TDen", "2027-01-04", 450, 450, 0, 0, "", dlhy) + "\n#END\n"
+        r = self.volaj("TOkno", t, 0).split("|", 3)[3].split("\r\n")
+        self.assertGreater(len(r), 2)
+        self.assertTrue(all(len(x) <= 98 for x in r), r)
+        self.assertTrue(all(x[:30] == " " * 30 and x[30] != " " for x in r[1:]))
+        self.assertEqual(" ".join(x[30:].strip() for x in r), dlhy)
 
     def test_stare_zalohy(self):
         def meno(d, druh="den"):

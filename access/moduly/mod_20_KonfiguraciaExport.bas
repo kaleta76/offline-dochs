@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_20_KonfiguraciaExport"
-'@Verzia 1.4.2
+'@Verzia 1.4.3
 Option Compare Database
 Option Explicit
 
@@ -532,7 +532,7 @@ Private Function SekciaZamestnanci(ByRef db As DAO.Database, ByRef lMes() As Lon
     Dim k As TKontextMesiaca, kPrazdny As TKontextMesiaca
     Dim lFond As Long, lSab As Long, lKal As Long, lUv As Long, f As Long
     Dim sT As String, sF As String, sM As String, nM As Long, bVyr As Boolean, bPrvy As Boolean
-    Dim dicMapa As Object, lRez() As Long, sRI As String, bRI As Boolean, lR As Long
+    Dim dicMapa As Object, lRez() As Long, sRI As String, bRI As Boolean, lR As Long, nBezCisla As Long
 
     Set dicMapa = MapaOsobDoTerminalu(db)
     bVyr = mod_00_Common.PoleExistujeDB(db, "Zamestnanci", "Vyradeny") And mod_00_Common.PoleExistujeDB(db, "Zamestnanci", "VyradenyOd")
@@ -541,8 +541,10 @@ Private Function SekciaZamestnanci(ByRef db As DAO.Database, ByRef lMes() As Lon
     bPrvy = True
     Do While Not rs.EOF
         strOC = Trim$(CStr(rs!OsobneCislo))
-        If dicMapa.Exists(strOC) Then strPN = CStr(dicMapa(strOC)) Else strPN = strOC
-        If Not PlatneOC(strPN) Then
+        strPN = mod_32_CislaAplikacie.CisloPreAplikaciu(dicMapa, strOC)
+        If Len(strPN) = 0 Then
+            nBezCisla = nBezCisla + 1
+        ElseIf Not PlatneOC(strPN) Then
             Call mod_00_Common.ZapisLog("mod_20_KonfiguraciaExport.SekciaZamestnanci", "WARN", "Osobné číslo má nepovolený tvar, zamestnanec preskočený.", "OC=" & strOC)
             mSprava = mSprava & "Preskočený zamestnanec " & strOC & " (osobné číslo musí mať len písmená a číslice, najviac 20 znakov)." & vbCrLf
         Else
@@ -598,6 +600,7 @@ Private Function SekciaZamestnanci(ByRef db As DAO.Database, ByRef lMes() As Lon
         rs.MoveNext
     Loop
     rs.Close
+    If nBezCisla > 0 Then mSprava = mSprava & "Bez čísla pre aplikáciu: " & nBezCisla & " zamestnancov, v nastaveniach nie sú (karta 7, Čísla pre aplikáciu)." & vbCrLf
     SekciaZamestnanci = SbText()
 End Function
 

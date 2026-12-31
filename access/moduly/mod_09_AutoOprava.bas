@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.7.1
+'@Verzia 1.7.2
 Option Compare Database
 Option Explicit
 
@@ -377,7 +377,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Dim dDen As Date, lFond As Long, nav As TNavrh, e As TUdalost, r As TVysledokDna
     Dim dicEx As Object, dicNew As Object, strKey As String, v As Variant, strStav As String
     Dim rsOpr As DAO.Recordset, rsAn As DAO.Recordset, bStop As Boolean, strZav As String
-    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna
+    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna, bRucne As Boolean
 
     ' uzavretý (podpísaný) mesiac sa nemení: bez analýzy, bez zmeny opráv a anomálií
     If mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMes) Then Exit Sub
@@ -401,71 +401,71 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
         Do While i <= n
             i1 = mod_08_UdalostiDna.HranicaDna(u, n, i)
             dDen = u(i).Datum
-            If Not mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, dDen) Then
-                ' režim výpočtu platný v tento deň (0 = základné nastavenia); od neho závisí aj režim opráv, ich cieľ a prípady
-                Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
-                Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
-                lRezim = RezimAutoOpravy()
-                lFond = k.Fond(Day(dDen))
-                ' kópia udalostí dňa
-                m = i1 - i + 1
-                ReDim ev(1 To m + 8)
-                For j = 1 To m
-                    ev(j) = u(i + j - 1)
-                Next j
+            ' deň upravený v editore sa automaticky neopravuje, ale jeho chyby treba ukázať (preklep HR by inak nikto nevidel)
+            bRucne = mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, dDen)
+            ' režim výpočtu platný v tento deň (0 = základné nastavenia); od neho závisí aj režim opráv, ich cieľ a prípady
+            Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
+            Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
+            lRezim = RezimAutoOpravy()
+            lFond = k.Fond(Day(dDen))
+            ' kópia udalostí dňa
+            m = i1 - i + 1
+            ReDim ev(1 To m + 8)
+            For j = 1 To m
+                ev(j) = u(i + j - 1)
+            Next j
 
-                bStop = False
-                For it = 1 To 6
-                    If Not JedenNavrh(ev, m, lFond, nav) Then Exit For
-                    strKey = KluzOpravy(dDen, nav)
-                    If dicEx.Exists(strKey) Then
-                        strStav = Split(CStr(dicEx(strKey)), "|")(1)
-                        dicNew(strKey) = True
-                        If strStav = "ZAMIETNUTE" Then Exit For          ' používateľ opravu zamietol - nepokračuj
-                        If strStav = "ZASTARANE" Or (strStav = "NAVRH" And nav.Trieda = "A") Then
-                            Call ObnovitStav(db, CLng(Split(CStr(dicEx(strKey)), "|")(0)), IIf(nav.Trieda = "A" Or lRezim >= 2, "UPLATNENE", "NAVRH"))
-                        End If
-                    ElseIf lRezim > 0 Or (nav.Kod = "DOPLN_KONIEC_PRERUSENIA" And nav.Trieda = "A") Then
-                        rsOpr.AddNew
-                        rsOpr!OsobneCislo = strOC
-                        rsOpr!Datum = dDen
-                        rsOpr!Cas = nav.Cas
-                        rsOpr!Smer = nav.Smer
-                        rsOpr!CisloPreruseni = nav.Cislo
-                        rsOpr!Zdroj = nav.Zdroj
-                        rsOpr!Typ = nav.Kod
-                        rsOpr!Trieda = nav.Trieda
-                        rsOpr!Popis = Left$(nav.Popis, 255)
-                        rsOpr!Stav = IIf(nav.Trieda = "A" Or lRezim >= 2, "UPLATNENE", "NAVRH")
-                        rsOpr!DatumVzniku = Now
-                        rsOpr!Uzivatel = "SYSTEM"
-                        rsOpr.Update
-                        dicNew(strKey) = True
-                    Else
-                        Exit For
+            bStop = False
+            For it = 1 To IIf(bRucne, 0, 6)
+                If Not JedenNavrh(ev, m, lFond, nav) Then Exit For
+                strKey = KluzOpravy(dDen, nav)
+                If dicEx.Exists(strKey) Then
+                    strStav = Split(CStr(dicEx(strKey)), "|")(1)
+                    dicNew(strKey) = True
+                    If strStav = "ZAMIETNUTE" Then Exit For          ' používateľ opravu zamietol - nepokračuj
+                    If strStav = "ZASTARANE" Or (strStav = "NAVRH" And nav.Trieda = "A") Then
+                        Call ObnovitStav(db, CLng(Split(CStr(dicEx(strKey)), "|")(0)), IIf(nav.Trieda = "A" Or lRezim >= 2, "UPLATNENE", "NAVRH"))
                     End If
-                    ' predpokladaj uplatnenie opravy pre ďalší krok analýzy
-                    e.Datum = dDen: e.Cas = nav.Cas: e.Smer = nav.Smer: e.Cislo = nav.Cislo: e.Zdroj = nav.Zdroj: e.ID = 0
-                    Call VlozUdalost(ev, m, e)
-                Next it
+                ElseIf lRezim > 0 Or (nav.Kod = "DOPLN_KONIEC_PRERUSENIA" And nav.Trieda = "A") Then
+                    rsOpr.AddNew
+                    rsOpr!OsobneCislo = strOC
+                    rsOpr!Datum = dDen
+                    rsOpr!Cas = nav.Cas
+                    rsOpr!Smer = nav.Smer
+                    rsOpr!CisloPreruseni = nav.Cislo
+                    rsOpr!Zdroj = nav.Zdroj
+                    rsOpr!Typ = nav.Kod
+                    rsOpr!Trieda = nav.Trieda
+                    rsOpr!Popis = Left$(nav.Popis, 255)
+                    rsOpr!Stav = IIf(nav.Trieda = "A" Or lRezim >= 2, "UPLATNENE", "NAVRH")
+                    rsOpr!DatumVzniku = Now
+                    rsOpr!Uzivatel = "SYSTEM"
+                    rsOpr.Update
+                    dicNew(strKey) = True
+                Else
+                    Exit For
+                End If
+                ' predpokladaj uplatnenie opravy pre ďalší krok analýzy
+                e.Datum = dDen: e.Cas = nav.Cas: e.Smer = nav.Smer: e.Cislo = nav.Cislo: e.Zdroj = nav.Zdroj: e.ID = 0
+                Call VlozUdalost(ev, m, e)
+            Next it
 
-                ' zostávajúce anomálie dňa
-                Call mod_08_UdalostiDna.SpracujDen(ev, 1, m, r)
-                Call mod_16_PravidlaPreruseni.VyhodnotDen(db, r, dDen, lSabl)
-                For j = 1 To r.nAn
-                    rsAn.AddNew
-                    rsAn!OsobneCislo = strOC
-                    rsAn!rok = iRok
-                    rsAn!Mesiac = iMes
-                    rsAn!Datum = dDen
-                    rsAn!TypAnomalie = Left$(r.An(j).Kod, 50)
-                    rsAn!PopisAnomalie = Left$(PopisAnomalie(r.An(j), strZav), 255)
-                    rsAn!Zavaznost = strZav
-                    rsAn!Cas = r.An(j).Cas
-                    rsAn!DatumZaznamu = Now
-                    rsAn.Update
-                Next j
-            End If
+            ' zostávajúce anomálie dňa
+            Call mod_08_UdalostiDna.SpracujDen(ev, 1, m, r)
+            Call mod_16_PravidlaPreruseni.VyhodnotDen(db, r, dDen, lSabl)
+            For j = 1 To r.nAn
+                rsAn.AddNew
+                rsAn!OsobneCislo = strOC
+                rsAn!rok = iRok
+                rsAn!Mesiac = iMes
+                rsAn!Datum = dDen
+                rsAn!TypAnomalie = Left$(r.An(j).Kod, 50)
+                rsAn!PopisAnomalie = Left$(PopisAnomalie(r.An(j), strZav), 255)
+                rsAn!Zavaznost = strZav
+                rsAn!Cas = r.An(j).Cas
+                rsAn!DatumZaznamu = Now
+                rsAn.Update
+            Next j
             i = i1 + 1
         Loop
     End If
@@ -545,6 +545,23 @@ Public Function PocetAnomalii(ByVal iRok As Integer, ByVal iMes As Integer, Opti
     If Len(strOC) > 0 Then s = s & " AND OsobneCislo = " & mod_00_Common.SqlText(strOC)
     If Len(strZav) > 0 Then s = s & " AND Zavaznost = " & mod_00_Common.SqlText(strZav)
     PocetAnomalii = CLng(DCount("*", "DochadzkaAnomalie", s))
+End Function
+
+' Prvé chyby mesiaca zamestnanca pre okno uzávierky, každá na riadku ("" = žiadne)
+Public Function TextAnomalii(ByVal iRok As Integer, ByVal iMes As Integer, ByVal strOC As String, ByVal lNajviac As Long) As String
+    Dim rs As DAO.Recordset, n As Long
+    On Error GoTo Chyba
+    Set rs = CurrentDb.OpenRecordset("SELECT Datum, PopisAnomalie FROM DochadzkaAnomalie WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Rok = " & iRok & " AND Mesiac = " & iMes & _
+                                     " AND Zavaznost = 'CHYBA' ORDER BY Datum, Cas;", dbOpenSnapshot)
+    Do While Not rs.EOF And n < lNajviac
+        TextAnomalii = TextAnomalii & strOC & " " & Format$(rs!Datum, "d.m.") & " " & CStr(Nz(rs!PopisAnomalie, "")) & vbCrLf
+        n = n + 1
+        rs.MoveNext
+    Loop
+    rs.Close
+    Exit Function
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_09_AutoOprava.TextAnomalii", "WARN", Err.Description, "OC=" & strOC)
 End Function
 
 '-------------------------------------------------------------------------------

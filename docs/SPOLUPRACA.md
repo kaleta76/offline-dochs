@@ -41,7 +41,7 @@ Silné stránky: idempotentné razenie (`client_uuid`), hash reťaz po používa
 |---|---|---|
 | Zachytenie razenia, offline, deduplikácia pri príjme | ✔ vlastní | – |
 | Overenie zariadenia, schválenie neoverených | ✔ vlastní | zobrazí príznak |
-| Identita | SAP číslo + pseudonymný účet | mená, mapovanie SAP ↔ OsobneCislo (`TerminalMapaOsob`) |
+| Identita | SAP číslo + pseudonymný účet | mená, mapovanie SAP ↔ OsobneCislo (`TerminalMapaOsob`); od HR 2.38.0 aj náhradné čísla (karta 7, Čísla pre aplikáciu), potom terminál skutočné osobné číslo nepozná |
 | Kódy razení | `code` + `direction` | `code-mapping.csv` → `KodyRazeni` (Ordata) |
 | Pracovný fond, pravidlá prerušení, nadčasy | – (len orientačný náhľad) | ✔ vlastní (verzované „platné od mesiaca“) |
 | Výpočet dochádzky a bilancie | orientačný (`engine.ts`) | ✔ záväzný |

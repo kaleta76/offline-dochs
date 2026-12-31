@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.3.0
+'@Verzia 1.3.1
 Option Compare Database
 Option Explicit
 
@@ -257,7 +257,7 @@ Public Function Uz_UzavriUI() As Boolean
     On Error GoTo Chyba
     Dim frm As Form, lRok As Long, lMes As Long, vOC As Variant, v As Variant, strPotv As String, strPozn As String
     Dim nOk As Long, nChyb As Long, strChyby As String, strE As String, nAno As Long, nNav As Long, strUpoz As String, n As Long
-    Dim strKontrola As String, nKontrola As Long, strSubor As String, strBezDavky As String
+    Dim strKontrola As String, nKontrola As Long, strSubor As String, strBezDavky As String, strDni As String, l As Long
 
     Set frm = Forms(FRM_UZ)
     If Not ZvolenyMesiac(frm, lRok, lMes) Then Exit Function
@@ -300,14 +300,20 @@ Public Function Uz_UzavriUI() As Boolean
         Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "WARN", "Uzávierka " & lMes & "/" & lRok & " bez záverečnej dávky, dôvod: " & strBezDavky & ", " & mod_00_Common.Uzivatel())
     End If
 
+    ' zoznam chýb môže byť starší než posledná úprava dňa
+    DoCmd.Hourglass True
     For Each v In vOC
-        nAno = nAno + mod_09_AutoOprava.PocetAnomalii(CInt(lRok), CInt(lMes), CStr(v), "CHYBA")
+        If Not mod_18_Uzavierka.JeUzavrety(CStr(v), lRok, lMes) Then Call mod_09_AutoOprava.AnalyzujMesiacZamestnanca(CurrentDb, CStr(v), CInt(lRok), CInt(lMes))
+        l = mod_09_AutoOprava.PocetAnomalii(CInt(lRok), CInt(lMes), CStr(v), "CHYBA")
+        If l > 0 And Len(strDni) < 300 Then strDni = strDni & mod_09_AutoOprava.TextAnomalii(CInt(lRok), CInt(lMes), CStr(v), 3)
+        nAno = nAno + l
         nNav = nNav + mod_09_AutoOprava.PocetNavrhov(CInt(lRok), CInt(lMes), "NAVRH", CStr(v))
     Next v
+    DoCmd.Hourglass False
     n = UBound(vOC) - LBound(vOC) + 1
     If nAno > 0 Or nNav > 0 Then
         strUpoz = vbCrLf & vbCrLf & "POZOR: u označených zamestnancov zostali nevyriešené nezrovnalosti (chyby: " & nAno & _
-                  ", návrhy opráv na schválenie: " & nNav & "). Po uzavretí ich už nebude možné opraviť bez opätovného otvorenia mesiaca."
+                  ", návrhy opráv na schválenie: " & nNav & "):" & vbCrLf & Left$(strDni, 380) & IIf(Len(strDni) > 380, "..." & vbCrLf, "") & "Po uzavretí ich už nebude možné opraviť bez opätovného otvorenia mesiaca."
     End If
     If MsgBox("Uzavrieť mesiac " & lMes & "/" & lRok & " pre " & n & " zamestnancov (potvrdil: " & strPotv & ")?" & vbCrLf & vbCrLf & _
               "Po uzavretí sa nebudú dať meniť razenia, výpočet, fond ani pravidlá prerušení platné pre tento mesiac. " & _

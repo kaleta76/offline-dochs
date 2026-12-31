@@ -1,5 +1,17 @@
 # Dochádzka – zmeny
 
+## Balík 2.38.0
+**Opravy zo skúšky 2.36.0 a 2.37.0 a náhradné čísla zamestnancov pre aplikáciu.**
+- **Karta zamestnanca prijme dátum `4.1.2027`** aj `4. 1. 2027`. Slovenský Windows tvar bez medzier odmietal, a tak sa nedal uložiť ani predvyplnený deň nástupu. To isté platí pre deň vyradenia. Vysvetlenie na karte už nie je orezané.
+- **Chybný deň zadaný v editore** (napríklad Obed dvakrát) sa ukáže na karte 3 aj pred uzávierkou. Automaticky sa neopravuje a odpracovaný čas sa nemení.
+- **Uzávierka** si pred otázkou zoznam chýb obnoví a prvé chyby vypíše s dňom.
+- **Kto celý mesiac nerazil** (PN od prvého dňa), je v zozname editora aj na karte 6; v uzávierke je po vytvorení zostavy. Bez razení sa ukazujú len ľudia s účtom alebo dňom nástupu.
+- **Zoznam karty 6 v mesiaci bez razení** už neskončí chybou „Circular reference“.
+- **Môj mesiac:** po konci mesiaca saldo obsahuje aj nariadený nadčas použitý na chýbajúci fond, rovnako ako výkaz (okno ho ukáže od klienta 1.2.0).
+- Zrozumiteľnejšie hlásenia pri zálohe a pri zamestnancoch bez priečinka na prehľad.
+- **Čísla pre aplikáciu** (nové `mod_32_CislaAplikacie`, `mod_UI_CislaAplikacie`, karta 7): namiesto osobného čísla ide do aplikácie náhodné 8-miestne číslo, prevod ostane v tabuľke `TerminalMapaOsob`. Access sa pred prvým odoslaním opýta. Kto číslo nemá, toho údaje neodošle, a neznáme číslo z aplikácie nikomu nepriradí. Formát čísla, kontrakt, aplikácia ani kiosk sa nemenia. Bez aplikácie sa neprejaví.
+- Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.37.0
 **Nový zamestnanec sa zakladá ručne a hneď, nástup a odchod počas mesiaca má správny fond.**
 - **Karta zamestnanca** má polia „Pracuje od“ a „Prihlasovacie meno“. Na Active Directory netreba čakať, je len doplnkové.

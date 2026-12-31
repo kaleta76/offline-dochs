@@ -1,5 +1,11 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.2.0
+
+- **Môj mesiac** (`kl_09_Mesiac`): text po otvorení nie je označený, dlhý deň pokračuje odsadene pod stĺpcom Priebeh dňa. Pri skončenom mesiaci už nepíše „do konca mesiaca zostáva“, ale koľko chýba. Ukáže aj nadčas použitý na chýbajúci fond (od HR 2.38.0).
+- Číta aj prehľady zo staršieho HR. Razenie, súbor razenia ani konfigurácia sa nemenia.
+- **Neoverené v Accesse.**
+
 ## Balík 1.1.0
 
 - **Môj mesiac** (nový `kl_09_Mesiac`, tlačidlo nad zoznamom Dnes): aktuálny a predošlý mesiac po dňoch, odpracované, saldo, koľko zostáva odpracovať a dni, ktoré treba doriešiť s HR. Klient nič nepočíta, ukazuje prehľad, ktorý pripravila HR (od HR 2.36.0). Okno píše, po ktorý deň údaje sú. Pri nedostupnom serveri ukáže poslednú uloženú kópiu.

@@ -1,5 +1,5 @@
 Attribute VB_Name = "modMesaatnaDochadzka"
-'@Verzia 2.11.0
+'@Verzia 2.12.0
 Option Compare Database
 Option Explicit
 
@@ -622,6 +622,7 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
 
     With rpt.Section(acDetail)
         .Height = 280
+        .CanGrow = True            ' dlhý deň pokračuje na ďalšom riadku, zostava sa podpisuje a nič nesmie chýbať
         .BackColor = RGB(255, 255, 255)
         .AlternateBackColor = RGB(255, 255, 255)
     End With
@@ -662,6 +663,7 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
     Set ctl = CreateReportControl(strTempName, acTextBox, acDetail, "", "", 1500, 20, 5800, 240)
     ctl.ControlSource = "=ZiskajDetailyDna([OsobneCislo],[Datum])"
     ctl.FontSize = 8
+    ctl.CanGrow = True
 
     Set ctl = CreateReportControl(strTempName, acTextBox, acDetail, "", "", 7400, 20, 1000, 240)
     ctl.ControlSource = "=Format(Nz([DennyFondMin],0)\60,'00') & ':' & Format(Nz([DennyFondMin],0) Mod 60,'00')"
@@ -681,7 +683,7 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
     ctl.ControlSource = "=Format(Sum(Nz([OdpracovaneMin],0))\60,'00') & ':' & Format(Sum(Nz([OdpracovaneMin],0)) Mod 60,'00') & '/' & Sum(IIf(Nz([OdpracovaneMin],0)>0,1,0))"
     ctl.FontBold = True
 
-    Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 6800, 200, 1200, 250): ctl.Caption = "Nadčas:": ctl.FontBold = True
+    Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 6800, 200, 1200, 250): ctl.Caption = "Nad fond:": ctl.FontBold = True
     Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 8000, 200, 1800, 250)
     ctl.ControlSource = "=Format(Sum(IIf(Nz([SaldoMin],0)>0,Nz([SaldoMin],0),0))\60,'00') & ':' & Format(Sum(IIf(Nz([SaldoMin],0)>0,Nz([SaldoMin],0),0)) Mod 60,'00')"
     ctl.FontBold = True
@@ -718,11 +720,11 @@ Private Sub ZabezpecExistenciuZostavy(ByVal strNazov As String, ByVal iRok As In
     ctl.ControlSource = "=IIf(ZiskajStavKPredchadzajucemuDnu([OsobneCislo], " & iRok & ", " & iMesiac & ")<0,'- ','') & Format(Abs(ZiskajStavKPredchadzajucemuDnu([OsobneCislo], " & iRok & ", " & iMesiac & "))\60,'00') & ':' & Format(Abs(ZiskajStavKPredchadzajucemuDnu([OsobneCislo], " & iRok & ", " & iMesiac & ")) Mod 60,'00')"
     ctl.FontBold = True
 
-    Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 300, 1450, 1600, 250)
+    Set ctl = CreateReportControl(strTempName, acLabel, 6, "", "", 300, 1450, 2100, 250)
     ctl.Caption = "Čerpanie prerušení:"
     ctl.FontBold = True
 
-    Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 1900, 1450, 8000, 500)
+    Set ctl = CreateReportControl(strTempName, acTextBox, 6, "", "", 2450, 1450, 7450, 400)
     ctl.ControlSource = "=ZiskajTextCerpaniaPreruseni([OsobneCislo], " & iRok & ", " & iMesiac & ")"
     ctl.FontSize = 8
     ctl.CanGrow = True

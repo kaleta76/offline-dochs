@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.7.2
+'@Verzia 1.8.0
 Option Compare Database
 Option Explicit
 
@@ -25,6 +25,9 @@ Option Explicit
 '   B - odhad podľa fondu (chýbajúci odchod; prerušenie bez návratu do konca fondu).
 '       Kde sa odhadnúť nedá, nenavrhne sa nič a deň ostane na posúdenie: príchod až po konci okna práce, koniec až po polnoci,
 '       a pri cieli 0 voľný deň (fond je 0, odhad by skončil v čase príchodu a práca by mala 0 hodín).
+'       Prerušenie "do konca smeny", ktoré ukončil až začiatok nadčasu (Služobné voľno 13:00, Nadčas 18:00), sa skráti do naplnenia
+'       fondu; nariadený nadčas sa do fondu neráta. Ak sa skrátiť nedá (skutočný návrat pred nadčasom, zamietnutie), deň je na posúdenie.
+'   Pracovný deň pred dneškom bez razenia a bez neprítomnosti je tiež na posúdenie (okrem pevného mesačného fondu, typ 4).
 '   Ostatné anomálie (odchod bez príchodu, koniec bez začiatku...) ostanú na posúdenie.
 ' REŽIM (NastaveniaSystemu "AutoOpravaRezim"):
 '   0 = nič negenerovať, 1 = A automaticky, B ako návrh na schválenie (predvolené),
@@ -40,6 +43,7 @@ Option Explicit
 ' - ZabezpecTabulky(db)                    : Vytvorí DochadzkaAutoOpravy a doplní stĺpce anomálií.
 ' - AnalyzujMesiacZamestnanca(...)         : Analýza a zosúladenie opráv zamestnanca za mesiac.
 ' - AnalyzujObdobie(rok, mesiac, oc)       : Analýza viacerých zamestnancov; vráti počet nevyriešených anomálií.
+' - KoniecDoFondu(...)                     : Koniec prerušenia, pri ktorom sa naplní denný fond (editor, prázdne „do“).
 ' - PripravAOveriMesiac(...)               : Analýza + dotaz na schválenie pred tlačou výkazu.
 ' - SchvalNavrhy / ZamietniNavrh / VratNavrh : Rozhodnutia používateľa.
 ' - PocetNavrhov(...)                      : Počet opráv v stave.
@@ -252,6 +256,25 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         Exit Function         ' ostatné otvorené prerušenia ostávajú na ručné posúdenie
     End If
 
+    ' 1b) prerušenie "do konca smeny", ktoré ukončil až začiatok nadčasu
+    If (lPripady And 2) <> 0 And lFond > 0 Then
+        For i = 1 To r.nIv
+            If JePredNadcasom(ev, n, r, i, 0) Then
+                lRem = lFond - CasBezIntervalu(r, i, lFond, lOdpr + lPrek)
+                If lRem < 0 Then lRem = 0
+                lKon = r.Iv(i).Zac + lRem
+                If lWin > r.Iv(i).Zac And (lCiel = 1 Or lKon > lWin) Then lKon = lWin
+                If lKon < r.Iv(i).Kon Then
+                    nav.Trieda = "B": nav.Kod = "DOPLN_KONIEC_PRERUSENIA"
+                    nav.Cas = lKon: nav.Smer = "K": nav.Cislo = r.Iv(i).Cislo: nav.Zdroj = 2
+                    nav.Popis = "Prerušenie trvalo až do nadčasu - skrátené podľa " & IIf(lCiel = 1, "okna práce", "denného fondu") & " (" & mod_00_Common.MinutyNaCasText(lKon) & ")"
+                    JedenNavrh = True
+                    Exit Function
+                End If
+            End If
+        Next i
+    End If
+
     ' 2) chýbajúci začiatok obeda (koniec obeda bez začiatku)
     For i = 1 To r.nAn
         If r.An(i).Kod = "KONIEC_BEZ_ZACIATKU" And r.An(i).Cislo = 7 Then
@@ -287,6 +310,75 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         End If
         JedenNavrh = True
     End If
+End Function
+
+' Interval lIv je prerušenie "do konca smeny" so skutočným koncom a najviac lMedzera minút po ňom sa začal nadčas.
+' lMedzera = 0: ukončil ho priamo nadčas, nie návrat (vlastný koniec prerušenia v tej istej minúte sa nemení).
+Private Function JePredNadcasom(ByRef ev() As TUdalost, ByVal n As Long, ByRef r As TVysledokDna, ByVal lIv As Long, ByVal lMedzera As Long) As Boolean
+    Dim j As Long, bNadcas As Boolean, bKoniec As Boolean
+    If r.Iv(lIv).Cislo = 1 Or r.Iv(lIv).Cislo = 7 Or r.Iv(lIv).Cislo = mod_24_Nadcas.CISLO_NADCAS Or r.Iv(lIv).KonAuto Then Exit Function
+    If Not JeAutoKoniec(r.Iv(lIv).Cislo) Then Exit Function
+    For j = 1 To n
+        If ev(j).Cislo = mod_24_Nadcas.CISLO_NADCAS And ev(j).Smer = "Z" And ev(j).Cas >= r.Iv(lIv).Kon And ev(j).Cas <= r.Iv(lIv).Kon + lMedzera Then bNadcas = True
+        If ev(j).Cislo = r.Iv(lIv).Cislo And ev(j).Smer = "K" And ev(j).Cas = r.Iv(lIv).Kon Then bKoniec = True
+    Next j
+    JePredNadcasom = bNadcas And (lMedzera > 0 Or Not bKoniec)
+End Function
+
+' Započítaný čas dňa bez intervalu lIv a bez nariadeného nadčasu (ten fond nedopĺňa, kým je v dni voľno). lSpolu = súčet z SumarDna.
+Private Function CasBezIntervalu(ByRef r As TVysledokDna, ByVal lIv As Long, ByVal lFond As Long, ByVal lSpolu As Long) As Long
+    CasBezIntervalu = lSpolu - mod_08_UdalostiDna.NariadenyNadcasDna(r) - mod_08_UdalostiDna.TrvanieIntervalu(r.Iv(lIv).Cislo, r.Iv(lIv).Zac, r.Iv(lIv).Kon, lFond)
+End Function
+
+' Prerušenie, ktoré trvalo až do nadčasu a s ktorým je deň nad fondom: poradie intervalu, 0 = v poriadku. Volá sa po uplatnení návrhov.
+Private Function PridlhePredNadcasom(ByRef ev() As TUdalost, ByVal n As Long, ByRef r As TVysledokDna, ByVal lFond As Long) As Long
+    Dim i As Long, lOdpr As Long, lPrek As Long
+    If lFond <= 0 Then Exit Function
+    Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
+    If lOdpr + lPrek - mod_08_UdalostiDna.NariadenyNadcasDna(r) <= lFond Then Exit Function
+    For i = 1 To r.nIv
+        If JePredNadcasom(ev, n, r, i, 60) Then PridlhePredNadcasom = i: Exit Function
+    Next i
+End Function
+
+' Koniec prerušenia lCislo so začiatkom lOd, pri ktorom deň naplní fond: minúta dňa, -1 = nie je čo doplniť (voľný alebo plný deň).
+Private Function KoniecPodlaDna(ByRef ev() As TUdalost, ByVal n As Long, ByVal lCislo As Long, ByVal lOd As Long, ByVal lFond As Long) As Long
+    Dim r As TVysledokDna, lOdpr As Long, lPrek As Long, lRem As Long, i As Long
+    Call mod_08_UdalostiDna.SpracujDen(ev, 1, n, r)
+    Call mod_08_UdalostiDna.UplatniZaokruhlenie(r)
+    Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
+    lRem = lFond - lOdpr - lPrek + mod_08_UdalostiDna.NariadenyNadcasDna(r)
+    For i = 1 To r.nIv
+        If r.Iv(i).Cislo = lCislo And r.Iv(i).Zac = lOd Then lRem = lFond - CasBezIntervalu(r, i, lFond, lOdpr + lPrek)
+    Next i
+    KoniecPodlaDna = lOd + lRem
+    If lFond <= 0 Or lRem <= 0 Or lOd + lRem > 1439 Then KoniecPodlaDna = -1
+End Function
+
+'-------------------------------------------------------------------------------
+' To isté pre deň zamestnanca z databázy (editor dňa, prázdne „do“). Nič nezapisuje.
+'-------------------------------------------------------------------------------
+Public Function KoniecDoFondu(ByRef db As DAO.Database, ByVal strOC As String, ByVal dDen As Date, ByVal lCislo As Long, ByVal lOd As Long) As Long
+    On Error GoTo Chyba
+    Dim u() As TUdalost, n As Long, e As TUdalost, k As TKontextMesiaca, lRez() As Long, pr() As TPrikazDna
+    KoniecDoFondu = -1
+    n = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, dDen, DateAdd("d", 1, dDen), u, False)
+    If n = 0 Then ReDim u(1 To 4)
+    e.Datum = dDen: e.Cas = lOd: e.Smer = "Z": e.Cislo = lCislo: e.Zdroj = 0: e.ID = 0
+    Call VlozUdalost(u, n, e)
+    Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, Year(dDen), Month(dDen), k)
+    Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, Year(dDen), Month(dDen), lRez)
+    Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, Year(dDen), Month(dDen), pr)
+    Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
+    Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
+    KoniecDoFondu = KoniecPodlaDna(u, n, lCislo, lOd, k.Fond(Day(dDen)))
+    Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
+    Exit Function
+Chyba:
+    Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
+    Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
+    Call mod_00_Common.ZapisLog("mod_09_AutoOprava.KoniecDoFondu", "ERROR", Err.Description, "OC=" & strOC)
 End Function
 
 '-------------------------------------------------------------------------------
@@ -347,7 +439,12 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
         Case "PREKRYV_PRERUSENI"
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
         Case "OPAKOVANE_PRERUSENIE"
-            s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bol možno návrat do práce, opravte ho v editore"
+            s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
+        Case "PRERUSENIE_PRED_NADCASOM"
+            s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
+        Case "DEN_BEZ_RAZENIA"
+            PopisAnomalie = "Pracovný deň bez razenia a bez neprítomnosti"
+            Exit Function
         Case "DVOJITY_PRICHOD"
             s = "Dvojitý príchod bez odchodu"
         Case "ODCHOD_BEZ_PRICHODU"
@@ -367,6 +464,35 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
     PopisAnomalie = s & " (" & mod_00_Common.MinutyNaCasText(a.Cas) & ")"
 End Function
 
+Private Sub ZapisAnomaliu(ByRef rsAn As DAO.Recordset, ByVal strOC As String, ByVal dDen As Date, ByRef a As TAnomalia)
+    Dim strZav As String
+    rsAn.AddNew
+    rsAn!OsobneCislo = strOC
+    rsAn!rok = Year(dDen)
+    rsAn!Mesiac = Month(dDen)
+    rsAn!Datum = dDen
+    rsAn!TypAnomalie = Left$(a.Kod, 50)
+    rsAn!PopisAnomalie = Left$(PopisAnomalie(a, strZav), 255)
+    rsAn!Zavaznost = strZav
+    rsAn!Cas = a.Cas
+    rsAn!DatumZaznamu = Now
+    rsAn.Update
+End Sub
+
+' Pracovné dni pred dneškom, v ktorých nie je razenie ani neprítomnosť (bMa = deň niečo má)
+Private Sub ZapisPrazdneDni(ByRef db As DAO.Database, ByRef rsAn As DAO.Recordset, ByVal strOC As String, ByVal iRok As Integer, ByVal iMes As Integer, ByRef k As TKontextMesiaca, ByRef bMa() As Boolean, ByVal lF0 As Long)
+    Dim i As Long, a As TAnomalia, d As Object
+    ' pevný mesačný fond (typ 4): zamestnanec si dni volí sám, prázdny deň nie je chyba
+    Set d = CreateObject("Scripting.Dictionary")
+    If mod_17_FondyPravidla.NacitajFond(lF0, iRok, iMes, d) Then
+        If CLng(d("Typ")) = 4 Then Exit Sub
+    End If
+    a.Kod = "DEN_BEZ_RAZENIA"
+    For i = 1 To k.PocetDni
+        If k.Fond(i) > 0 And Not bMa(i) And DateSerial(iRok, iMes, i) < Date Then Call ZapisAnomaliu(rsAn, strOC, DateSerial(iRok, iMes, i), a)
+    Next i
+End Sub
+
 '-------------------------------------------------------------------------------
 ' Analyzuje mesiac zamestnanca, zosúladí opravy v DochadzkaAutoOpravy a prepíše zoznam anomálií v DochadzkaAnomalie.
 '-------------------------------------------------------------------------------
@@ -376,7 +502,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Dim i As Long, i1 As Long, j As Long, it As Long, k As TKontextMesiaca
     Dim dDen As Date, lFond As Long, nav As TNavrh, e As TUdalost, r As TVysledokDna
     Dim dicEx As Object, dicNew As Object, strKey As String, v As Variant, strStav As String
-    Dim rsOpr As DAO.Recordset, rsAn As DAO.Recordset, bStop As Boolean, strZav As String
+    Dim rsOpr As DAO.Recordset, rsAn As DAO.Recordset, bMa(1 To 31) As Boolean
     Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna, bRucne As Boolean
 
     ' uzavretý (podpísaný) mesiac sa nemení: bez analýzy, bez zmeny opráv a anomálií
@@ -392,15 +518,16 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Set rsAn = db.OpenRecordset("SELECT * FROM DochadzkaAnomalie WHERE ID = 0;", dbOpenDynaset, dbAppendOnly)
 
     n = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, DateSerial(iRok, iMes, 1), DateSerial(iRok, iMes + 1, 1), u, False)
+    Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, iRok, iMes, k)
+    Call mod_08_UdalostiDna.NastaveniaZamestnanca(db, strOC, iRok, iMes, lF0, lSabl, lK0)
     If n > 0 Then
-        Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, iRok, iMes, k)
-        Call mod_08_UdalostiDna.NastaveniaZamestnanca(db, strOC, iRok, iMes, lF0, lSabl, lK0)
         Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, iRok, iMes, lRez)
         Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, iRok, iMes, pr)
         i = 1
         Do While i <= n
             i1 = mod_08_UdalostiDna.HranicaDna(u, n, i)
             dDen = u(i).Datum
+            bMa(Day(dDen)) = True
             ' deň upravený v editore sa automaticky neopravuje, ale jeho chyby treba ukázať (preklep HR by inak nikto nevidel)
             bRucne = mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, dDen)
             ' režim výpočtu platný v tento deň (0 = základné nastavenia); od neho závisí aj režim opráv, ich cieľ a prípady
@@ -415,7 +542,6 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
                 ev(j) = u(i + j - 1)
             Next j
 
-            bStop = False
             For it = 1 To IIf(bRucne, 0, 6)
                 If Not JedenNavrh(ev, m, lFond, nav) Then Exit For
                 strKey = KluzOpravy(dDen, nav)
@@ -452,25 +578,19 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
 
             ' zostávajúce anomálie dňa
             Call mod_08_UdalostiDna.SpracujDen(ev, 1, m, r)
+            ' v dni, ktorý už HR upravila, je koniec prerušenia jej rozhodnutie
+            If bRucne Then j = 0 Else j = PridlhePredNadcasom(ev, m, r, lFond)
+            If j > 0 Then Call mod_08_UdalostiDna.PridajAnomaliuDna(r, "PRERUSENIE_PRED_NADCASOM", r.Iv(j).Zac, r.Iv(j).Cislo)
             Call mod_16_PravidlaPreruseni.VyhodnotDen(db, r, dDen, lSabl)
             For j = 1 To r.nAn
-                rsAn.AddNew
-                rsAn!OsobneCislo = strOC
-                rsAn!rok = iRok
-                rsAn!Mesiac = iMes
-                rsAn!Datum = dDen
-                rsAn!TypAnomalie = Left$(r.An(j).Kod, 50)
-                rsAn!PopisAnomalie = Left$(PopisAnomalie(r.An(j), strZav), 255)
-                rsAn!Zavaznost = strZav
-                rsAn!Cas = r.An(j).Cas
-                rsAn!DatumZaznamu = Now
-                rsAn.Update
+                Call ZapisAnomaliu(rsAn, strOC, dDen, r.An(j))
             Next j
             i = i1 + 1
         Loop
     End If
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
     Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
+    Call ZapisPrazdneDni(db, rsAn, strOC, iRok, iMes, k, bMa, lF0)
     rsOpr.Close: rsAn.Close
 
     ' opravy, ktoré už nie sú potrebné (doplnilo sa skutočné razenie / zmenili sa dáta)
@@ -509,6 +629,11 @@ Public Function AnalyzujObdobie(ByVal iRok As Integer, ByVal iMes As Integer, Op
         strSQL = strSQL & " AND OsobneCislo = " & mod_00_Common.SqlText(strOC)
     Else
         strSQL = strSQL & mod_15_Zamestnanci.SqlVynechVyradenych("OsobneCislo", DateSerial(iRok, iMes, 1))
+        ' kto v mesiaci nemá ani jedno razenie, by sa inak neohlásil; len v mesiaci, v ktorom sa už razilo, a ľudia s účtom alebo dňom nástupu
+        If DCount("*", "DochadzkaImport", "Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes, 1)) & " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes + 1, 1))) > 0 Then
+            strSQL = strSQL & " UNION SELECT Z.OsobneCislo FROM Zamestnanci AS Z WHERE Z.OsobneCislo Is Not Null AND " & mod_15_Zamestnanci.SqlAktivny("Z", DateSerial(iRok, iMes, 1)) & _
+                     " AND (Len(Z.LoginAD & '') > 0" & IIf(mod_00_Common.PoleExistujeDB(db, "Zamestnanci", "PracujeOd"), " OR Z.PracujeOd Is Not Null", "") & ")"
+        End If
     End If
     Set rs = db.OpenRecordset(strSQL & ";", dbOpenSnapshot)
     Do While Not rs.EOF

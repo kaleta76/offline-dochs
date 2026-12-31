@@ -32,7 +32,7 @@ End Function
 Private Sub UplatniZaokruhlenie(ByRef r As TVysledokDna)
 End Sub
 Private Function JeAutoKoniec(ByVal l As Long) As Boolean
-JeAutoKoniec = (l = 8 Or l = 11 Or l = 12)
+JeAutoKoniec = (l = 8 Or l = 11 Or l = 12 Or l = 18)
 End Function
 Private Function JeCelodenne(ByVal l As Long) As Boolean
 JeCelodenne = (l = 8 Or l = 11)
@@ -65,6 +65,47 @@ m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
 If Not bJe Then m11 = -1
 DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
 End Function
+' Prerušenie pred nadčasom: navrhnutá minúta / započítané spolu / nariadený nadčas / hlási sa HR. lSchval = 0: návrh sa neuplatní.
+Public Function PredN(s As String, lFond As Long, lPrik As Long, lSchval As Long) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna, nav As TNavrh, o As Long, p As Long, t As String
+a = Split(s, ",")
+ReDim u(1 To 30)
+mNadcasPrikaz = (lPrik = 1): mNadcasPredosly = False: mNadcasObed = False
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+If JedenNavrh(u, n, lFond, nav) Then
+t = nav.Trieda & nav.Cas
+If lSchval = 1 Then
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = nav.Cas: u(n).Cislo = nav.Cislo: u(n).Smer = nav.Smer: u(n).Zdroj = nav.Zdroj: u(n).ID = 0
+ZoradUdalosti u, n
+If JedenNavrh(u, n, lFond, nav) Then t = t & "+" & nav.Cas
+End If
+End If
+SpracujDen u, 1, n, r
+SumarDna r, lFond, o, p
+PredN = t & "/" & (o + p) & "/" & NariadenyNadcasDna(r) & "/" & IIf(PridlhePredNadcasom(u, n, r, lFond) > 0, 1, 0)
+mNadcasPrikaz = False
+End Function
+' Koniec prerušenia podľa fondu; v s je aj jeho začiatok
+Public Function KonF(s As String, lCislo As Long, lOd As Long, lFond As Long, lPrik As Long) As Long
+Dim a, b, u() As TUdalost, n As Long, i As Long
+a = Split(s, ",")
+ReDim u(1 To 30)
+mNadcasPrikaz = (lPrik = 1)
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+KonF = KoniecPodlaDna(u, n, lCislo, lOd, lFond)
+mNadcasPrikaz = False
+End Function
 Public Function RiadokR(kod As String, smer As String) As String
 RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
 End Function
@@ -89,7 +130,7 @@ def zdroj():
     s = tn.zdroj()
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
-    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
@@ -184,6 +225,40 @@ class Nepritomnosti(unittest.TestCase):
         self.assertEqual(self.oprava("480:1:Z,900:12:Z"), "B960")  # 6:30 práce po obede, do fondu chýba hodina
         # do konca dňa sa nezmestí: na posúdenie, nie koniec po polnoci
         self.assertEqual(self.oprava("1100:12:Z"), "")
+
+    def test_volno_pred_nadcasom(self):
+        n = lambda s, prikaz=1, schval=1, fond=450: self.volaj("PredN", s, fond, prikaz, schval)
+        # nález z etapy 1: 7:00, Služobné voľno 13:00, Nadčas 18:00, odchod 21:00. Voľno 2:00, fond plný, nadčas 3:00
+        s = "420:1:Z,780:18:Z,1080:3:Z,1260:1:K"
+        self.assertEqual(n(s), "B900/630/180/0")
+        self.assertEqual(n(s, schval=0), "B900/810/180/1")  # neschválené alebo zamietnuté: hlási sa
+        self.assertEqual(n(s, prikaz=0), "B900/450/0/0")  # nadčas bez príkazu mimo okna sa nepočíta
+        # príchod v 8:00: aj s nadčasom vyjde presne fond
+        self.assertEqual(n("480:1:Z,780:18:Z,1080:3:Z,1260:1:K").split("/")[1:], ["630", "180", "0"])
+        # nadčas začatý aj Príchodom v tej istej minúte (párovanie dá príchodu za nadčasom číslo 1)
+        self.assertEqual(n("420:1:Z,780:18:Z,1080:3:Z,1080:1:Z,1260:1:K"), "B900/630/180/0")
+
+    def test_pred_nadcasom_sa_nemeni_skutocny_koniec(self):
+        n = lambda s: self.volaj("PredN", s, 450, 1, 1)
+        # Príchod 17:55 a potom Nadčas: návrat je skutočný, čas sa nemení, len sa hlási
+        self.assertEqual(n("420:1:Z,780:18:Z,1075:18:K,1080:3:Z,1260:1:K").split("/")[0::3], ["", "1"])
+        # koniec o 15:00 aj odchod o 15:00 sú v poriadku
+        self.assertEqual(n("420:1:Z,780:18:Z,900:1:K,1080:3:Z,1260:1:K"), "/630/180/0")
+        # lekár nemá príznak do konca smeny, voľno do 14:00 fond neprekročí
+        self.assertEqual(n("420:1:Z,780:2:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "0"])
+        self.assertEqual(n("420:1:Z,780:18:Z,840:3:Z,1020:1:K").split("/")[0::3], ["", "0"])
+        # voľný deň sa neposudzuje
+        self.assertEqual(self.volaj("PredN", "420:18:Z,780:3:Z,900:1:K", 0, 1, 1).split("/")[0::3], ["", "0"])
+
+    def test_koniec_podla_fondu(self):
+        k = lambda s, cislo=18, od=780, fond=450, prikaz=0: self.volaj("KonF", s, cislo, od, fond, prikaz)
+        self.assertEqual(k("420:1:Z,780:1:K,780:18:Z"), 900)  # Odchod 13:00, doplní sa do 15:00
+        self.assertEqual(k("420:1:Z,780:18:Z"), 900)
+        self.assertEqual(k("420:18:Z", od=420), 870)  # celý deň
+        self.assertEqual(k("420:1:Z,780:1:K,780:18:Z,1080:3:Z,1260:1:K", prikaz=1), 900)
+        self.assertEqual(k("420:1:Z,900:1:K,900:18:Z", od=900), -1)  # fond je plný
+        self.assertEqual(k("420:18:Z", od=420, fond=0), -1)
+        self.assertEqual(k("1200:18:Z", od=1200), -1)  # po polnoci
 
     def test_editor_neupozorni_na_zapocitanu_celodennu(self):
         self.assertEqual(self.volaj("EdDen", "480:8:Z", 450), "")

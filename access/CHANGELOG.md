@@ -1,5 +1,15 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.0
+**Opravy zo skúšky etapy 1.**
+- **Služobné voľno a potom nadčas:** prerušenie s voľbou „Pri chýbajúcom návrate ukončiť do konca smeny“, ktoré ukončil až začiatok nadčasu, Access navrhne skrátiť do naplnenia fondu (predtým trvalo až do nadčasu a zvýšilo saldo). Platia režimy opráv ako pri chýbajúcom návrate. Keď sa zamestnanec vrátil pred nadčasom tlačidlom Príchod, čas sa nemení a deň sa vypíše na kontrolu.
+- **Záznam o dochádzke:** dlhý deň pokračuje na ďalšom riadku, nič sa neodreže. Súčet kladných rozdielov sa volá „Nad fond“, nie „Nadčas“ (nadčas je len ten s príkazom, riadok Uzn.nad.).
+- **Pracovný deň bez razenia a bez neprítomnosti** je chyba na karte 3 aj pred uzávierkou, tiež u človeka, ktorý v mesiaci nerazil vôbec. Dnešok a pevný mesačný fond (typ 4) sa neposudzujú.
+- **Okno dňa v editore:** prázdny koniec prerušenia = do naplnenia fondu. Pole „Až do dňa“ zapíše dovolenku alebo PN do viacerých pracovných dní naraz; dni s razeniami a uzavreté mesiace vynechá a vypíše.
+- **Môj mesiac:** v uzavretom mesiaci má značku „opravila HR“ len deň, ktorý HR naozaj zmenila.
+- **Uzávierka** pri práci viacerých ľudí naraz pokus zopakuje a chybu napíše po slovensky; počas kontroly ukazuje priebeh.
+- Pravidlá výpočtu sa nemenia. Uzavreté mesiace sa nemenia. V otvorených mesiacoch môžu pribudnúť návrhy opráv a hlásené dni. **V Accesse neoverené.**
+
 ## Balík 2.38.0
 **Opravy zo skúšky 2.36.0 a 2.37.0 a náhradné čísla zamestnancov pre aplikáciu.**
 - **Karta zamestnanca prijme dátum `4.1.2027`** aj `4. 1. 2027`. Slovenský Windows tvar bez medzier odmietal, a tak sa nedal uložiť ani predvyplnený deň nástupu. To isté platí pre deň vyradenia. Vysvetlenie na karte už nie je orezané.

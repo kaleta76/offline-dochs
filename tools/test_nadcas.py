@@ -138,7 +138,7 @@ def zdroj():
     s += "Dim mObedLimit As Long\nDim mObedMin As Long\nDim mObedRezim As Long\nDim mObedMinZazn As Long\n" + STUBY
     for n in ("PridajInterval", "PridajAnomaliu", "SpracujDen", "SumarDna"):
         s += cast(m8, "Sub", n)
-    for n in ("PoradieMensie", "HranicaDna", "TrvanieIntervalu"):
+    for n in ("PoradieMensie", "HranicaDna", "TrvanieIntervalu", "NariadenyNadcasDna"):
         s += cast(m8, "Function", n)
     for n in ("PridajUsek", "RozdelDen", "VyrovnajMesiac", "RozdelPolnoc"):
         s += cast(m24, "Sub", n)

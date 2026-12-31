@@ -5,6 +5,7 @@
 - **Záloha** (nový `mod_31_Zaloha`, karta 8, Záloha databázy): kópia pri prvom otvorení v daný deň a pred uzávierkou. Kópia sa otvorí a porovná s databázou, až potom platí. Ostávajú kópie za 30 dní a posledná z každého mesiaca za 13 mesiacov. Kým nie je nastavená, Access to raz za týždeň pripomenie. Kópia nie je zašifrovaná: priečinok smie čítať len HR, OneDrive Access odmietne.
 - **Môj mesiac** (nový `mod_30_MojMesiac`, klient 1.1.0): HR pre každého zapíše prehľad aktuálneho a predošlého mesiaca, po príjme razení, po úprave dňa, po uzávierke a otvorení mesiaca. Čísla sú z rovnakého výpočtu ako výkaz. Zapne ho správca servera skriptom `tools/fileserver/Nastav-Moj-Mesiac.ps1`; bez neho sa nič nezverejní.
 - **To isté prerušenie začaté dvakrát** (Obed aj po návrate, zvyk zo starého systému) je chyba na ručné posúdenie, nie informácia. Uzávierka na ňu upozorní a v Môj mesiac má deň značku `!`. Odpracovaný čas program nemení, opraví ho HR v editore.
+- **Karta 1 Import je predvolene skrytá**, aj po aktualizácii. Zobrazí a skryje ju tlačidlo „Karta Import“ na karte 8. Údaje, zámok importu ani čísla ostatných kariet sa nemenia.
 - **Denný prenos aj bez aplikácie:** keď sa používa len klient v Accesse, Access sa pri prvom otvorení v daný deň spýta na prevzatie razení z klientov.
 - Vypočítané časy, postup uzávierky ani obsah dávky sa nemenia. **V Accesse neoverené.**
 

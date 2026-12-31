@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Prerusenia"
-'@Verzia 2.13.0
+'@Verzia 2.13.1
 Option Compare Database
 Option Explicit
 
@@ -470,7 +470,7 @@ Public Function InicializujKonfiguraciuUI() As Boolean
               "- predvolené tlačidlá a príznaky prerušení pre terminál (jednorazovo, len pre prerušenia, ktoré ste ešte nenastavili)," & vbCrLf & _
               "- pracovný fond (denný fond 7:30), šablónu pravidiel bez kontroly a kalendár, ak ešte žiadne nie sú, a ich priradenie zamestnancom, ktorí nemajú žiadne priradenie." & vbCrLf & vbCrLf & _
               "Existujúce záznamy sa NEMENIA, doplnia sa len chýbajúce." & vbCrLf & vbCrLf & _
-              "Ak chcete preniesť fondy a priradenia zo staršej databázy (karta 1, tlačidlo 5), urobte to PRED týmto krokom.", _
+              "Ak chcete preniesť fondy a priradenia zo staršej databázy (karta 1, tlačidlo 5; skrytú kartu zobrazíte na karte 8), urobte to PRED týmto krokom.", _
               vbYesNo + vbQuestion, "Predvolená konfigurácia") <> vbYes Then Exit Function
     n = mod_10_Konfiguracia.InicializujPredvolenuKonfiguraciu(True)
     If n >= 0 Then

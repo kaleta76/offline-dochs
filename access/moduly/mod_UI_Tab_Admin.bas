@@ -19,6 +19,7 @@ Option Explicit
 ' - PrepniZamokImportuUI()          : Prepína príznak zámku importu dát.
 ' - SpustiUkoncenieTestovaniaUI()   : Vypína testovací/vývojársky režim.
 ' - ObnovPopisMenu(frm)            : Popisok tlačidiel "skrývanie menu pri štarte" a "karta Active Directory".
+' - PrepniKartuImportUI()           : Skryje alebo zobrazí kartu 1 Import (predvolene skrytá).
 ' - PrepniKartuADUI()              : Prepne zobrazenie karty 9 Active Directory (automaticky / vždy / nikdy).
 '===============================================================================
 
@@ -167,6 +168,12 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.ControlTipText = "Karta 9 sa predvolene zobrazí len v doméne. Tlačidlo prepína: automaticky / vždy / nikdy."
     btn.OnClick = "=PrepniKartuADUI()"
 
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 8950, 4600, 450)
+    btn.Name = "btnKartaImport"
+    btn.Caption = "Karta Import: skrytá"
+    btn.ControlTipText = "Karta 1 na prevzatie údajov zo starého systému, zo staršej databázy alebo z CSV. Skrytie nezmaže žiadne údaje."
+    btn.OnClick = "=PrepniKartuImportUI()"
+
     Exit Sub
 ChybaHandler:
     Call mod_00_Common.ZapisLog("mod_UI_Tab_Admin.BuildUI", "ERROR", Err.Description)
@@ -187,7 +194,27 @@ Public Sub ObnovPopisMenu(Optional ByVal frm As Form = Nothing)
     If frm Is Nothing Then Set frm = Forms!frmHlavnaKonzola
     frm!btnSkryvatMenu.Caption = "Skrývanie menu pri štarte: " & IIf(mod_00_Common.GetNastavenie("UIPriStarteSkryMenu", "1") = "1", "ZAPNUTÉ", "VYPNUTÉ")
     frm!btnKartaAD.Caption = "Karta Active Directory: " & PopisVolbyAD()
+    frm!btnKartaImport.Caption = "Karta Import: " & IIf(mod_UI_Tab_Import.IsAvailable(), "zobrazená", "skrytá")
 End Sub
+
+'-------------------------------------------------------------------------------
+' Skryje alebo zobrazí kartu 1 Import. Prejaví sa po vytvorení konzoly: ponúkne sa hneď, inak pri ďalšom štarte.
+'-------------------------------------------------------------------------------
+Public Function PrepniKartuImportUI() As Boolean
+    On Error GoTo ChybaHandler
+    Dim bZobraz As Boolean
+    bZobraz = Not mod_UI_Tab_Import.IsAvailable()
+    Call mod_00_Common.SetNastavenie("ImportKartaZobraz", IIf(bZobraz, "1", "0"), "Karta 1 Import: 1 = zobrazená, 0 = skrytá")
+    Call mod_00_Common.ZapisLog("mod_UI_Tab_Admin.PrepniKartuImportUI", "INFO", "Karta Import: " & IIf(bZobraz, "zobrazená", "skrytá"))
+    Call mod_UI_Core.UI_ZneplatniKonzolu
+    Call ObnovPopisMenu
+    PrepniKartuImportUI = True
+    If MsgBox("Karta Import bude " & IIf(bZobraz, "zobrazená", "skrytá. Údaje sa nemenia") & "." & vbCrLf & vbCrLf & _
+              "Prejaviť hneď? Okno sa na chvíľu zavrie. Nie = pri ďalšom otvorení databázy.", vbQuestion + vbYesNo, "Karta Import") = vbYes Then Call mod_UI_Core.RekonstruujHlavnuKonzolu
+    Exit Function
+ChybaHandler:
+    MsgBox "Zmena karty Import sa nepodarila: " & Err.Description, vbExclamation, "Karta Import"
+End Function
 
 Private Function PopisVolbyAD() As String
     Select Case LCase$(Trim$(mod_00_Common.GetNastavenie("ADKartaZobraz", "auto")))

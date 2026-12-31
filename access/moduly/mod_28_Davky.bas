@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.5.0
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -24,7 +24,8 @@ Option Explicit
 ' ZOZNAM VEREJNÝCH PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - PrijmiDavku(cesta, bZapnut, bNovaGen, stav, kod) : Overí a spracuje súbor zo servera; vráti report.
-' - DovodPrijmu()                             : Kód dôvodu z posledného príjmu (INTERNAL = zápis sa prerušil, súbor treba načítať znova).
+' - TrebaPoslatZnova()                        : True = dávka dlho nemá potvrdenie a novšia náhrada ešte neodišla.
+' - DovodPrijmu()                             : Kód dôvodu z posledného príjmu (INTERNAL = zápis sa prerušil, súbor treba načítať znova; UNUSABLE = súbor sa nedá použiť ani neskôr).
 ' - VytvorDavku(priecinok, rok, mes, bKonfig)  : Dávka pre server od zvoleného mesiaca; vráti cestu ("" = chyba, dôvod v SpravaDavky).
 ' - VytvorPotvrdenie(priecinok)                : Samostatný súbor len s potvrdeniami.
 ' - PotvrdKodom(kod)                           : Potvrdenie odoslanej dávky kódom zo servera.
@@ -77,6 +78,7 @@ End Type
 
 Private mSprava As String
 Private mDovod As String
+Private mMesiace As String     ' mesiace, do ktorých prišli nové záznamy
 
 Public Function DovodPrijmu() As String
     DovodPrijmu = mDovod
@@ -769,21 +771,30 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     On Error GoTo Chyba
     strStav = "NEPOUZITA": strKod = "": mDovod = ""
     lN = FileLen(strCesta)
-    If lN < 200 Then PrijmiDavku = "Súbor nie je dávka z aplikácie (davka_*.dochs).": Exit Function
+    If lN < 200 Then mDovod = "UNUSABLE": PrijmiDavku = "Súbor nie je dávka z aplikácie (davka_*.dochs).": Exit Function
     If lN > MAX_SUBOR Then PrijmiDavku = "Súbor je väčší než 50 MB.": Exit Function
     lN = mod_19_TerminalImport.CitajBajty(strCesta, b)
     ' súbor z iných ciest než priamo z aplikácie je zašifrovaný; podpis sa overí skôr, než sa z neho čokoľvek použije
     bObal = mod_29_Sifrovanie.JeObal(b, lN)
     If bObal Then
-        If Not mod_29_Sifrovanie.OtvorObal(b, lN, strChyba) Then PrijmiDavku = strChyba: Exit Function
+        If Not mod_29_Sifrovanie.OtvorObal(b, lN, strChyba) Then
+            If mod_29_Sifrovanie.ObalJeVadny() Then mDovod = "UNUSABLE"
+            PrijmiDavku = strChyba
+            Exit Function
+        End If
     ElseIf mod_29_Sifrovanie.JeZapnute() Then
         PrijmiDavku = "Šifrovanie je zapnuté, nešifrovaná dávka sa neprijíma. Nič sa nepoužilo. V aplikácii zapnite šifrovanie a dávku stiahnite znova."
         Exit Function
     End If
     strH = CitajHlavicku(b, lN, lObsah, strChyba)
-    If Len(strH) = 0 Then PrijmiDavku = strChyba: Exit Function
+    If Len(strH) = 0 Then
+        ' novšia verzia protokolu sa po aktualizácii Accessu použiť dá
+        If InStr(1, strChyba, "novšiu verziu", vbBinaryCompare) = 0 Then mDovod = "UNUSABLE"
+        PrijmiDavku = strChyba
+        Exit Function
+    End If
     If bObal Then
-        If Not mod_29_Sifrovanie.PatriKObalu(strH) Then PrijmiDavku = "Obsah nepatrí k obalu. Nič sa nepoužilo.": Exit Function
+        If Not mod_29_Sifrovanie.PatriKObalu(strH) Then mDovod = "UNUSABLE": PrijmiDavku = "Obsah nepatrí k obalu. Nič sa nepoužilo.": Exit Function
     End If
     If PoleHlavicky(strH, "direction") <> "SRV_HR" Then PrijmiDavku = "Toto je dávka z HR Accessu pre aplikáciu. Nahrajte ju v aplikácii (Správa, Prenos s HR).": Exit Function
 
@@ -855,6 +866,7 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
             strKod = KodPotvrdenia(strId, strSha, strVys)
             rep = rep & "Táto dávka je už vybavená: " & PopisVysledku(strVys, "-") & ". Nič sa nezmenilo." & vbCrLf
         Else
+            mDovod = "UNUSABLE"
             rep = rep & "Dávka s týmto označením je už vybavená, ale mala iný obsah. Nič sa nepoužilo. Vytvorte v aplikácii novú dávku." & vbCrLf
         End If
         rs.Close
@@ -886,7 +898,7 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     bZapis = True
     If SpracujObsah(db, strH, rep, lNove, lZname, lCaka, lChyb) Then
         strVys = "PROCESSED": strDov = "-"
-        If lNove > 0 Then rep = rep & "Prepočítajte dotknuté mesiace (karta 6)." & vbCrLf
+        If lNove > 0 Then rep = rep & "Prepočítajte " & IIf(Len(mMesiace) > 0, "mesiace " & mMesiace, "dotknuté mesiace") & " (karta 6)." & vbCrLf
     Else
         strVys = "REJECTED": strDov = "INTERNAL"
         rep = rep & "Zápis sa nedokončil. Načítajte tú istú dávku znova, razenia sa nezdvoja." & vbCrLf
@@ -956,6 +968,7 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
     lMaxI = CLng(Nz(DMax("ID", "TerminalInbox"), 0))
     If mod_00_Common.TabulkaExistujeDB(db, "TerminalZneplatnenia") Then lMaxZ = CLng(Nz(DMax("ID", "TerminalZneplatnenia"), 0))
     strVzn = UtcNaMiestny(PoleHlavicky(strHlava, "created_at"))
+    mMesiace = ""
     For i = 1 To 2
         For Each v In Split(RiadkyHlavicky(strHlava, "file"), vbLf)
             strN = Left$(CStr(v), InStr(CStr(v), ";") - 1)
@@ -974,6 +987,11 @@ Private Function SpracujObsah(ByRef db As DAO.Database, ByVal strHlava As String
                     Exit Function
                 End If
                 lNove = lNove + n1: lZname = lZname + n2: lVSubore = lVSubore + n3
+                If n1 > 0 And i = 1 Then
+                    mMesiace = mMesiace & IIf(Len(mMesiace) > 0, ", ", "") & (MesiacSuboru(strN) Mod 100) & "/" & (MesiacSuboru(strN) \ 100)
+                ElseIf n1 > 0 And InStr(1, mMesiace, "zneplatnen", vbBinaryCompare) = 0 Then
+                    mMesiace = mMesiace & IIf(Len(mMesiace) > 0, " a mesiace ", "") & "zneplatnených razení"
+                End If
                 If i = 1 Then
                     ' razenia mesiaca prijaté skôr, ktoré v dochádzke stále nie sú
                     lM = MesiacSuboru(strN)
@@ -1275,6 +1293,12 @@ End Function
 '===============================================================================
 ' STAV
 '===============================================================================
+
+' Treba sa spýtať, či poslať údaje znova? Nie, kým je poslednou vytvorenou dávkou čerstvá náhrada: nesie všetko aj za staršie.
+Public Function TrebaPoslatZnova() As Boolean
+    If PocetNepotvrdenych() = 0 Then Exit Function
+    TrebaPoslatZnova = (DCount("*", "DavkyOdoslane", "VytvorenaKedy >= Now() - " & DNI_NA_POTVRDENIE & " AND (Vysledok Is Null OR Vysledok <> 'REJECTED')") = 0)
+End Function
 
 ' Odoslané dávky bez konečného výsledku dlhšie než DNI_NA_POTVRDENIE
 Public Function PocetNepotvrdenych() As Long

@@ -2,7 +2,7 @@
 
 Spôsob, ako zamestnanci razia príchody, odchody a prerušenia **priamo z Accessu na svojom pracovnom počítači**, bez webového terminálu a bez akéhokoľvek servera mimo organizácie. Je určený pre prostredie, kde sa smie používať len Access a Excel (pokyn č. 19/2015, pozri `docs/` v súkromných poznámkach a odpoveď SOC z 12. 11. 2026): všetko beží v infraštruktúre organizácie.
 
-> **Stav:** strana HR (balík 2.23.2) a klient `DochadzkaKlient.accdb` (balík 1.0.8, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne, HR 2.19.2 a klient 1.0.5 tam 28. 12. 2026 (okrem spresnenej otázky pri odchode bez príchodu); klient 1.0.7 tam prešiel 28. 12. 2026; klient 1.0.8 (len poradie v zozname Dnes) a firemná sieť sú **neoverené**. Prehľad vlastného mesiaca v klientovi (etapa 3) je odložený.
+> **Stav:** strana HR (balík 2.23.2) a klient `DochadzkaKlient.accdb` (balík 1.0.8, [`access/klient/`](../access/klient/README.md)). HR 2.18.1 a klient 1.0.3 prešli 1. 12. 2026 skúškou v testovacej doméne, HR 2.19.2 a klient 1.0.5 tam 28. 12. 2026 (okrem spresnenej otázky pri odchode bez príchodu); klient 1.0.7 tam prešiel 28. 12. 2026; klient 1.0.8 (len poradie v zozname Dnes) a firemná sieť sú **neoverené**. Prehľad vlastného mesiaca je od HR 2.36.0 a klienta 1.1.0, v Accesse zatiaľ neoverený.
 
 ## Rozhodnutia (12. 11. 2026)
 
@@ -39,6 +39,7 @@ Základ (napr. `\\server\dochadzka`) je v nastavení `KlientPriecinok`.
 | `konfiguracia\` | len čítať | zápis (Access HR tam ukladá `klient_konfig.txt`) |
 | `klient\` | len čítať | **zápis len správca siete**, HR čítať (odtiaľ sa program spúšťa na všetkých počítačoch; správca sem vkladá `DochadzkaKlient.accdb`, `verzia.txt`, `Spusti-Dochadzku.cmd`, `Vytvor-Odkaz.cmd`) |
 | `spracovane\`, `chybne\` | žiadny prístup | všetko |
+| `mesiac\<osobné číslo>\` | každý **len svoj**, čítať | zápis (Access HR tam ukladá `mesiac.txt`) |
 
 Typické nastavenie práv je „odkladacia schránka“ (drop box): skupina zamestnancov má na `prijem\` právo *Vytvárať súbory / zapisovať údaje* len pre tento priečinok a nič pre existujúce súbory; vlastníkom nového súboru je ten, kto ho vytvoril. Právo na samotnom **zdieľaní** má byť pre zamestnancov najviac „Zmena“, nie plný prístup: vlastník súboru by si inak vedel upraviť jeho práva a razenie po odoslaní prepísať. Správca siete má nastavenie vyskúšať na jednom účte (vytvoriť súbor áno; otvoriť, zmeniť a zmazať vlastný ani cudzí nie).
 
@@ -91,7 +92,7 @@ Príjem vždy odmietne razenie zamestnanca, ktorý je ku dňu razenia vyradený 
 
 - **Klient je súbor Accessu s VBA**, ktorý si zdatný používateľ vie upraviť. Preto sa dôvera opiera o **Windows vlastníka súboru a práva na priečinku**, nie o to, čo klient tvrdí. Neoverený čas (hodiny počítača) sa dá odhaliť len porovnaním s časom vytvorenia súboru na serveri.
 - **Súbor sa nedá po zápise skontrolovať**, ak zamestnanec nemá právo čítať `prijem\`. Klient preto berie úspešné zapísanie súboru za odoslanie a drží si lokálny záznam vlastných razení.
-- **Prehľad vlastného mesiaca** (druhá etapa) potrebuje, aby HR zverejnila súbory s odpracovaným časom, ku ktorým má každý zamestnanec prístup len k svojmu (práva na jednotlivé súbory). Bez toho by mohol každý čítať cudzie. Kým to nie je vyriešené, klient ukáže len vlastné razenia z lokálneho záznamu.
+- **Prehľad vlastného mesiaca** ukazuje stav po poslednom príjme razení, dnešok v ňom nie je. Žiadosť o opravu z klienta podať nejde. Práva robí `tools/fileserver/Nastav-Moj-Mesiac.ps1` podľa zoznamu z HR (`mesiac\zamestnanci.txt`); HR zapisuje len tomu, koho číslo aj účet sú v `mesiac\prava.txt`. Tvar súboru opisuje `mod_30_MojMesiac`. Kópia vlastného prehľadu ostáva v profile Windows zamestnanca.
 - **Nedostupná sieť**: klient razenie uloží lokálne a odošle pri ďalšom pokuse (označí `odlozene=1`).
 - **Snímač SKE a karty NFC** sú ďalšia možnosť pre pracoviská bez počítača pri vchode; modul `mod_07_SKE` je len v súkromnom balíku a nie je testovaný.
 
@@ -99,7 +100,7 @@ Príjem vždy odmietne razenie zamestnanca, ktorý je ku dňu razenia vyradený 
 
 1. **Strana HR (hotové, stav skúšok je hore):** protokol, príjem a prevod razení (`mod_22_KlientRazenia`, `mod_19_TerminalImport.PrevedRazeniaKlienta`), konfigurácia pre klienta, referenčný zapisovač a skúšobné súbory (`tools/klient_protokol.py`).
 2. **Klient (hotové, stav skúšok je hore):** `DochadzkaKlient.accdb` (okno s tlačidlami, identifikácia z AD, lokálny záznam a fronta, zápis `.rzn`), zostavovač `Instaluj-Klienta.ps1` a spúšťač `Spusti-Dochadzku.cmd`; zdroje, postup nasadenia a skúšobný postup sú v [`access/klient/`](../access/klient/README.md). Zamestnanecké počítače nič neinštalujú: správca raz zostaví `.accdb` a vloží ho do `klient\` na serveri, spúšťač si ho berie a aktualizuje.
-3. **Prehľad mesiaca a doladenie:** súbory s odpracovaným časom pre jednotlivých zamestnancov, upozornenia, príručka pre používateľov, snímač SKE a NFC.
+3. **Prehľad mesiaca (naprogramovaný) a doladenie:** upozornenia, príručka pre používateľov, snímač SKE a NFC.
 
 ## Skúška na kópii databázy (strana HR)
 

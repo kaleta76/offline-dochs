@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_07_Spustenie"
-'@Verzia 1.0.1
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -103,6 +103,7 @@ End Function
 Public Function PripravKlienta() As String
     Dim strChyba As String
     strChyba = kl_06_Okno.VytvorFormular()
+    If Len(strChyba) = 0 Then strChyba = kl_09_Mesiac.VytvorFormularMesiaca()
     If Len(strChyba) > 0 Then
         PripravKlienta = strChyba
         Exit Function

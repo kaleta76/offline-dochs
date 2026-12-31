@@ -16,6 +16,7 @@ Skupiny musia existovať, skript ich nevytvára ani nemení. V skupine HR majú 
   klient         čítať a spustiť                   čítať a spustiť   všetko
   spracovane     nič                               čítať a meniť     všetko
   chybne         nič                               čítať a meniť     všetko
+  mesiac         nič, každý len svoj podpriečinok  čítať a meniť     všetko          (Nastav-Moj-Mesiac.ps1)
 
 Do priečinka klient zapisuje len správca, lebo program z neho spúšťajú všetci zamestnanci. Ak má nové verzie klienta zverejňovať HR, pridajte
 -HRPublikuje.
@@ -41,7 +42,7 @@ $ErrorActionPreference = 'Stop'
 # modul SmbShare nemá slovenské texty a pri slovenskom prostredí sa nenačíta
 [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]'en-US'
 [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]'en-US'
-$PODPRIECINKY = 'prijem', 'konfiguracia', 'klient', 'spracovane', 'chybne'
+$PODPRIECINKY = 'prijem', 'konfiguracia', 'klient', 'spracovane', 'chybne', 'mesiac'
 $nezhody = 0
 
 function Chyba([string]$Text) { Write-Host "CHYBA: $Text" -ForegroundColor Red; exit 1 }
@@ -90,6 +91,7 @@ $vlastne = @{
     klient       = @((Pravidlo $sSys 'FullControl' $true), (Pravidlo $sAdm 'FullControl' $true), (Pravidlo $sHR $(if ($HRPublikuje) { 'Modify' } else { 'ReadAndExecute' }) $true), (Pravidlo $sZam 'ReadAndExecute' $true))
     spracovane   = @()
     chybne       = @()
+    mesiac       = @()
 }
 
 function SkontrolujPriecinok([string]$Cesta, $Ocakavane) {
@@ -187,5 +189,6 @@ Skontroluj
 if ($navrat) { Write-Host "Návrat pôvodných práv priečinka: $navrat" }
 if ($nezhody) { Write-Host "Nezhôd: $nezhody. Pošlite celý výpis." -ForegroundColor Yellow; exit 1 }
 Write-Host ''
+Write-Host 'Prehľady Môj mesiac v klientovi zapne Nastav-Moj-Mesiac.ps1, keď HR v Accesse nastaví tento priečinok.'
 Write-Host "Teraz skúsi práva zamestnanec a potom HR na svojom počítači: Skus-Prava-Dochadzky.ps1 -Cesta \\$env:COMPUTERNAME\$Zdielanie (HR pridá -SomHR$(if ($HRPublikuje) { ' -HRPublikuje' }))"
 exit 0

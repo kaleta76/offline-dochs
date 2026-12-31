@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_01_SystemInit"
-'@Verzia 2.10.3
+'@Verzia 2.11.0
 Option Compare Database
 Option Explicit
 
@@ -41,8 +41,17 @@ Public Function AutoExecStart() As Boolean
     ' Úvodné info okno aktívnej karty (napr. postup importu pri prázdnej databáze)
     Call mod_UI_Pomocnik.PomocnikPriStarte
 
+    ' Otvorená záloha: žiadny prenos ani zverejnenie
+    If mod_31_Zaloha.JeKopia() Then AutoExecStart = True: Exit Function
+
+    ' Záloha databázy: pred prvým dnešným zápisom (len ak je nastavený priečinok, inak raz za týždeň pripomienka)
+    Call mod_31_Zaloha.ZalohaPriStarte
+
     ' Čo prišlo z aplikácie a čo jej treba poslať (len ak je nastavený priečinok na prenos)
     Call mod_UI_Davky.DavkyPriStarte
+
+    ' Prehľady Môj mesiac pre klientov, ak ich dnes ešte nezverejnil denný prenos
+    Call mod_30_MojMesiac.DennePriStarte
 
     AutoExecStart = True
     Exit Function

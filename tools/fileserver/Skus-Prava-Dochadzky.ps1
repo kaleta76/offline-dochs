@@ -5,13 +5,16 @@ Vytvorí len malé súbory skuska-*.txt. Zamestnanec ich zmazať nemôže (to je
 
   .\Skus-Prava-Dochadzky.ps1 -Cesta \\server\dochadzka              zamestnanec
   .\Skus-Prava-Dochadzky.ps1 -Cesta \\server\dochadzka -SomHR       HR, spustiť až po zamestnancovi (-HRPublikuje, ak bolo aj pri nastavení)
+  ... -Mesiac 9000001 -CudzieCislo 9000002                          zamestnanec 9000001 navyše skúsi Môj mesiac: svoj číta, cudzí nie
 
 Návratový kód: 0 všetko podľa návrhu, 1 nezhoda.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Cesta,
     [switch]$SomHR,
-    [switch]$HRPublikuje
+    [switch]$HRPublikuje,
+    [ValidatePattern('^[A-Za-z0-9]{1,20}$')][string]$Mesiac,
+    [ValidatePattern('^[A-Za-z0-9]{1,20}$')][string]$CudzieCislo
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -42,6 +45,17 @@ foreach ($d in 'konfiguracia', 'klient') {
     $g = Join-Path (Join-Path $Cesta $d) $moj
     Skus "${d}: čítať" $true { [IO.Directory]::GetFiles((Join-Path $Cesta $d)) }
     Skus "${d}: zapisovať" ($SomHR -and ($d -ne 'klient' -or $HRPublikuje)) { [IO.File]::WriteAllText($g, 'x'); [IO.File]::Delete($g) }
+}
+if (Test-Path -LiteralPath (Join-Path $Cesta 'mesiac')) { Skus 'mesiac: zoznam všetkých' $SomHR.IsPresent { [IO.Directory]::GetDirectories((Join-Path $Cesta 'mesiac')) } }
+if ($Mesiac) {
+    $m = Join-Path (Join-Path $Cesta 'mesiac') $Mesiac
+    Skus 'mesiac: čítať svoj priečinok' $true { [IO.Directory]::GetFiles($m) }
+    if (-not $SomHR) { Skus 'mesiac: zapisovať do svojho' $false { [IO.File]::WriteAllText((Join-Path $m $moj), 'x') } }
+}
+if ($CudzieCislo -and -not $SomHR) {
+    $m = Join-Path (Join-Path $Cesta 'mesiac') $CudzieCislo
+    Skus 'mesiac: pozrieť cudzí priečinok' $false { [IO.Directory]::GetFiles($m) }
+    Skus 'mesiac: čítať cudzí prehľad' $false { [IO.File]::ReadAllText((Join-Path $m 'mesiac.txt')) }
 }
 foreach ($d in 'spracovane', 'chybne') { Skus "${d}: čítať" $SomHR.IsPresent { [IO.Directory]::GetFiles((Join-Path $Cesta $d)) } }
 

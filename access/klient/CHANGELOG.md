@@ -1,5 +1,12 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.1.0
+
+- **Môj mesiac** (nový `kl_09_Mesiac`, tlačidlo nad zoznamom Dnes): aktuálny a predošlý mesiac po dňoch, odpracované, saldo, koľko zostáva odpracovať a dni, ktoré treba doriešiť s HR. Klient nič nepočíta, ukazuje prehľad, ktorý pripravila HR (od HR 2.36.0). Okno píše, po ktorý deň údaje sú. Pri nedostupnom serveri ukáže poslednú uloženú kópiu.
+- Každý číta len svoj priečinok na serveri, práva nastaví `tools/fileserver/Nastav-Moj-Mesiac.ps1`. Klient navyše neukáže súbor s iným osobným číslom.
+- Razenie, súbor razenia ani konfigurácia sa nemenia. So starším HR tlačidlo len oznámi, že prehľad ešte nie je.
+- **Neoverené v Accesse.**
+
 ## Balík 1.0.9
 
 - **Fronta** (`kl_03_Fronta` 1.0.1): razenie, ktoré má na serveri nedopísaný súbor z predošlého pokusu, už nezdrží ostatné. Samo čaká, kým HR nedopísaný súbor pri príjme nepresunie.

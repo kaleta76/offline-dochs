@@ -14,6 +14,7 @@ Razíte v programe **Dochádzka** (odkaz na ploche). Otvorí sa okno; stačí kl
 
 - Hore vaše osobné číslo a stav dňa („V práci od 07:31“, „Mimo práce od 15:36“, „Prerušenie: Lekár od 13:15“).
 - „**Dnes**“: vaše razenia z dnešného dňa (najnovšie hore) a pri každom, či je **odoslané**, alebo **čaká na odoslanie**.
+- „**Môj mesiac**“: prehľad po dňoch, ktorý pripravuje HR (odpracované, saldo, koľko ešte zostáva odpracovať). Dnešok v ňom ešte nie je. Dni označené `!` treba doriešiť s HR.
 - Dolu „Čaká na odoslanie: N“.
 
 ## Čo znamená „čaká na odoslanie“

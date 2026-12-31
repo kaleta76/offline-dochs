@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.0.4
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -395,6 +395,21 @@ Private Sub TestOkna()
     Call Zaznam(Right$(kl_06_Okno.RiadokDnes("14:36", "Odchod", False), 17) = "čaká na odoslanie", "riadok Dnes: čaká")
 End Sub
 
+' Prehľad mesiaca (kl_09_Mesiac): rozbor súboru od HR a texty okna.
+Private Sub TestMesiaca()
+    Dim s As String, strNadpis As String, strSucet As String, strDni As String
+    Call Pis("--- môj mesiac")
+    s = "DOCHSMESIAC;1" & vbCrLf & "oc=9000001" & vbCrLf & "vytvorene=2027-01-05T07:31:10" & vbCrLf & _
+        "mesiac=2027-01;OTVORENY;2027-01-04;9450;450;480;30;8970;0" & vbCrLf & "den=2027-01-04;450;480;30;0;HR;7:00-15:30" & vbCrLf & _
+        "mesiac=2026-12;UZAVRETY;2026-12-31;9450;9450;9400;-50;50;0" & vbCrLf & "#END" & vbCrLf & vbCrLf
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(s, "9000001") = 2, "súbor od HR s dvomi mesiacmi")
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(s, "1") = -1, "súbor iného zamestnanca sa neukáže")
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(Replace(s, "#END", ""), "9000001") = -1, "nedopísaný súbor sa neukáže")
+    Call Zaznam(kl_09_Mesiac.MesiacPreOkno(s, 0, strNadpis, strSucet, strDni) And strNadpis = "Január 2027" And InStr(strSucet, "saldo +0:30") > 0 And InStr(strDni, "opravila HR") > 0, "texty otvoreného mesiaca")
+    Call Zaznam(kl_09_Mesiac.MesiacPreOkno(s, 1, strNadpis, strSucet, strDni) And InStr(strNadpis, "uzavretý") > 0 And InStr(strSucet, "saldo -0:50") > 0, "texty uzavretého mesiaca")
+    Call Zaznam(Not kl_09_Mesiac.MesiacPreOkno(s, 2, strNadpis, strSucet, strDni), "mesiac, ktorý v súbore nie je")
+End Sub
+
 '===============================================================================
 ' Hlavný vstup. Vráti počet ZLE.
 '===============================================================================
@@ -410,6 +425,7 @@ Public Function SamoTestKlienta() As Long
     Call TestKonfigu
     Call TestStavuDna
     Call TestOkna
+    Call TestMesiaca
     Call TestProstredia
 Koniec:
     Call Pis("SÚHRN: OK " & mOk & ", ZLE " & mZle)

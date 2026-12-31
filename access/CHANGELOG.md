@@ -1,5 +1,12 @@
 # Dochádzka – zmeny
 
+## Balík 2.36.0
+**Automatická záloha databázy a prehľad Môj mesiac pre zamestnancov s klientom v Accesse.**
+- **Záloha** (nový `mod_31_Zaloha`, karta 8, Záloha databázy): kópia pri prvom otvorení v daný deň a pred uzávierkou. Kópia sa otvorí a porovná s databázou, až potom platí. Ostávajú kópie za 30 dní a posledná z každého mesiaca za 13 mesiacov. Kým nie je nastavená, Access to raz za týždeň pripomenie. Kópia nie je zašifrovaná: priečinok smie čítať len HR, OneDrive Access odmietne.
+- **Môj mesiac** (nový `mod_30_MojMesiac`, klient 1.1.0): HR pre každého zapíše prehľad aktuálneho a predošlého mesiaca, po príjme razení, po úprave dňa, po uzávierke a otvorení mesiaca. Čísla sú z rovnakého výpočtu ako výkaz. Zapne ho správca servera skriptom `tools/fileserver/Nastav-Moj-Mesiac.ps1`; bez neho sa nič nezverejní.
+- **Denný prenos aj bez aplikácie:** keď sa používa len klient v Accesse, Access sa pri prvom otvorení v daný deň spýta na prevzatie razení z klientov.
+- Výpočet, uzávierka ani obsah dávky sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.35.1
 **Poškodená dávka už nezastaví prenos** (nálezy zo skúšky 2.35.0).
 - Súbor, ktorý sa cestou poškodil alebo zmenil, sa odloží do `prijate\nepouzite` a spracujú sa ďalšie. Súbor, ktorý sa zatiaľ nedá otvoriť (chýba kľúč, je pre iný kľúč), ostane na mieste a ďalšie tiež nezdrží.

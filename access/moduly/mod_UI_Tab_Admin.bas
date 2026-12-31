@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Admin"
-'@Verzia 2.8.0
+'@Verzia 2.9.0
 Option Compare Database
 Option Explicit
 
@@ -67,7 +67,7 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
 
     ' --- 2. SEKCIA: ČISTENIE A ÚDRŽBA DATABÁZY (PREVÁDZKA) ---
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 3150, 9500, 300)
-    ctl.Caption = "2. Čistenie pomocných výpočtových tabuliek"
+    ctl.Caption = "2. Čistenie pomocných výpočtových tabuliek a záloha databázy"
     ctl.FontBold = True: ctl.ForeColor = RGB(15, 30, 90)
 
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 3500, 9500, 500)
@@ -79,6 +79,13 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.Caption = "VYMAZAŤ POMOCNÉ TABUĽKY"
     btn.FontBold = True: btn.ForeColor = RGB(180, 0, 0)
     btn.OnClick = "=SpustiVymazPomocnychUI()"
+
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 5200, 4000, 4800, 500)
+    btn.Name = "btnZalohaDatabazy"
+    btn.Caption = "ZÁLOHA DATABÁZY"
+    btn.FontBold = True: btn.ForeColor = RGB(0, 100, 0)
+    btn.ControlTipText = "Nastaví priečinok na denné zálohy, urobí zálohu teraz a ukáže, kedy bola posledná."
+    btn.OnClick = "=NastavZalohuUI()"
 
     ' --- 3. SEKCIA: SPRAVOVANIE STAVU A VÝVOJÁRSKY PANEL ---
     Set ctl = CreateControl(strFrmName, acLabel, acDetail, strPageName, "", 500, 4700, 9500, 300)

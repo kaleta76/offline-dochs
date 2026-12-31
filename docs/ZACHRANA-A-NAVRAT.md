@@ -15,10 +15,10 @@ Kapitoly „Bezpečný bod“, „Kód“ a „Databáza (Lovable Cloud)“ sú 
 
 ## Databáza HR (Access)
 
-Od HR 2.36.0 si databáza robí zálohu sama (karta 8, Záloha databázy): raz denne a pred uzávierkou, do priečinka, ktorý smie čítať len HR a správca. **Obnova v skutočnom Accesse ešte nebola vyskúšaná.**
+Od HR 2.36.0 si databáza robí zálohu sama (karta 8, Záloha databázy): raz denne a pred uzávierkou, do priečinka, ktorý smie čítať len HR a správca. Obnova bola v skutočnom Accesse vyskúšaná 31. 12. 2026.
 
 1. Všetci v HR zatvoria Access. Poškodený súbor nemažte, len ho premenujte.
-2. Najnovšiu dobrú kópiu `dochadzka_RRRRMMDD-HHMMSS_….accdb` skopírujte na pôvodné miesto pod pôvodný názov. Priamo v zálohe nepracujte, Access na to pri otvorení upozorní.
+2. Najnovšiu dobrú kópiu `dochadzka_RRRRMMDD-HHMMSS_….accdb` skopírujte na pôvodné miesto pod pôvodný názov. Priamo v zálohe nepracujte. Access na to upozorní, len ak je priečinok záloh dôveryhodný; inak ukáže anglické „active content … is blocked“. Vtedy súbor zatvorte a otvorte až skopírovaný na pôvodnom mieste.
 3. Otvorte databázu. Razenia z klienta prijaté po zálohe v nej chýbajú: súbory vráťte z `spracovane\RRRR-MM` do `prijem` a prevezmite ich znova. Tie, ktoré v databáze sú, sa nezdvoja; ostatné môžu byť neoverené a HR ich potvrdí.
 4. Ručné opravy, uzávierky a príkazy po zálohe treba zadať znova.
 5. Pri prenose dávkami Access pri ďalšej dávke zistí obnovu a vypýta si nové číslovanie. V aplikácii potom potvrďte nové označenie HR a vytvorte novú dávku.

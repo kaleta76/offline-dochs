@@ -21,6 +21,19 @@ End Function
 Private Function Datum(s As String) As Date
 Datum = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Right$(s, 2)))
 End Function
+Public Function TDatum(s As Variant) As String
+Dim d As Date
+If DatumZTextu(s, d) Then TDatum = Year(d) & "-" & Month(d) & "-" & Day(d)
+End Function
+Public Function TCislo(a As Long, b As Long, c As Long, d As Long) As String
+TCislo = CisloZBajtov(a, b, c, d)
+End Function
+Public Function TChybaCisla(s As String) As Long
+TChybaCisla = Len(ChybaCisla(s))
+End Function
+Public Function THole(s As String) As String
+THole = HoleCislo(s)
+End Function
 Public Function TLogin(s As String) As String
 TLogin = CistyLogin(s) & "|" & IIf(JePlatnyLogin(CistyLogin(s)), "A", "N")
 End Function
@@ -29,7 +42,9 @@ End Function
 
 def zdroj():
     m15 = tn.modul("mod_15_Zamestnanci")
-    return "Option VBASupport 1\n" + tn.cast(tn.modul("mod_08_UdalostiDna"), "Function", "JeDenZamestnania") + \
+    m32 = tn.modul("mod_32_CislaAplikacie")
+    return "Option VBASupport 1\n" + tn.cast(tn.modul("mod_00_Common"), "Function", "DatumZTextu") + "".join(tn.cast(m32, "Function", n) for n in ("HoleCislo", "ChybaCisla", "CisloZBajtov")) + \
+        tn.cast(tn.modul("mod_08_UdalostiDna"), "Function", "JeDenZamestnania") + \
         "".join(tn.cast(m15, "Function", n) for n in ("CistyLogin", "JePlatnyLogin")) + VOLANIA
 
 
@@ -72,6 +87,31 @@ class Nastup(unittest.TestCase):
     def test_prihlasovacie_meno(self):
         for s, v in (("jan.novak", "jan.novak|A"), (" FIRMA\\jan.novak ", "jan.novak|A"), ("jan.novak@firma.sk", "jan.novak|A"), ("Ján Novák", "Ján Novák|N"), ("", "|N")):
             self.assertEqual(self.volaj("TLogin", s), v)
+
+    def test_datum_nezavisi_od_windows(self):
+        for s in ("4.1.2027", "4. 1. 2027", "04.01.2027", " 4/1/2027 ", "2027-01-04", "4.\u00a01.\u00a02027"):
+            self.assertEqual(self.volaj("TDatum", s), "2027-1-4", s)
+        self.assertEqual(self.volaj("TDatum", "29.2.2028"), "2028-2-29")
+        for s in ("", "4.1.", "4.1.27", "31.4.2027", "29.2.2027", "1.13.2027", "0.1.2027", "4,1,2027", "x.1.2027", "4.1.2027 7:00", "2027-1", "-1.1.2027"):
+            self.assertEqual(self.volaj("TDatum", s), "", s)
+
+    def test_cisla_pre_aplikaciu(self):
+        self.assertEqual(self.volaj("TCislo", 0, 0, 0, 0), "10000000")
+        self.assertEqual(self.volaj("TCislo", 5, 0x5D, 0x4A, 0x7F), "99999999")
+        self.assertEqual(self.volaj("TCislo", 5, 0x5D, 0x4A, 0x80), "")
+        self.assertEqual(self.volaj("TCislo", 255, 255, 255, 255), "")
+        self.assertEqual(self.volaj("TCislo", 8 + 1, 2, 3, 4), str(10000000 + 0x01020304))
+        for s, v in (("1234567", True), ("12345678", True), ("00123456", True), ("123456", False), ("123456789", False), ("12a45678", False), ("", False)):
+            self.assertEqual(self.volaj("TChybaCisla", s) == 0, v, s)
+        self.assertEqual((self.volaj("THole", "00123456"), self.volaj("THole", "0")), ("123456", "0"))
+
+    def test_skutocne_cislo_neodide(self):
+        # každý súbor pre aplikáciu berie číslo z jedného miesta
+        for m in ("mod_20_KonfiguraciaExport", "mod_27_UdajePreAplikaciu"):
+            t = tn.modul(m)
+            self.assertIn("mod_32_CislaAplikacie.CisloPreAplikaciu(dicMapa, strOC)", t)
+            self.assertNotIn("Else strPN = strOC", t)
+        self.assertIn("mod_32_CislaAplikacie.JeNahradne()", tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "NajdiOsobneCislo"))
 
     def test_vypocet_pouziva_nastup(self):
         m8, m15 = tn.modul("mod_08_UdalostiDna"), tn.modul("mod_15_Zamestnanci")

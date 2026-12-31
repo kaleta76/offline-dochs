@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_06_AdminTools"
-'@Verzia 2.7.0
+'@Verzia 2.7.1
 Option Compare Database
 Option Explicit
 
@@ -374,6 +374,7 @@ Public Sub ExportujLovableKonfiguraciu(Optional ByVal dtOd As Variant = Null, Op
                                         Optional ByVal strOsobneCisla As String = "", Optional ByVal CestaExportFolder As String = "")
     On Error GoTo Err_Handler
     Dim dStart As Date, dEnd As Date
+    If Not mod_UI_CislaAplikacie.PredOdoslanim() Then Exit Sub
     If IsDate(dtOd) Then dStart = CDate(dtOd) Else dStart = DateSerial(Year(Date), Month(Date) - 1, 1)
     If IsDate(dtDo) Then dEnd = CDate(dtDo) Else dEnd = DateSerial(Year(Date), Month(Date), 0)
 
@@ -389,6 +390,12 @@ Public Sub ExportujLovableKonfiguraciu(Optional ByVal dtOd As Variant = Null, Op
     If Len(jsonConfig) = 0 Then jsonConfig = mod_12_TerminalPriprava.GenerujKonfiguraciuJSON(iRok)
 
     mod_00_Common.UlozUTF8Sustor outFolder & "dochs_config.json", jsonConfig
+
+    ' vzorka nesie razenia pod skutočnými osobnými číslami
+    If mod_32_CislaAplikacie.JeNahradne() Then
+        MsgBox "Uložené: " & outFolder & "dochs_config.json" & vbCrLf & vbCrLf & "Testovacia vzorka sa nevytvorila, lebo obsahuje skutočné osobné čísla a aplikácia používa náhradné.", vbInformation, "Export"
+        Exit Sub
+    End If
 
     Dim jsonTest As String
     jsonTest = "{" & vbCrLf & "  ""description"": ""Testovacia vzorka pípnutí, vypočítaných dní a sumárov pre validáciu v Lovable Cloud.""," & vbCrLf & GenerujSekciuTestData(db, dStart, dEnd, strOsobneCisla) & vbCrLf & "}"

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_27_UdajePreAplikaciu"
-'@Verzia 1.3.0
+'@Verzia 1.3.1
 Option Compare Database
 Option Explicit
 
@@ -108,8 +108,10 @@ Private Function OsobyAplikacie(ByRef db As DAO.Database) As Object
     Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo FROM TerminalInbox WHERE OsobneCislo Is Not Null;", dbOpenSnapshot)
     Do While Not rs.EOF
         strOC = Trim$(CStr(rs!OsobneCislo))
-        If dicMapa.Exists(strOC) Then strPN = CStr(dicMapa(strOC)) Else strPN = strOC
-        If Not mod_20_KonfiguraciaExport.PlatneOC(strPN) Then
+        strPN = mod_32_CislaAplikacie.CisloPreAplikaciu(dicMapa, strOC)
+        If Len(strPN) = 0 And Len(strOC) > 0 Then
+            Call Vynechane("zamestnanec " & strOC & " nemá číslo pre aplikáciu (karta 7, Čísla pre aplikáciu)")
+        ElseIf Not mod_20_KonfiguraciaExport.PlatneOC(strPN) Then
             If Len(strOC) > 0 Then Call Vynechane("zamestnanec " & strOC & " (osobné číslo smie mať len písmená a číslice, najviac 20 znakov)")
         ElseIf dicPN.Exists(strPN) Then
             Call Vynechane("zamestnanci " & CStr(dicPN(strPN)) & " a " & strOC & " majú v aplikácii rovnaké číslo")

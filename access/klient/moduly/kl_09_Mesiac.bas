@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_09_Mesiac"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -15,6 +15,7 @@ Option Explicit
 ' - MesiacOtvor(), MesiacPrepni(), MesiacObnov(), MesiacZavri() : Udalosti tlačidiel.
 ' - PocetMesiacov(text, oc)                  : ČISTÁ: počet mesiacov v súbore; -1 = súbor sa nedá použiť alebo patrí inému.
 ' - MesiacPreOkno(text, i, nadpis, sucet, dni) : ČISTÁ: texty okna pre i-ty mesiac (od 0); False = taký mesiac v súbore nie je.
+' - ZalomText(text, šírka, odsadenie)       : ČISTÁ: dlhý deň na viac riadkov.
 ' - TextPriznakov(priznaky), HM(min), HMZ(min), DenText(datum) : ČISTÉ texty.
 '===============================================================================
 
@@ -133,6 +134,22 @@ Private Function Cislo(ByVal s As String) As Long
     If JeCeleCislo(s) Then Cislo = CLng(s)
 End Function
 
+' Dlhý deň rozdelí na riadky a pokračovanie odsadí pod stĺpec Priebeh dňa
+Public Function ZalomText(ByVal s As String, ByVal lSirka As Long, ByVal lOdsad As Long) As String
+    Dim l As Long
+    Do While Len(s) > lSirka
+        l = InStrRev(Left$(s, lSirka + 1), " ")
+        If l < 2 Then l = lSirka + 1
+        ZalomText = ZalomText & RTrim$(Left$(s, l - 1)) & vbCrLf & Space$(lOdsad)
+        s = LTrim$(Mid$(s, l))
+    Loop
+    ZalomText = ZalomText & s
+End Function
+
+Private Function JePoslednyDen(ByVal strDatum As String) As Boolean
+    JePoslednyDen = (Month(DateSerial(CInt(Mid$(strDatum, 1, 4)), CInt(Mid$(strDatum, 6, 2)), CInt(Mid$(strDatum, 9, 2)) + 1)) <> CInt(Mid$(strDatum, 6, 2)))
+End Function
+
 Public Function MesiacPreOkno(ByVal strText As String, ByVal lIdx As Long, ByRef strNadpis As String, ByRef strSucet As String, ByRef strDni As String) As Boolean
     Dim a() As String, p() As String, i As Long, k As Long, s As String, z As String, bUz As Boolean, nProb As Long, strT As String, strP As String
     strNadpis = "": strSucet = "": strDni = ""
@@ -153,12 +170,19 @@ Public Function MesiacPreOkno(ByVal strText As String, ByVal lIdx As Long, ByRef
                 If bUz Then
                     strSucet = "Fond " & HM(Cislo(p(3))) & ", odpracované " & HM(Cislo(p(5))) & ", saldo " & HMZ(Cislo(p(6))) & "."
                 ElseIf JeDatum(p(2)) Then
-                    strSucet = "Po deň " & CLng(Mid$(p(2), 9, 2)) & ". " & CLng(Mid$(p(2), 6, 2)) & ".: odpracované " & HM(Cislo(p(5))) & " z " & HM(Cislo(p(4))) & ", saldo " & HMZ(Cislo(p(6))) & "." & vbCrLf & _
-                               "Fond mesiaca " & HM(Cislo(p(3))) & ", do konca mesiaca zostáva odpracovať " & HM(Cislo(p(7))) & "."
+                    strSucet = "Po deň " & CLng(Mid$(p(2), 9, 2)) & ". " & CLng(Mid$(p(2), 6, 2)) & ".: odpracované " & HM(Cislo(p(5))) & " z " & HM(Cislo(p(4))) & ", saldo " & HMZ(Cislo(p(6))) & "." & vbCrLf & "Fond mesiaca " & HM(Cislo(p(3)))
+                    If Not JePoslednyDen(p(2)) Then
+                        strSucet = strSucet & ", do konca mesiaca zostáva odpracovať " & HM(Cislo(p(7))) & "."
+                    ElseIf Cislo(p(7)) > 0 Then
+                        strSucet = strSucet & ", chýba " & HM(Cislo(p(7))) & "."
+                    Else
+                        strSucet = strSucet & "."
+                    End If
                 Else
                     strSucet = "Za tento mesiac ešte nie sú údaje." & vbCrLf & "Fond mesiaca " & HM(Cislo(p(3))) & ", zostáva odpracovať " & HM(Cislo(p(7))) & "."
                 End If
                 If Cislo(p(8)) > 0 Then strSucet = strSucet & " Nadčas s príkazom " & HM(Cislo(p(8))) & "."
+                If UBound(p) >= 9 Then If Cislo(p(9)) > 0 Then strSucet = strSucet & " Z neho na chýbajúci fond " & HM(Cislo(p(9))) & "."
             End If
         ElseIf k = lIdx Then
             s = Hodnota(a(i), "den")
@@ -171,7 +195,7 @@ Public Function MesiacPreOkno(ByVal strText As String, ByVal lIdx As Long, ByRef
                         If Cislo(p(4)) > 0 Then strT = strT & IIf(Len(strT) > 0, ", ", "") & "nadčas " & HM(Cislo(p(4)))
                         If Len(strP) > 0 Then strT = strP & IIf(Len(strT) > 0, " | ", "") & strT
                         If JeProblem(p(5)) Then nProb = nProb + 1
-                        z = IIf(JeProblem(p(5)), "!", " ") & " " & DenText(p(0)) & Right$("       " & HM(Cislo(p(2))), 7) & Right$("        " & HMZ(Cislo(p(3))), 8) & "   " & strT
+                        z = IIf(JeProblem(p(5)), "!", " ") & " " & DenText(p(0)) & Right$("       " & HM(Cislo(p(2))), 7) & Right$("        " & HMZ(Cislo(p(3))), 8) & "   " & ZalomText(strT, 68, 30)
                         strDni = strDni & IIf(Len(strDni) > 0, vbCrLf, "") & z
                     End If
                 End If
@@ -351,6 +375,8 @@ Public Function MesiacOtvor() As Boolean
     On Error GoTo Chyba
     mIdx = 0
     DoCmd.OpenForm FRM_MESIAC
+    ' kurzor v zozname by celý text označil a zle by sa čítal
+    Forms(FRM_MESIAC).Controls("btnZavri").SetFocus
     MesiacOtvor = MesiacObnov()
     Exit Function
 Chyba:

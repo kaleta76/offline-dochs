@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.6.0
+'@Verzia 1.6.1
 Option Compare Database
 Option Explicit
 
@@ -122,6 +122,7 @@ End Sub
 ' Vytvorí dávku so všetkým, čo sa zmenilo, a uloží ju na odoslanie; na nič sa nepýta okrem čísla po obnove zo zálohy
 Private Function PosliZmeny() As Boolean
     Dim l As Long, strCesta As String
+    If Not mod_UI_CislaAplikacie.PredOdoslanim() Then Exit Function
     If Not NoveCislovanieUI() Then Exit Function
     DoCmd.Hourglass True
     l = mod_28_Davky.ZmenenyOdMesiaca()
@@ -543,6 +544,7 @@ End Function
 
 Private Function VytvorUI() As Boolean
     Dim strV As String, l As Long, bNast As Boolean, strCesta As String, odp As VbMsgBoxResult
+    If Not mod_UI_CislaAplikacie.PredOdoslanim() Then Exit Function
     If Not NoveCislovanieUI() Then Exit Function
     l = mod_28_Davky.ZmenenyOdMesiaca()
     strV = Trim$(InputBox("Od ktorého mesiaca má dávka niesť údaje?" & vbCrLf & vbCrLf & "Predvyplnený je najstarší mesiac, ktorý sa od poslednej spracovanej dávky zmenil. Skorší mesiac neškodí.", NADPIS, _

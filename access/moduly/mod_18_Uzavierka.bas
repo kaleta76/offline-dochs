@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_18_Uzavierka"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -1102,7 +1102,7 @@ Chyba:
 End Function
 
 '-------------------------------------------------------------------------------
-' SQL zoznamu zamestnancov mesiaca so stavom uzávierky (okno Uzávierka mesiaca): zamestnanci s razeniami v mesiaci
+' SQL zoznamu zamestnancov mesiaca so stavom uzávierky (okno Uzávierka mesiaca): zamestnanci s razeniami v mesiaci alebo s vytvorenou zostavou (kto celý mesiac nerazil)
 ' alebo s uzavretým mesiacom. Stĺpce: OsobneCislo, Meno, Stav, Zostava, Uzavrel.
 '-------------------------------------------------------------------------------
 Public Function SqlZoznamUzavierky(ByVal iRok As Long, ByVal iMes As Long) As String
@@ -1116,7 +1116,8 @@ Public Function SqlZoznamUzavierky(ByVal iRok As Long, ByVal iMes As Long) As St
         "FROM Zamestnanci AS Z " & _
         "WHERE Z.OsobneCislo IS NOT NULL AND (" & _
         "Z.OsobneCislo IN (SELECT OsobneCislo FROM " & TBL & " WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND Stav = '" & UZ_UZAVRETY & "') OR " & _
-        "(Z.OsobneCislo IN (SELECT OsobneCislo FROM DochadzkaImport WHERE Datum >= " & dOd & " AND Datum < " & dDo & ") AND " & _
+        "((Z.OsobneCislo IN (SELECT OsobneCislo FROM DochadzkaImport WHERE Datum >= " & dOd & " AND Datum < " & dDo & ") OR " & _
+        "Z.OsobneCislo IN (SELECT OsobneCislo FROM " & TBL & " WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND ZostavaDna Is Not Null)) AND " & _
         mod_15_Zamestnanci.SqlAktivny("Z", DateSerial(iRok, iMes, 1)) & ")) " & _
         "ORDER BY Z.OsobneCislo;"
 End Function

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_31_Zaloha"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -185,7 +185,12 @@ Public Function Zalohuj(ByVal strDruh As String) As String
     DoCmd.Hourglass False
     Exit Function
 Chyba:
-    Zalohuj = "Záloha sa nepodarila: " & Err.Description
+    Select Case Err.Number
+        Case 70, 75: Zalohuj = "Záloha sa nepodarila: databázu má niekto otvorenú výhradne, alebo do priečinka " & strP & " nemáte právo zapisovať."
+        Case 76: Zalohuj = "Záloha sa nepodarila: priečinok " & strP & " nie je dostupný."
+        Case 61: Zalohuj = "Záloha sa nepodarila: v priečinku " & strP & " nie je miesto."
+        Case Else: Zalohuj = "Záloha sa nepodarila: " & Err.Description
+    End Select
     On Error Resume Next
     SysCmd acSysCmdClearStatus
     DoCmd.Hourglass False

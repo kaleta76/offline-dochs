@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_15_Zamestnanci"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -398,7 +398,7 @@ End Function
 '-------------------------------------------------------------------------------
 Public Function UlozZamestnanca(ByVal d As Object, ByVal bNovy As Boolean) As String
     On Error GoTo Chyba
-    Dim rs As DAO.Recordset, strOC As String, lU As Long, strMeno As String, strPr As String, strZ As String, strLogin As String, v As Variant
+    Dim rs As DAO.Recordset, strOC As String, lU As Long, strMeno As String, strPr As String, strZ As String, strLogin As String, v As Variant, dD As Date
 
     strOC = Trim$(CStr(Nz(d("OC"), "")))
     If Len(strOC) = 0 Then UlozZamestnanca = "Zadajte osobné číslo.": Exit Function
@@ -406,10 +406,12 @@ Public Function UlozZamestnanca(ByVal d As Object, ByVal bNovy As Boolean) As St
     lU = CLng(Val(Nz(d("Uvazok"), 100)))
     If lU < 1 Or lU > 200 Then UlozZamestnanca = "Úväzok zadajte v percentách (1 až 200), napr. 100 alebo 50.": Exit Function
     If CBool(d("Vyradeny")) Then
-        If Not IsDate(d("VyradenyOd")) Then UlozZamestnanca = "Pri vyradení zadajte dátum, od ktorého je zamestnanec vyradený.": Exit Function
+        If Not mod_00_Common.DatumZTextu(d("VyradenyOd"), dD) Then UlozZamestnanca = "Pri vyradení zadajte dátum, od ktorého je zamestnanec vyradený.": Exit Function
+        d("VyradenyOd") = dD
     End If
     If Len(d("PracujeOd")) > 0 Then
-        If Not IsDate(d("PracujeOd")) Then UlozZamestnanca = "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.": Exit Function
+        If Not mod_00_Common.DatumZTextu(d("PracujeOd"), dD) Then UlozZamestnanca = "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.": Exit Function
+        d("PracujeOd") = dD
         If CBool(d("Vyradeny")) Then
             If CDate(d("VyradenyOd")) <= CDate(d("PracujeOd")) Then UlozZamestnanca = "Deň nástupu musí byť pred vyradením. Pri opätovnom nástupe zrušte zaškrtnutie Vyradený.": Exit Function
         End If

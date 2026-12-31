@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.13
+'@Verzia 1.6.14
 Option Compare Database
 Option Explicit
 
@@ -317,8 +317,9 @@ Private Sub SeedExport()
     Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca."
     Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR, razenia z klienta v Accesse a dni s príkazom na nadčas, aby ich zamestnanci videli v Môj mesiac."
     Riadok "POZOR", "Súbor údajov", "Po zadaní alebo zrušení príkazu na nadčas vytvorte súbor znova. Nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
-    Riadok "MOZNOST", "Prenos dávkami", "Tlačidlo Prenos dávkami prijme jeden súbor z aplikácie so všetkými razeniami a vytvorí jeden súbor pre ňu. Každá strana potvrdí, čo prevzala, a upozorní na dávku bez potvrdenia. Po konci mesiaca príde záverečná dávka; bez nej si uzávierka vyžiada dôvod. Zapne sa prijatím prvej dávky. Súbory obsahujú osobné čísla a dni PN, po prenose ich zmažte."
+    Riadok "MOZNOST", "Prenos dávkami", "Tlačidlo Prenos dávkami prijme jeden súbor z aplikácie so všetkými razeniami a vytvorí jeden súbor pre ňu. Každá strana potvrdí, čo prevzala, a upozorní na dávku bez potvrdenia. Po konci mesiaca príde záverečná dávka; bez nej si uzávierka vyžiada dôvod. Zapne sa prijatím prvej dávky. Súbory obsahujú čísla zamestnancov a dni PN, po prenose ich zmažte."
     Riadok "MOZNOST", "Prenos bez hľadania súborov", "Prenos dávkami, voľba 7: vyberte raz priečinok na prenos. Pri prvom otvorení v daný deň sa Access spýta raz a preberie razenia z klientov aj údaje z aplikácie, svoje jej pošle. Po uzávierke ponúkne poslať ju. Vybavené súbory zmaže. Nepoužiteľnú dávku odloží do podpriečinka nepouzite."
+    Riadok "MOZNOST", "Čísla pre aplikáciu", "Tlačidlo Čísla pre aplikáciu pridelí zamestnancom náhradné čísla, ktorými sa v aplikácii prihlasujú. Skutočné osobné čísla potom z databázy neodídu, prevod ostane len tu. Číslo, ktoré už aplikácia používa, zadajte ručne. Vytlačený zoznam s menami je dôverný. Nového zamestnanca bez čísla Access do aplikácie nepošle."
     Riadok "MOZNOST", "Šifrovanie dávok", "Prenos dávkami, voľba 6. Zašifrovanú dávku otvorí len druhá strana, preto smie ísť aj cez OneDrive. Najprv načítajte kľúč aplikácie, potom uložte svoj kľúč pre správcu; odtlačky porovnajte osobne alebo telefónom. Kľúč máte vo svojom účte Windows na tomto počítači. Na inom počítači si vytvorte nový."
     Riadok "POZOR", "Komunikácia s terminálom", "Priama komunikácia s terminálom zatiaľ nie je zapnutá. Pripravený je prenos súborom a front TerminalInbox. Karty 1 až 6 fungujú aj bez terminálu."
     Riadok "DALEJ", "Čo potom", "Po spracovaní pípnutí sa vráťte ku karte 3 Kontrola a automatické opravy."

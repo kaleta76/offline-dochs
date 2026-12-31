@@ -351,7 +351,7 @@ export function ApprovalSettings({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold uppercase tracking-widest">
-                Záložné rozhodnutia správcu
+                Záložné rozhodnutia a vlastné žiadosti
               </h3>
               <select
                 className="h-9 rounded-sm border border-input bg-background px-2 text-sm"
@@ -364,7 +364,8 @@ export function ApprovalSettings({
               </select>
             </div>
             <p className="text-sm text-muted-foreground">
-              Rozhodnutia, ktoré správca urobil ako záloha namiesto vedúceho alebo zástupcu. Hodí sa
+              Rozhodnutia, ktoré správca urobil ako záloha namiesto vedúceho alebo zástupcu, a
+              vlastné žiadosti, ktoré si vybavil zástupca vedúceho, čo neeviduje dochádzku. Hodí sa
               prejsť ich pred mesačným prenosom do HR Accessu. Zoznam má len identifikátory
               zamestnancov (osobné čísla), nie dôvody.
             </p>
@@ -375,7 +376,7 @@ export function ApprovalSettings({
               </p>
             )}
             {exceptions.kind === "ready" && exceptions.rows.length === 0 && (
-              <p className="text-sm">Žiadne záložné rozhodnutia v tomto období.</p>
+              <p className="text-sm">Žiadne také rozhodnutia v tomto období.</p>
             )}
             {exceptions.kind === "ready" && exceptions.rows.length > 0 && (
               <div className="overflow-x-auto">

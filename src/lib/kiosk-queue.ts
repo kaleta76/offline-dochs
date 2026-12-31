@@ -14,19 +14,22 @@
 // pozri kiosk-offline-pin.ts); čitateľný PIN sa nikdy neukladá. Platia pre ne tie isté pravidlá, plus:
 //   5. Server vždy odpovie `accepted` (neprezradí, či PIN sedel); zlé PIN-y a nepovolené razenia zapíše ako nepotvrdené
 //      a zamestnanec ich po prihlásení doplní ako zabudnuté razenie.
-//   6. `throttled` (kiosk mal veľa zlých PIN-ov) položku odloží: ostáva čakať, ale neblokuje razenia za ňou.
+//   6. `throttled` (kiosk mal veľa zlých PIN-ov) položku odloží: ostáva čakať, ale neblokuje razenia za ňou. Rovnako, keď PIN-y
+//      nemá kto overiť (`unavailable`, chyba serverovej funkcie): ďalšie PIN-y počkajú, razenia kartou idú inou cestou a pošlú sa.
 //   7. Najviac OFFLINE_PIN_MAX_QUEUE čakajúcich PIN-ov; viac sa nepríjme (obmedzuje hádanie naslepo).
 
 import { backoffDelay } from "./offline-queue";
 import {
   KIOSK_PUNCH_FINAL_RESULTS,
   kioskPunch,
+  kioskQueueReport,
   type KioskCall,
   type KioskCallError,
   type KioskPunchInput,
   type KioskPunchOutcome,
   type KioskPunchRejection,
 } from "./kiosk-api";
+import { trustedNow } from "./kiosk-clock";
 import { QUEUE_STORE, withStore } from "./kiosk-db";
 import { OFFLINE_PIN_MAX_QUEUE, SEALED_RE, type OfflinePinOutcome } from "./kiosk-offline-pin";
 import { sendKioskPin, type KioskPinSender } from "./kiosk-pin-send";
@@ -101,7 +104,7 @@ export interface EnqueueInput {
  */
 export async function enqueueKioskPunch(
   input: EnqueueInput,
-  now: Date = new Date(),
+  now: Date = trustedNow(),
   uuid: () => string = () => crypto.randomUUID(),
 ): Promise<KioskQueuedPunch> {
   if (!FP.test(input.fp)) throw new Error("Odtlačok karty má neplatný tvar.");
@@ -138,7 +141,7 @@ export interface EnqueuePinInput {
  */
 export async function enqueueKioskPinPunch(
   input: EnqueuePinInput,
-  now: Date = new Date(),
+  now: Date = trustedNow(),
 ): Promise<KioskQueuedPin> {
   if (!SEALED_RE.test(input.sealed)) throw new Error("Zapečatená dávka má neplatný tvar.");
   if (!UUID_RE.test(input.clientUuid)) throw new Error("Neplatný identifikátor razenia.");
@@ -192,7 +195,7 @@ export interface KioskSyncReport {
   duplicates: number;
   /** Razenia, ktoré server trvalo odmietol a zaparkovali sa. */
   parked: number;
-  /** Prvá chyba, pri ktorej sa odosielanie zastavilo (zvyšok ostáva vo fronte); inak null. */
+  /** Prvá chyba odosielania (razenie, ktorého sa týka, ostáva vo fronte a skúsi sa neskôr); inak null. */
   failed: KioskCallError | null;
   /** PIN-položky, ktoré server odložil (`throttled`): ostali čakať, neblokujú ostatné a skúsia sa neskôr. */
   deferred: number;
@@ -211,7 +214,8 @@ let running: Promise<KioskSyncReport> | null = null;
 
 /**
  * Odošle čakajúce razenia po jednom, od najstaršieho. Súbežné volania zdieľajú jeden beh (jedno razenie sa tak
- * nikdy neodosiela dvakrát naraz). Po prvej chybe sa zastaví, aby sa razenia neposielali mimo poradia.
+ * nikdy neodosiela dvakrát naraz). Po prvej chybe razenia kartou sa zastaví, aby sa razenia neposielali mimo poradia; chyba PIN-u
+ * zastaví len ďalšie PIN-y.
  */
 export function syncKioskQueue(
   key: string,
@@ -240,10 +244,10 @@ async function runSync(
     remaining: 0,
   };
   const pending = (await listKioskQueue()).filter((p) => p.state === "pending");
+  let pinDown = false;
   for (const item of pending) {
     if (isPinItem(item)) {
-      const outcome = await sendPinItem(key, item, sendPin, report);
-      if (outcome === "stop") break;
+      if (!pinDown) pinDown = (await sendPinItem(key, item, sendPin, report)) === "stop";
       continue;
     }
     let call: KioskCall<KioskPunchOutcome>;
@@ -291,8 +295,8 @@ async function runSync(
 }
 
 /**
- * Odošle jednu PIN-položku a upraví hlásenie. Vráti "stop", keď sa odosielanie má zastaviť (chyba spojenia alebo neznámy
- * výsledok, razenia sa neposielajú mimo poradia), inak "next". `throttled` položku len odloží.
+ * Odošle jednu PIN-položku a upraví hlásenie. Vráti "stop", keď sa ďalšie PIN-y v tomto behu nemajú skúšať (chyba spojenia alebo
+ * neznámy výsledok), inak "next". `throttled` položku len odloží.
  */
 async function sendPinItem(
   key: string,
@@ -412,6 +416,7 @@ interface Runtime {
   schedule: (fn: () => unknown, ms: number) => unknown;
   cancel: (handle: unknown) => void;
   onCardRejected?: (() => void) | undefined;
+  onSent?: (() => void) | undefined;
 }
 let runtime: Runtime | null = null;
 let timer: unknown = null;
@@ -454,6 +459,7 @@ export async function triggerKioskSync(reset = false): Promise<KioskSyncReport |
     timer = rt.schedule(() => triggerKioskSync(), delay);
   } else {
     publish({ failures: 0, lastError: null });
+    if (runtime === rt) rt.onSent?.();
     // Odložené PIN-položky (server hlási veľa zlých PIN-ov z tohto kiosku) sa skúsia znova o niekoľko minút.
     if (report.deferred > 0 && runtime === rt)
       timer = rt.schedule(() => triggerKioskSync(), DEFERRED_RETRY_MS);
@@ -472,6 +478,8 @@ export interface StartKioskSyncOptions {
   cancel?: (handle: unknown) => void;
   /** Volá sa, keď server odmietol razenie kvôli karte; kiosk vtedy hneď obnoví zoznam kariet. */
   onCardRejected?: () => void;
+  /** Volá sa po každom behu bez chyby; kiosk vtedy nahlási serveru počet čakajúcich razení, ak sa zmenil. */
+  onSent?: () => void;
 }
 
 /**
@@ -490,6 +498,7 @@ export function startKioskSync(
     schedule: options.schedule ?? ((fn, ms) => setTimeout(fn, ms)),
     cancel: options.cancel ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>)),
     onCardRejected: options.onCardRejected,
+    onSent: options.onSent,
   };
   const onOnline = () => void triggerKioskSync(true);
   if (typeof window !== "undefined") window.addEventListener("online", onOnline);
@@ -499,4 +508,32 @@ export function startKioskSync(
     clearTimer();
     runtime = null;
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hlásenie počtu čakajúcich razení (migrácia 0047): server podľa neho vie, či je dávka pre HR úplná.
+// ---------------------------------------------------------------------------------------------
+let reported: { key: string; waiting: number } | null = null;
+let reporting: Promise<void> = Promise.resolve();
+
+/**
+ * Nahlási, koľko razení kiosk ešte neodoslal (zaparkované sa už neodošlú, nepočítajú sa). `always` = pravidelné hlásenie, inak len pri
+ * zmene. Hlásenia idú za sebou a počet sa číta až pred odoslaním, aby staršie číslo neprebilo novšie. Chyba razenie nikdy neovplyvní.
+ */
+export function reportKioskQueue(
+  key: string,
+  always: boolean,
+  send: (key: string, waiting: number) => Promise<unknown> = kioskQueueReport,
+): Promise<void> {
+  reporting = reporting.then(async () => {
+    try {
+      const waiting = (await listKioskQueue()).filter((p) => p.state === "pending").length;
+      if (!always && reported?.key === key && reported.waiting === waiting) return;
+      reported = { key, waiting };
+      await send(key, waiting);
+    } catch {
+      /* skúsi sa pri ďalšom pravidelnom hlásení */
+    }
+  });
+  return reporting;
 }

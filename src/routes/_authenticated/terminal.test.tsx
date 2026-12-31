@@ -79,7 +79,7 @@ describe("terminal configured punching", () => {
         select: () => query,
         eq: () => query,
         gte: () => query,
-        order: () => Promise.resolve({ data: mocks.today, error: null }),
+        order: () => ({ order: () => Promise.resolve({ data: mocks.today, error: null }) }),
         maybeSingle: () => Promise.resolve({ data: null, error: null }),
       };
       void table;
@@ -198,7 +198,7 @@ describe("terminal configured punching", () => {
         select: () => query,
         eq: () => query,
         gte: () => query,
-        order: () => Promise.resolve({ data: [], error: null }),
+        order: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
         maybeSingle: () =>
           Promise.resolve({ data: null, error: { message: "Network unavailable" } }),
       };
@@ -265,7 +265,7 @@ describe("terminal configured punching", () => {
       mocks.appPunch = false;
       mount();
       expect(await screen.findByText("Razenie z aplikácie je vypnuté")).toBeTruthy();
-      expect(screen.getByText("Razte na kiosku.")).toBeTruthy();
+      expect(screen.getByText("Razte na kiosku alebo v klientovi na počítači.")).toBeTruthy();
       expect(punchButtons()).toHaveLength(0);
       expect(screen.queryByTestId("device-registration")).toBeNull();
       expect(screen.getByText("Dnešné záznamy")).toBeTruthy();

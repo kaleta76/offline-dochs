@@ -5,10 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { loadAdminOverview, type AdminOverview } from "@/lib/admin-overview";
-import { loadMonth, MONTHS } from "@/lib/month";
-import { MonthPicker } from "@/components/MonthTable";
 import { AccessConfigImport } from "@/components/AccessConfigImport";
+import { HoursExport } from "@/components/HoursExport";
 import { HrDataImport } from "@/components/HrDataImport";
+import { HrTransfer } from "@/components/HrTransfer";
+import { OvertimeOrders } from "@/components/OvertimeOrders";
 import { SettingsVersions, SETTINGS_QUERY_KEY } from "@/components/SettingsVersions";
 import { loadSettingsForMonth } from "@/lib/settings-model";
 import { AccessExport } from "@/components/AccessExport";
@@ -18,6 +19,8 @@ import { CardReaderTest } from "@/components/CardReaderTest";
 import { isServiceShortcut, serviceVisibility, withServiceParam } from "@/lib/service-visibility";
 import { AdminTabs } from "@/components/AdminTabs";
 import { ApprovalSettings } from "@/components/ApprovalSettings";
+import { NoAttendanceSettings } from "@/components/NoAttendanceSettings";
+import { useNoAttendance } from "@/lib/no-attendance";
 import { EmployeeAccess } from "@/components/EmployeeAccess";
 import { KioskAdmin } from "@/components/KioskAdmin";
 import { EmployeeActiveDialog } from "@/components/EmployeeActiveDialog";
@@ -25,6 +28,7 @@ import { EmployeeDeleteDialog } from "@/components/EmployeeDeleteDialog";
 import { formatInactiveSince, loadInactiveList } from "@/lib/employee-active";
 import { KioskPunchAdmin } from "@/components/KioskPunchAdmin";
 import { IdleTimeoutSetting } from "@/components/IdleTimeoutSetting";
+import { ServerAlert } from "@/components/ServerAlert";
 import { TestImport } from "@/components/TestImport";
 import { TestOrganization } from "@/components/TestOrganization";
 import { OrganizationTransfer } from "@/components/OrganizationTransfer";
@@ -34,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/admin")({
-  head: () => ({ meta: [{ title: "Správa – Dochádzka" }, { name: "description", content: "Pravidlá, číselníky, zamestnanci a SAP export." }, { property: "og:title", content: "Správa – Dochádzka" }, { property: "og:description", content: "Pravidlá, číselníky, zamestnanci a SAP export." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Správa – Dochádzka" }, { name: "description", content: "Pravidlá, číselníky, zamestnanci a exporty." }, { property: "og:title", content: "Správa – Dochádzka" }, { property: "og:description", content: "Pravidlá, číselníky, zamestnanci a exporty." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Admin,
 });
 
@@ -74,7 +78,7 @@ function Admin() {
   const visibility = serviceVisibility({ isTestOrganization: organization?.is_test === true, search });
   // Pravidlá výpočtu, číselník prerušení a sviatky sú len v skrytej karte Servis (majú prísť z Accessu), preto sa bežne ani nenačítavajú.
   // Pravidlá výpočtu a sviatky sú verzie nastavení (karta SettingsVersions, jediné čítanie cez settings-model.ts). Tu ostávajú len
-  // nastavenia terminálu mimo výpočtu (organization_settings bez výpočtových kľúčov) a číselník so SAP kódmi pre skúšobný export.
+  // nastavenia terminálu mimo výpočtu (organization_settings bez výpočtových kľúčov) a číselník prerušení.
   const settings = useQuery({ queryKey: ["settings", organization?.id, session?.user.id], enabled: roles.includes('admin') && visibility.tools, queryFn: async () => ((await supabase.from("organization_settings").select("*").order("key")).data ?? []).filter((s) => !CALC_KEYS.has(s.key)) });
   const codes = useQuery({ queryKey: ["codes", organization?.id, session?.user.id], enabled: roles.includes('admin') && visibility.tools, queryFn: async () => (await supabase.from("organization_codes").select("*").order("sort")).data ?? [] });
   // Komu patrí aktuálny mesiac: pri Accesse je číselník len na čítanie (názvy prerušení riadi Access). Rovnaký dopyt ako v karte verzií.
@@ -88,9 +92,8 @@ function Admin() {
   const people = useQuery({ ...overview, select: selectPeople });
   // Neaktívni zamestnanci (migrácia 0030): kľúč začína "people", takže ho obnoví rovnaká invalidácia ako zoznam zamestnancov.
   const inactive = useQuery({ queryKey: ["people", "inactive", organization?.id, session?.user.id], enabled: roles.includes('admin'), queryFn: () => loadInactiveList() });
-  const now = new Date();
-  const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
-  const [exporting, setExporting] = useState(false);
+
+  const noAttendance = useNoAttendance(session?.user.id, isAdmin);
 
   if (!roles.includes("admin")) return <p>Táto sekcia je iba pre správcu.</p>;
 
@@ -99,35 +102,6 @@ function Admin() {
     if (error) alert(error.message);
     qc.invalidateQueries({ queryKey: [key] });
   };
-
-  async function exportSap() {
-    setExporting(true);
-    try {
-      if ((people.data ?? []).some(p => !personnelNumberSchema.safeParse(p.sap_id).success)) throw new Error("Pred exportom doplňte platné osobné čísla zo SAP všetkým zamestnancom.");
-      const ExcelJS = (await import("exceljs")).default;
-      const wb = new ExcelJS.Workbook();
-      const ws = wb.addWorksheet(`${MONTHS[ym.m - 1]} ${ym.y}`);
-      ws.columns = [
-        { header: "Osobné číslo SAP", key: "sap", width: 20 }, { header: "Stredisko", key: "dep", width: 16 },
-        { header: "Mzdový druh", key: "wt", width: 12 }, { header: "Názov", key: "label", width: 30 }, { header: "Hodiny", key: "h", width: 10 },
-        { header: "Uzavreté", key: "closed", width: 10 },
-      ];
-      ws.getRow(1).font = { bold: true };
-      const codeMap = new Map((codes.data ?? []).map((c) => [c.code, c]));
-      for (const p of people.data ?? []) {
-        const m = await loadMonth(p.id, ym.y, ym.m);
-        for (const [code, min] of Object.entries(m.byCode)) {
-          const c = codeMap.get(code);
-          ws.addRow({ sap: p.sap_id ?? "", dep: p.department ?? "", wt: c?.sap_code ?? code, label: c?.name ?? code, h: Math.round((min / 60) * 100) / 100, closed: m.hrClosed ? "v HR" : m.closedAt ? "áno" : "NIE" });
-        }
-      }
-      const buf = await wb.xlsx.writeBuffer();
-      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      const a = document.createElement("a");
-      a.href = url; a.download = `SAP_export_${ym.y}_${String(ym.m).padStart(2, "0")}.xlsx`; a.click();
-      URL.revokeObjectURL(url);
-    } catch (error) { alert(error instanceof Error ? error.message : "Export sa nepodaril."); } finally { setExporting(false); }
-  }
 
   return (
     <div className="space-y-8">
@@ -138,19 +112,27 @@ function Admin() {
         openRequest={openRequest}
         operation={
           <>
+            <HrTransfer />
+
             <AccessExport />
 
-            <ReportList people={people.data ?? []} loading={people.isPending} failed={!!people.error} />
+            <ReportList people={people.data ?? []} noAttendance={noAttendance.data} loading={people.isPending} failed={!!people.error} />
+
+            <HoursExport people={people.data ?? []} loading={people.isPending} failed={!!people.error} organizationId={organization?.id} />
 
             <AccessConfigImport />
 
             <HrDataImport />
 
+            <OvertimeOrders people={people.data ?? []} />
+
+            <ServerAlert />
+
             <EmployeeAccess />
 
             <KioskAdmin people={people.data ?? []} />
 
-            <KioskPunchAdmin people={people.data ?? []} />
+            <KioskPunchAdmin people={people.data ?? []} noAttendance={noAttendance.data} />
           </>
         }
         service={
@@ -234,6 +216,8 @@ function Admin() {
 
                 <ApprovalSettings people={people.data ?? []} inactive={inactive.data} />
 
+                <NoAttendanceSettings people={people.data ?? []} uid={session?.user.id} />
+
                 <div className="grid gap-8 lg:grid-cols-2">
                   <SettingsVersions organizationId={organization?.id} />
 
@@ -267,16 +251,6 @@ function Admin() {
                 <IdleTimeoutSetting />
 
                 <TestImport />
-
-                <section className={box}>
-                  <H>Export pre SAP (len na skúšku)</H>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <MonthPicker ym={ym} onChange={setYm} />
-                    <Button onClick={exportSap} disabled={exporting || people.isPending || !!people.error}>{exporting ? "Pripravujem…" : "Stiahnuť .xlsx"}</Button>
-                    <span className="text-xs text-muted-foreground">Hodiny podľa mzdových druhov za každého zamestnanca.</span>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">Len na skúšku: formát súboru pre SAP nie je určený a pevný fond v SAP sa nezlučuje s pružnou pracovnou dobou, preto sa do mzdovej účtárne neodovzdáva. Do Accessu idú len razenia (karta Prevádzka).</p>
-                </section>
               </>
             )}
             {visibility.diagnostics && <ConnectionDiagnostics />}

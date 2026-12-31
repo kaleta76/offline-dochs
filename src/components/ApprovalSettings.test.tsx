@@ -247,7 +247,7 @@ describe("ApprovalSettings", () => {
     });
     const { client } = clientOf(() => []);
     render(<ApprovalSettings people={people} rpc={rpc} client={client} />);
-    expect(await screen.findByText(/Žiadne záložné rozhodnutia v tomto období/)).toBeTruthy();
+    expect(await screen.findByText(/Žiadne také rozhodnutia v tomto období/)).toBeTruthy();
     const first = rpc.mock.calls.filter((c) => c[0] === "approval_exceptions");
     expect(first).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Obdobie záložných rozhodnutí"), {

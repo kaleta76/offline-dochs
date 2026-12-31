@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { KioskAbsence } from "@/components/KioskAbsence";
-import { HrDay } from "@/components/MonthTable";
+import { HrDay, HrEdited, NotYetInHr } from "@/components/MonthTable";
 import { KioskInterval } from "@/components/KioskInterval";
 import { KioskVoid } from "@/components/KioskVoid";
-import { fmtMin } from "@/lib/engine";
+import { DOUBLE_ARRIVAL_TEXT, fmtMin } from "@/lib/engine";
 import {
   kioskFunctionMissing,
   kioskMonth,
@@ -23,7 +23,7 @@ import {
   MSG_NET,
   punchLabel,
 } from "@/lib/kiosk-month";
-import { hm, UNCONFIRMED_TEXT, WEEKDAYS, type DayRow } from "@/lib/month";
+import { hm, ordersInfo, UNCONFIRMED_TEXT, WEEKDAYS, type DayRow } from "@/lib/month";
 import type { TerminalAction } from "@/lib/terminal-actions";
 import { useKioskIdle } from "@/lib/use-kiosk-idle";
 
@@ -304,20 +304,23 @@ export function KioskMonth({
               <p>Mesiac je uzavretý. Čísla sú z uzávierky.</p>
             ) : (
               <p>
-                Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa
-                tu ukáže, až keď HR pošle údaje.
+                {view.usesHr
+                  ? "Čísla sú orientačné, záväzné sú po uzávierke v HR. Dovolenka a PN zadaná len v HR sa tu ukáže, až keď HR pošle údaje."
+                  : "Čísla sú orientačné, záväzné sú, až keď vedúci mesiac uzavrie."}
               </p>
             )}
             {view.unconfirmedDays > 0 && (
               <p className="font-semibold text-warning-foreground" data-testid="month-unconfirmed">
-                Pri {view.unconfirmedDays} dňoch sa saldo nedá potvrdiť (chýba plán z HR alebo
-                neznámy kód). Overí ho správca.
+                Pri {view.unconfirmedDays} dňoch sa saldo nedá potvrdiť (
+                {view.usesHr ? "chýba plán z HR alebo neznámy kód" : "neznámy kód"}). Overí ho
+                správca.
               </p>
             )}
             {view.unverifiedCount > 0 && (
               <p>Razenia z neschváleného zariadenia: {view.unverifiedCount}. Potvrdí ich vedúci.</p>
             )}
-            <p>Razenia zapísané mimo kiosku a aplikácie sa tu nezobrazia.</p>
+            {ordersInfo(view.ordersAt) && <p>{ordersInfo(view.ordersAt)}</p>}
+            {view.usesHr && <p>Razenia z klienta v Accesse sa tu ukážu, až keď HR pošle údaje.</p>}
           </div>
 
           {load.raw.pendingCorrections.length > 0 && (
@@ -465,27 +468,35 @@ function DayLine({
       <td className="px-2 py-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {d.holiday && <span className="text-xs font-semibold">{d.holiday}</span>}
+          {d.hrEdited && <HrEdited />}
           {d.punches.map((p) => (
             <Fragment key={p.id}>
               <span
                 className={`whitespace-nowrap ${p.voided || p.replaced ? "text-muted-foreground line-through" : ""}`}
                 data-testid={`punch-${p.id}`}
               >
-                {labelFor(p.code, p.direction)}{" "}
+                {p.label ?? labelFor(p.code, p.direction)}{" "}
                 {isAbsence(p) &&
                 !d.punches.some((q) => q.code === p.code && q.direction === "IN") ? (
                   "celý deň"
                 ) : (
                   <span className="num font-bold">{hm(p.time)}</span>
                 )}
+                {p.client && <span className="ml-1 text-sm font-semibold">(z klienta)</span>}
                 {p.outside && !p.replaced && (
                   <span className="ml-1 text-sm font-semibold">(mimo uzávierky)</span>
+                )}
+                {p.waiting && <NotYetInHr />}
+                {p.voidApproved && (
+                  <span className="ml-1 text-sm font-semibold">
+                    (zneplatnenie schválené, čaká na HR)
+                  </span>
                 )}
                 {p.voidPending && (
                   <span className="ml-1 text-sm font-semibold">(čaká na zneplatnenie)</span>
                 )}
               </span>
-              {!isAbsence(p) && canVoidOnKiosk(p, closed, now) && (
+              {!isAbsence(p) && !d.hrEdited && canVoidOnKiosk(p, closed, now) && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -503,6 +514,11 @@ function DayLine({
               {d.anomalies?.includes("UNFINISHED_INTERRUPTION") ? "chýba návrat" : "chýba odchod"}
             </span>
           )}
+          {d.anomalies?.includes("DOUBLE_ARRIVAL") && (
+            <span className="text-sm font-semibold">{DOUBLE_ARRIVAL_TEXT}</span>
+          )}
+          {d.overtimeNote && <span className="text-sm font-semibold">{d.overtimeNote}</span>}
+          {d.windowNote && !d.future && <span className="text-sm">{d.windowNote}</span>}
           {d.unconfirmed && !d.future && (
             <span
               className="text-xs font-semibold uppercase"

@@ -77,6 +77,7 @@ KONZOLA, MENU A INFO OKNA (od baliku 2.7.0, upravene v 2.8.0)
     Karty: 1 Import, 2 Zamestnanci, 3 Kontrola, 4 Editor, 5 Preruseni, 6 Vypocet, 7 Exporty, 8 Admin, 9 Active Directory.
     Karta 9 (AD) sa zobrazi len ak pocitac vidi domenu (alebo ak ju zapnete: karta 8 > "Karta Active Directory": automaticky / vzdy / nikdy);
     cisla ostatnych kariet sa tym nemenia.
+    Karta 1 (Import) je od baliku 2.36.0 predvolene skryta; zobrazi ju karta 8 > "Karta Import".
     Karta, ktora sa nevojde, ma zvisly a vodorovny posuvnik.
   - Pas kariet (ribbon) a lavy navigacny panel s objektmi databazy su pri starte SKRYTE. Tlacidlo Menu (Alt+M) zobrazi / skryje
     iba pas kariet, tlacidlo Objekty (Alt+O) iba lavy panel s objektmi.

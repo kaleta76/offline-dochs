@@ -2,13 +2,13 @@
 
 Malý samostatný súbor Accessu na pracovnom počítači zamestnanca. Zamestnanec klikne **Príchod**, **Odchod** alebo tlačidlo prerušenia (Lekár, Služobne, …) a klient razenie zapíše ako súbor `.rzn` (protokol v1) do zdieľaného priečinka `prijem\` na serveri; HR ich prevezme príjmom v Accesse HR (karta 7). Bez webového terminálu, bez internetu, bez servera mimo organizácie. Návrh, protokol a práva na priečinky: [`docs/KLIENT-ACCESS.md`](../../docs/KLIENT-ACCESS.md). Postup pre zamestnanca: [`PRIRUCKA.md`](PRIRUCKA.md). Zmeny, **čo je overené a čo nie**, a skúšobný postup: [`CHANGELOG.md`](CHANGELOG.md).
 
-> **Stav (balík 1.0.4):** balík 1.0.3 prešiel 1. 12. 2026 skúškou v skutočnom Accesse v testovacej doméne (zostavenie, spúšťač, odkaz, razenia, výpadok servera, posun hodín, práva na priečinkoch, príjem v HR). Zmeny 1.0.4 (tlačidlá s ľubovoľným kódom) sa v Accesse ešte neskúšali. **Neoverené:** firemná sieť a jej politika makier, hlásenie „Klient už beží“. Vyžaduje HR 2.19.0. Pred nasadením urobte skúšobný postup z `CHANGELOG.md` na jednom počítači.
+> **Stav (balík 1.0.8):** 1.0.3 prešiel 1. 12. 2026, 1.0.5 a 1.0.7 prešli 28. 12. 2026 skúškou v skutočnom Accesse v testovacej doméne. 1.0.8 (poradie v zozname Dnes) a firemná sieť sú **neoverené**. Neoverené je aj hlásenie „Klient už beží“. Vyžaduje HR 2.19.0, text „Nadčas od“ HR 2.22.1. Pred nasadením urobte skúšobný postup z [`CHANGELOG.md`](CHANGELOG.md) na jednom počítači.
 
 ## Čo tu je
 
 | Cesta | Obsah |
 |---|---|
-| `moduly/kl_00` … `kl_08` | zdrojový kód VBA (2. riadok `'@Verzia X.Y.Z`): spoločné funkcie, identita, protokol, fronta, konfigurácia, razenie, okno, štart, samotest |
+| `moduly/kl_00` … `kl_09` | zdrojový kód VBA (2. riadok `'@Verzia X.Y.Z`): spoločné funkcie, identita, protokol, fronta, konfigurácia, razenie, okno, štart, samotest, môj mesiac |
 | `manifest.json` | verzia balíka a SHA-256 modulov (`access/tools/zostav_balik.py --koren access/klient`) |
 | `Instaluj-Klienta.cmd`, `Instaluj-Klienta.ps1` | **zostavovač** (správca, raz na jednom počítači s Accessom): vytvorí `DochadzkaKlient.accdb` |
 | `Spusti-Dochadzku.cmd` | **spúšťač** (zamestnanec): skopíruje novšiu verziu zo servera a otvorí klienta; beží z lokálnej kópie, takže funguje aj pri výpadku servera |

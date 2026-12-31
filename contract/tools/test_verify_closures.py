@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testy overovača uzávierok (kontrakt 1.7.0, stdlib unittest).
+"""Testy overovača uzávierok (kontrakt 1.8.0, stdlib unittest).
 Spustenie: python3 -I contract/tools/test_verify_closures.py"""
 import copy
 import importlib.util
@@ -110,6 +110,7 @@ class Struktura(unittest.TestCase):
         d = golden()
         d["closures"] = []
         del d["absences"]
+        del d["client_punches"], d["overtime_orders"], d["hr_days"]
         d["counts"] = {"closures": 0, "counted_punches": 0}
         self.assertEqual(errors(d, strict=True), [])
 
@@ -306,7 +307,8 @@ class DniANepritomnosti(unittest.TestCase):
 
     def test_subor_1_6_0_je_stale_platny(self):
         d = golden()
-        del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"]
+        del d["absences"], d["counts"]["absence_days"], d["closures"][0]["days"], d["client_punches"], d["counts"]["client_punches"]
+        del d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
         self.assertEqual(errors(d, strict=True), [])
 
     def test_dni_musia_dat_sucet(self):
@@ -335,6 +337,73 @@ class DniANepritomnosti(unittest.TestCase):
         self.zly(lambda d: dni(d)[0]["items"].append({"interruption": 8, "minutes": 1440}), "viac než 1440")
         self.zly(lambda d: d["absences"].update(from_month="2027-01"), "nesmie byť neskôr")
         self.zly(lambda d: d["absences"].update(from_month="2026-13"), "RRRR-MM")
+
+    def test_razenia_z_klienta(self):
+        raz = lambda d: d["client_punches"]["items"]
+        self.zly(lambda d: raz(d)[0].update(at="2027-01-01T08:00:00"), "mimo rozsahu")
+        self.zly(lambda d: raz(d)[0].update(at="2026-12-32T08:00:00"), "platný čas")
+        self.zly(lambda d: raz(d)[0].update(code="work"), "kód razenia")
+        self.zly(lambda d: raz(d)[0].update(direction="Z"), "IN alebo OUT")
+        self.zly(lambda d: raz(d)[0].update(meno="x"), "presne kľúče")
+        self.zly(lambda d: raz(d).__setitem__(1, dict(raz(d)[0])), "dvakrát")
+        self.zly(lambda d: raz(d).pop(), "nezodpovedá počtu razení")
+        self.zly(lambda d: d["client_punches"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d.pop("client_punches"), "counts musí mať presne")
+
+    def test_subor_1_7_0_je_stale_platny(self):
+        d = golden()
+        del d["client_punches"], d["counts"]["client_punches"], d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
+        self.assertEqual(errors(d, strict=True), [])
+
+    def test_subor_1_8_0_je_stale_platny(self):
+        d = golden()
+        del d["overtime_orders"], d["counts"]["overtime_order_days"], d["hr_days"], d["counts"]["hr_days"]
+        self.assertEqual(errors(d, strict=True), [])
+
+    def test_prikazy_na_nadcas(self):
+        dni = lambda d: d["overtime_orders"]["days"]
+        self.zly(lambda d: dni(d)[0].update(date="2027-01-01"), "mimo rozsahu")
+        self.zly(lambda d: dni(d)[0].update(date="2026-11-31"), "platný dátum")
+        self.zly(lambda d: dni(d)[0].update(personnel_number=5), "personnel_number")
+        for k in ("dovod", "spis", "meno"):
+            self.zly(lambda d: dni(d)[0].update({k: "x"}), "presne kľúče")
+        self.zly(lambda d: dni(d).__setitem__(1, dict(dni(d)[0])), "duplicitný príkaz")
+        self.zly(lambda d: dni(d).pop(), "nezodpovedá počtu dní")
+        self.zly(lambda d: d["overtime_orders"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d["overtime_orders"].update(days={}), "musí byť pole")
+        self.zly(lambda d: d.pop("overtime_orders"), "counts musí mať presne")
+        self.zly(lambda d: d["counts"].pop("overtime_order_days"), "counts musí mať presne")
+
+    def test_subor_1_9_0_je_stale_platny(self):
+        d = golden()
+        del d["hr_days"], d["counts"]["hr_days"]
+        self.assertEqual(errors(d, strict=True), [])
+
+    def test_dni_upravene_v_hr(self):
+        den = lambda d, i=0: d["hr_days"]["days"][i]
+        raz = lambda d: den(d)["punches"]
+        self.zly(lambda d: den(d).update(date="2027-01-01"), "mimo rozsahu")
+        self.zly(lambda d: den(d).update(date="2026-11-31"), "platný dátum")
+        self.zly(lambda d: den(d).update(personnel_number=5), "personnel_number")
+        for k in ("dovod", "uzivatel", "meno"):
+            self.zly(lambda d: den(d).update({k: "x"}), "presne kľúče")
+            self.zly(lambda d: raz(d)[0].update({k: "x"}), "presne kľúče")
+        self.zly(lambda d: den(d).pop("overtime_min"), "presne kľúče")
+        self.zly(lambda d: den(d).update(worked_min=-1), "mimo rozsahu")
+        self.zly(lambda d: den(d).update(punches={}), "musia byť polia")
+        self.zly(lambda d: raz(d)[0].update(time="24:00"), "HH:MM")
+        self.zly(lambda d: raz(d)[0].update(time="13:00"), "vzostupne")
+        self.zly(lambda d: raz(d)[0].update(phase="IN"), "neplatné prerušenie")
+        self.zly(lambda d: raz(d)[0].update(interruption=0), "neplatné prerušenie")
+        self.zly(lambda d: raz(d)[0].update(origin="TERMINAL"), "presne kľúče")
+        self.zly(lambda d: raz(d)[2].update(origin="HR"), "presne kľúče")
+        self.zly(lambda d: raz(d)[2].update(external_id="x"), "uuid")
+        self.zly(lambda d: den(d)["rejected"].append(raz(d)[2]["external_id"]), "dvakrát")
+        self.zly(lambda d: d["hr_days"]["days"].append(dict(den(d))), "duplicitný deň")
+        self.zly(lambda d: d["hr_days"]["days"].pop(), "nezodpovedá počtu upravených dní")
+        self.zly(lambda d: d["hr_days"].update(from_month="2027-01"), "nesmie byť neskôr")
+        self.zly(lambda d: d.pop("hr_days"), "counts musí mať presne")
+        self.zly(lambda d: d["counts"].pop("hr_days"), "counts musí mať presne")
 
     def test_absence_days_prave_s_absences(self):
         self.zly(lambda d: d.pop("absences"), "counts musí mať presne")
@@ -383,6 +452,16 @@ class Schema(unittest.TestCase):
             bad(lambda d: d["absences"]["days"][0].update(dovod="x")),
             bad(lambda d: d["absences"]["days"][0]["items"][0].update(interruption=1)),
             bad(lambda d: d["absences"].update(to_month="2026-13")),
+            bad(lambda d: d.pop("client_punches")),
+            bad(lambda d: d["client_punches"]["items"][0].update(code="x")),
+            bad(lambda d: d["client_punches"]["items"][0].update(direction="Z")),
+            bad(lambda d: d.pop("overtime_orders")),
+            bad(lambda d: d["overtime_orders"]["days"][0].update(dovod="x")),
+            bad(lambda d: d.pop("hr_days")),
+            bad(lambda d: d["hr_days"]["days"][0].update(dovod="x")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][0].update(origin="TERMINAL")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][2].update(origin="HR")),
+            bad(lambda d: d["hr_days"]["days"][0]["punches"][0].update(time="7:00")),
         ]
         for d in cases:
             self.assertFalse(self.valid(d), d)

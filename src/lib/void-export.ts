@@ -1,6 +1,7 @@
 // Zoznam zneplatnených razení pre Access (kontrakt v1.1): samostatný súbor voids_RRRRMM.csv vo rovnakom tvare ako
 // export razení (BOM, `;`, CRLF, pätička #END;rows=N;sha256=...). Razenia samotné ostávajú v exporte nezmenené (v1),
 // zneplatnenie sa nepremieta do record_hash. Dôvod zneplatnenia sa neexportuje (voľný text môže obsahovať osobné údaje).
+import { z } from "zod";
 import { CONTRACT_VERSION, sha256Hex } from "./punch-export";
 
 export const VOID_HEADER = [
@@ -68,7 +69,8 @@ export function toVoidRows(
 ): VoidRow[] {
   return punches.map((p) => {
     const sap = sapByUser.get(p.user_id);
-    if (!sap) throw new Error(`Zneplatnené razenie č. ${p.id} patrí účtu bez platného osobného čísla SAP.`);
+    if (!sap)
+      throw new Error(`Zneplatnené razenie č. ${p.id} patrí účtu bez platného osobného čísla SAP.`);
     if (!p.voided_at) throw new Error(`Razenie č. ${p.id} nie je zneplatnené.`);
     if (!p.record_hash) throw new Error(`Razenie č. ${p.id} nemá hash reťaze, export sa nevydá.`);
     return {
@@ -81,4 +83,32 @@ export function toVoidRows(
       record_hash: p.record_hash,
     };
   });
+}
+
+/** Schválené zneplatnenie razenia z klienta v Accesse, ako ho vráti `client_void_export` (migrácia 0052). */
+export const clientVoidsSchema = z.array(
+  z.object({
+    organization_id: z.string(),
+    personnel_number: z.string(),
+    at: z.string(),
+    code: z.string(),
+    direction: z.enum(["IN", "OUT"]),
+    voided_at: z.string(),
+  }),
+);
+/** Súbor `client_voids.csv` do dávky pre HR (kontrakt 1.12.0); rovnaký tvar ako `voids_*.csv`. */
+export async function buildClientVoidsCsv(
+  rows: z.infer<typeof clientVoidsSchema>,
+): Promise<string> {
+  const lines = [
+    "contract_version;organization_id;personnel_number;client_time_local;code;direction;voided_at_utc",
+    ...rows.map((r) =>
+      [
+        CONTRACT_VERSION,
+        ...[r.organization_id, r.personnel_number, r.at, r.code, r.direction, r.voided_at].map(q),
+      ].join(";"),
+    ),
+  ];
+  const body = lines.join("\r\n") + "\r\n";
+  return "\ufeff" + body + `#END;rows=${rows.length};sha256=${await sha256Hex(body)}\r\n`;
 }

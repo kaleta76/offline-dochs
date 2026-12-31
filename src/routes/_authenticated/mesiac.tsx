@@ -3,9 +3,10 @@ import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { loadMonth } from "@/lib/month";
+import { loadMonth, ordersInfo } from "@/lib/month";
 import { punchLabeler } from "@/lib/punch-labels";
 import { personnelLabel } from "@/lib/personnel";
+import { isNoAttendance, useNoAttendance } from "@/lib/no-attendance";
 import { loadTeamProfiles, useHasTeam } from "@/lib/team-access";
 import { useTerminalConfig } from "@/lib/use-terminal-actions";
 import { correctionDeadlineOk, correctionTypes, needsApprovalCodes } from "@/lib/terminal-actions";
@@ -92,6 +93,8 @@ function MyMonth() {
     : null;
   const viewId = subjectProfile ? subjectProfile.id : uid;
   const own = viewId === uid;
+  // Účet v tomto mesiaci neeviduje dochádzku (migrácia 0050): bez tabuľky, salda a žiadostí.
+  const without = isNoAttendance(useNoAttendance(uid).data, viewId, ym);
 
   const month = useQuery({
     queryKey: ["month", viewId, ym.y, ym.m],
@@ -142,7 +145,7 @@ function MyMonth() {
   });
 
   // žiadosť o zneplatnenie razenia (napr. duplicitné razenie); rozhodne vedúci alebo správca
-  const voidRequest = useVoidRequest();
+  const voidRequest = useVoidRequest(subjectProfile?.id ?? uid);
 
   return (
     <div className={`grid grid-cols-1 gap-8 ${own ? "lg:grid-cols-[1fr_300px]" : ""}`}>
@@ -187,10 +190,20 @@ function MyMonth() {
             Mesiac je uzavretý manažérom.
           </p>
         )}
+        {without && (
+          <p className="mb-3 rounded-sm bg-muted px-3 py-2 text-sm font-semibold">
+            {own
+              ? "Dochádzku v tomto mesiaci neevidujete."
+              : "V tomto mesiaci neeviduje dochádzku."}
+          </p>
+        )}
+        {!without && month.data && ordersInfo(month.data.ordersAt) && (
+          <p className="mb-3 text-sm text-muted-foreground">{ordersInfo(month.data.ordersAt)}</p>
+        )}
         {month.isLoading && <p className="text-muted-foreground">Načítavam…</p>}
         {month.error && <p className="text-destructive">Nepodarilo sa načítať (ste offline?).</p>}
         {voidRequest.panel}
-        {month.data && (
+        {!without && month.data && (
           <MonthTable
             data={month.data}
             onVoid={voidRequest.open}
@@ -199,7 +212,7 @@ function MyMonth() {
           />
         )}
       </section>
-      {own && (
+      {own && !without && (
         <aside className="space-y-6">
           {uid && <AbsencePanel userId={uid} self />}
           <form

@@ -4,6 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { loadMonth, MONTHS } from "@/lib/month";
 import { MonthPicker, MonthTable } from "@/components/MonthTable";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth";
+import { punchLabeler } from "@/lib/punch-labels";
+import { useOnline, useTerminalConfig } from "@/lib/use-terminal-actions";
 
 export const Route = createFileRoute("/_authenticated/vykaz/$userId/$ym")({
   head: () => ({ meta: [{ title: "Mesačný výkaz – Dochádzka" }, { name: "description", content: "Mesačný výkaz dochádzky na podpis." }, { property: "og:title", content: "Mesačný výkaz – Dochádzka" }, { property: "og:description", content: "Mesačný výkaz dochádzky na podpis." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -16,6 +19,9 @@ function Report() {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ["month", userId, y, m], queryFn: () => loadMonth(userId, y, m) });
   const d = q.data;
+  // Názvy kódov z konfigurácie organizácie (napr. Obed), rovnako ako v Môj mesiac.
+  const { session, profile } = useAuth();
+  const labelFor = punchLabeler(useTerminalConfig(session?.user.id, profile?.organization_id, useOnline()));
   return (
     <div className="mx-auto max-w-3xl bg-card p-6 print:p-0">
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -41,7 +47,7 @@ function Report() {
             <div className="text-right text-lg font-bold">{MONTHS[m - 1]} {y}</div>
           </div>
           {/* Výkaz na podpis: bez zneplatnených razení a bez tlačidla na zneplatnenie (to je v Môj mesiac). */}
-          <MonthTable data={d} compact hideVoided />
+          <MonthTable data={d} compact hideVoided labelFor={labelFor} />
           <p className="mt-2 text-xs text-muted-foreground">K = záznam doplnený schválenou korekciou. {d.hrClosed ? `Uzavreté v HR ${new Date(d.hrClosed.changedAt).toLocaleDateString("sk-SK")}${d.hrClosed.reportCode ? `, kód zostavy ${d.hrClosed.reportCode}` : ""}.` : d.closedAt ? `Uzavreté ${new Date(d.closedAt).toLocaleDateString("sk-SK")}.` : "Mesiac nie je uzavretý."}</p>
           <div className="mt-16 grid grid-cols-2 gap-12 text-center text-sm">
             <div className="border-t border-foreground pt-1">Podpis zamestnanca</div>

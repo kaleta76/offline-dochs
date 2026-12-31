@@ -38,3 +38,7 @@ Pre Lovable sa skript spustí na inom počítači bez `--env`, hodnota za `KIOSK
 - Kontajner beží len na čítanie (`--read-only`), bez práv (`--cap-drop ALL`) a ako používateľ `node`.
 - Zostavenie používa `LOVABLE_SANDBOX=1` a `LOVABLE_NITRO_PRESET=lovable-fetch-bundle` z balíka `@lovable.dev/vite-tanstack-config`. Po jeho aktualizácii zostavenie znova overiť.
 - Zostavenie končí skúškou `node tools/pwa/skus-offline-sw.mjs dist/client`: service worker musí mať `_shell.html` v uložených súboroch a bez siete vybaviť navigáciu shellom (štart po úplnom vypnutí). Pri chybe zostavenie zlyhá.
+
+## Kľúče na šifrované dávky s HR (kontrakt 1.11.0)
+`sh tools/server/aplikacia/kluce-davky.sh` pripíše do `~/aplikacia.env` tajomstvá `HR_SIGN_PRIVATE_KEY` a `HR_ENC_PRIVATE_KEY`, potom treba aplikáciu znova spustiť (`spusti.sh`). Na dev-linuxe je súbor `~/offline-dochs/.env.local`.
+Každý server má vlastné kľúče. Nevypisujú sa a netreba ich zálohovať: po strate sa vytvoria nové (`--nove`) a ľudia v HR si znova načítajú kľúč aplikácie. Verejnú časť a odtlačok ukáže Správa, „Prenos s HR“, „Šifrovanie“.

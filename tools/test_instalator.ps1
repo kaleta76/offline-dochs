@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance)
 $repo = Split-Path -Parent $PSScriptRoot
 $script:zle = 0
+$script:CloseZlyha = $false; $script:AccessSkoncil = $true
 function Over { param([string]$Co, [bool]$Ok) if ($Ok) { Write-Host "OK   $Co" } else { Write-Host "ZLE  $Co" -ForegroundColor Red; $script:zle++ } }
 
 Add-Type -TypeDefinition @'
@@ -52,7 +53,7 @@ function New-Nahrada {
         $this.St.Texty[$n] = [System.IO.File]::ReadAllText($f, [System.Text.Encoding]::GetEncoding(1250))
         [void]$this.St.Ulozene.Add($n); $this.Vbp.VBComponents.Z.Add((& $this.Urob $n $this.St)) }
     foreach ($m in 'OpenCurrentDatabase', 'NewCurrentDatabase') { $acc | Add-Member ScriptMethod $m ([scriptblock]::Create("param(`$c) [void]`$this.St.Volania.Add('$m'); [System.IO.File]::WriteAllText(`$c, 'ZMENENA')")) }
-    $acc | Add-Member ScriptMethod CloseCurrentDatabase { [void]$this.St.Volania.Add('Close') }
+    $acc | Add-Member ScriptMethod CloseCurrentDatabase { [void]$this.St.Volania.Add('Close'); if ($script:CloseZlyha) { throw 'databáza sa nedá zatvoriť' } }
     $acc | Add-Member ScriptMethod Quit { param($o) [void]$this.St.Volania.Add("Quit $o") }
     return $acc
 }
@@ -93,7 +94,7 @@ function Invoke-KompilaciaVba { param($a) $true }
 function New-AutoExecMakro { param($a) $true }
 function Close-VsetkyFormulare { param($a) }
 function Invoke-AccessRun { param($Acc, $Nazov, $Argumenty) '' }
-function Wait-AccessKoniec { param($p) $true }
+function Wait-AccessKoniec { param($p) $script:AccessSkoncil }
 function Get-Manifest { '{"balik":"9.9.9","zrusene":[],"moduly":{"mod_A":{"subor":"a","verzia":"1","sha256":"x"},"mod_N":{"subor":"n","verzia":"1","sha256":"y"}}}' | ConvertFrom-Json }
 function Test-IntegritaBalika { param($m) @() }
 function Get-KodModulu { param($s) "Option Explicit`r`n" }
@@ -119,6 +120,42 @@ Over '-Cesta je priečinok: kód 1' ((Spusti 'ok' $true $pracovny $false) -eq 1)
 Over '  Access sa nespustil a dôveryhodné umiestnenie sa nepridalo' ($acc.St.Volania.Count -eq 0 -and $lokality.Count -eq 0)
 Over '-Cesta končí lomkou: kód 1' ((Spusti 'ok' $true 'C:\neexistuje\' $false) -eq 1)
 Over 'koreň disku sa rozpozná' ((Test-KorenDisku '/') -and -not (Test-KorenDisku $pracovny))
+
+$script:CloseZlyha = $true
+Over 'zatvorenie databázy zlyhá: kód 9, nie úspech' ((Spusti 'ok' $true $db) -eq 9)
+Over '  Access sa aj tak ukončí' ($acc.St.Volania -contains 'Quit 1')
+$script:CloseZlyha = $false; $script:AccessSkoncil = $false
+Over 'Access ostane bežať: kód 9' ((Spusti 'ok' $true $db) -eq 9)
+
+# --- celý priebeh zostavenia klienta ------------------------------------------------------------
+. (Join-Path $repo 'access/klient/Instaluj-Klienta.ps1')
+function Test-JeWindows { $true }
+function Test-AccessNainstalovany { $true }
+function Get-OfficeVerzia { '16.0' }
+function Get-AnsiKodovaStranka { 1250 }
+function Enable-VbomPristup { param($v) $null }
+function Restore-VbomPristup { param($s) }
+function New-AccessAplikacia { $script:acc }
+function Get-VbProjekt { param($a, $c) $a.Vbp }
+function Invoke-KompilaciaVba { param($a) $true }
+function New-AutoExecMakro { param($a) $true }
+function Close-VsetkyFormulare { param($a) }
+function Invoke-AccessRun { param($Acc, $Nazov, $Argumenty) if ($Nazov -eq 'SamoTestKlienta') { 0 } else { '' } }
+function Wait-AccessKoniec { param($p) $script:AccessSkoncil }
+$Tiho = $true; $IbaOtestuj = $false
+function Zostav {
+    $script:LogFile = $null; $script:Varovania.Clear()
+    $script:acc = New-Nahrada 'ok' $true
+    $Vystup = Join-Path $pracovny ('v_' + [guid]::NewGuid().ToString('N'))
+    $Publikuj = Join-Path $Vystup 'server'
+    $k = Invoke-Zostavenie | Select-Object -Last 1
+    return ('{0}|{1}|{2}' -f $k, (Test-Path (Join-Path $Vystup 'verzia.txt')), (Test-Path (Join-Path $Publikuj 'verzia.txt')))
+}
+Over 'klient, Access ostane bežať: kód 9, nič sa nepublikuje' ((Zostav) -eq '9|False|False')
+$script:AccessSkoncil = $true
+Over 'klient, všetko v poriadku: kód 0 a publikované' ((Zostav) -eq '0|True|True')
+$script:CloseZlyha = $true
+Over 'klient, zatvorenie zlyhá: kód 9, nič sa nepublikuje' ((Zostav) -eq '9|False|False')
 
 Remove-Item -Recurse -Force -LiteralPath $pracovny
 Write-Host ''

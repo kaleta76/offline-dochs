@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.0.4
+'@Verzia 1.1.0
 Option Compare Database
 Option Explicit
 
@@ -269,6 +269,11 @@ Private Sub TestStavuDna()
     Call OverOtazku("druhý odchod hneď po prvom", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T14:36:02;2026-11-03T15:36:02;WORK;OUT", "WORK", "OUT", "2026-11-03T14:36:30", "OPAKOVANE")
     Call OverOtazku("odchod, dnes len prerušenie", "2026-11-03T12:15:00;2026-11-03T13:15:00;DOCTOR;OUT", "WORK", "OUT", "2026-11-03T14:36:02", "BEZ_PRICHODU")
     Call OverOtazku("prerušenie bez príchodu sa nepýta", "", "DOCTOR", "OUT", "2026-11-03T12:15:00", "")
+    Call OverOtazku("to isté prerušenie druhýkrát", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T10:30:00;2026-11-03T11:30:00;LUNCH;OUT", "LUNCH", "OUT", "2026-11-03T11:00:00", "NAVRAT")
+    Call OverOtazku("to isté prerušenie hneď po sebe", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T10:30:00;2026-11-03T11:30:00;LUNCH;OUT", "LUNCH", "OUT", "2026-11-03T10:30:20", "NAVRAT")
+    Call OverOtazku("iné prerušenie počas prerušenia", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T10:30:00;2026-11-03T11:30:00;LUNCH;OUT", "DOCTOR", "OUT", "2026-11-03T11:00:00", "")
+    Call OverOtazku("to isté prerušenie po návrate", "2026-11-03T08:00:00;2026-11-03T09:00:00;DOCTOR;OUT|2026-11-03T09:00:00;2026-11-03T10:00:00;WORK;IN", "DOCTOR", "OUT", "2026-11-03T12:00:00", "")
+    Call Zaznam(kl_05_Razenie.OtazkaPredRazenim("2026-11-03T16:00:00;2026-11-03T17:00:00;PRER3;OUT", "PRER3", "OUT", "2026-11-03T17:00:00", "PRER3") = "", "opakovaný nadčas sa na návrat nepýta")
     Call OverOtazku("hodiny posunuté späť", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN", "WORK", "IN", "2026-11-03T06:30:00", "OPAKOVANE")
 
     Call Pis("--- razenie: ochrana pred dvojklikom po posune hodín (N5)")
@@ -395,6 +400,21 @@ Private Sub TestOkna()
     Call Zaznam(Right$(kl_06_Okno.RiadokDnes("14:36", "Odchod", False), 17) = "čaká na odoslanie", "riadok Dnes: čaká")
 End Sub
 
+' Prehľad mesiaca (kl_09_Mesiac): rozbor súboru od HR a texty okna.
+Private Sub TestMesiaca()
+    Dim s As String, strNadpis As String, strSucet As String, strDni As String
+    Call Pis("--- môj mesiac")
+    s = "DOCHSMESIAC;1" & vbCrLf & "oc=9000001" & vbCrLf & "vytvorene=2027-01-05T07:31:10" & vbCrLf & _
+        "mesiac=2027-01;OTVORENY;2027-01-04;9450;450;480;30;8970;0" & vbCrLf & "den=2027-01-04;450;480;30;0;HR;7:00-15:30" & vbCrLf & _
+        "mesiac=2026-12;UZAVRETY;2026-12-31;9450;9450;9400;-50;50;0" & vbCrLf & "#END" & vbCrLf & vbCrLf
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(s, "9000001") = 2, "súbor od HR s dvomi mesiacmi")
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(s, "1") = -1, "súbor iného zamestnanca sa neukáže")
+    Call Zaznam(kl_09_Mesiac.PocetMesiacov(Replace(s, "#END", ""), "9000001") = -1, "nedopísaný súbor sa neukáže")
+    Call Zaznam(kl_09_Mesiac.MesiacPreOkno(s, 0, strNadpis, strSucet, strDni) And strNadpis = "Január 2027" And InStr(strSucet, "saldo +0:30") > 0 And InStr(strDni, "opravila HR") > 0, "texty otvoreného mesiaca")
+    Call Zaznam(kl_09_Mesiac.MesiacPreOkno(s, 1, strNadpis, strSucet, strDni) And InStr(strNadpis, "uzavretý") > 0 And InStr(strSucet, "saldo -0:50") > 0, "texty uzavretého mesiaca")
+    Call Zaznam(Not kl_09_Mesiac.MesiacPreOkno(s, 2, strNadpis, strSucet, strDni), "mesiac, ktorý v súbore nie je")
+End Sub
+
 '===============================================================================
 ' Hlavný vstup. Vráti počet ZLE.
 '===============================================================================
@@ -410,6 +430,7 @@ Public Function SamoTestKlienta() As Long
     Call TestKonfigu
     Call TestStavuDna
     Call TestOkna
+    Call TestMesiaca
     Call TestProstredia
 Koniec:
     Call Pis("SÚHRN: OK " & mOk & ", ZLE " & mZle)

@@ -1,5 +1,181 @@
 # Dochádzka – zmeny
 
+## Balík 2.37.0
+**Nový zamestnanec sa zakladá ručne a hneď, nástup a odchod počas mesiaca má správny fond.**
+- **Karta zamestnanca** má polia „Pracuje od“ a „Prihlasovacie meno“. Na Active Directory netreba čakať, je len doplnkové.
+- **Fond len za dni zamestnania:** dni pred nástupom a od dňa vyradenia nemajú fond, takže nevznikne mínus. Kto nastúpi až neskôr, vo výpočte starších mesiacov nie je. Prázdne „Pracuje od“ = výpočet ako doteraz. Uzavreté mesiace sa nezmenia ani po neskoršej zmene dátumov.
+- **Opätovný nástup:** vrátiť do evidencie a zadať nový deň nástupu ide aj pri uzavretom mesiaci odchodu.
+- **Razenia z klienta** od človeka, ktorého HR ešte nemá založeného alebo nemá prihlasovacie meno, sa neodmietnu. Počkajú a po doplnení karty sa prevezmú samy.
+- **Súhrn prenosu** (nálezy z 2.35.1): najprv čo treba urobiť, staré upozornenia sa neopakujú, celý súhrn je aj v `davka_report.txt`, zrozumiteľnejšie texty. Dávku pre iný kľúč možno odložiť. Na dlho nepotvrdenú dávku Access raz denne upozorní, aj keď nie je čo preniesť.
+- Obsah dávky ani klient sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.36.0
+**Automatická záloha databázy a prehľad Môj mesiac pre zamestnancov s klientom v Accesse.**
+- **Záloha** (nový `mod_31_Zaloha`, karta 8, Záloha databázy): kópia pri prvom otvorení v daný deň a pred uzávierkou. Kópia sa otvorí a porovná s databázou, až potom platí. Ostávajú kópie za 30 dní a posledná z každého mesiaca za 13 mesiacov. Kým nie je nastavená, Access to raz za týždeň pripomenie. Kópia nie je zašifrovaná: priečinok smie čítať len HR, OneDrive Access odmietne.
+- **Môj mesiac** (nový `mod_30_MojMesiac`, klient 1.1.0): HR pre každého zapíše prehľad aktuálneho a predošlého mesiaca, po príjme razení, po úprave dňa, po uzávierke a otvorení mesiaca. Čísla sú z rovnakého výpočtu ako výkaz. Zapne ho správca servera skriptom `tools/fileserver/Nastav-Moj-Mesiac.ps1`; bez neho sa nič nezverejní.
+- **To isté prerušenie začaté dvakrát** (Obed aj po návrate, zvyk zo starého systému) je chyba na ručné posúdenie, nie informácia. Uzávierka na ňu upozorní a v Môj mesiac má deň značku `!`. Odpracovaný čas program nemení, opraví ho HR v editore.
+- **Karta 1 Import je predvolene skrytá**, aj po aktualizácii. Zobrazí a skryje ju tlačidlo „Karta Import“ na karte 8. Údaje, zámok importu ani čísla ostatných kariet sa nemenia.
+- **Denný prenos aj bez aplikácie:** keď sa používa len klient v Accesse, Access sa pri prvom otvorení v daný deň spýta na prevzatie razení z klientov.
+- Vypočítané časy, postup uzávierky ani obsah dávky sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.35.1
+**Poškodená dávka už nezastaví prenos** (nálezy zo skúšky 2.35.0).
+- Súbor, ktorý sa cestou poškodil alebo zmenil, sa odloží do `prijate\nepouzite` a spracujú sa ďalšie. Súbor, ktorý sa zatiaľ nedá otvoriť (chýba kľúč, je pre iný kľúč), ostane na mieste a ďalšie tiež nezdrží.
+- **Jedno okno so súhrnom** aj pri viacerých súboroch. Povie počty, mesiace na prepočet a všetko, čo treba skontrolovať, aj s dňami (najviac päť, zvyšok v `davka_report.txt`).
+- **Prenos dávkami:** po Nie na čakajúce veci sa otvorí ponuka (kód potvrdenia, šifrovanie, priečinok).
+- Otázka na opakované poslanie sa nezobrazí, kým je na ceste novšia dávka. Na dlho nepotvrdené dávky upozorní denný súhrn.
+- Pravidlá prijatia, obsah dávky ani výpočet sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.35.0
+**Oprava urobená v HR sa v aplikácii ukáže po najbližšej dávke, nie až po uzávierke** (kontrakt 1.12.0).
+- Deň upravený v editore dochádzky ide do aplikácie celý: všetky platné razenia bez ohľadu na pôvod, čísla dňa a zrušené razenia. Po tlačidle Pôvodný deň sa v aplikácii vráti pôvodný stav. Kto a prečo deň zmenil, sa neposiela.
+- **Zneplatnenie razenia z klienta v Accesse**, ktoré schválil vedúci v aplikácii, príde v dávke. Access razenie zneplatní a deň znova spáruje, potom mesiac prepočítajte. V dni, ktorý HR ručne upravila, nezmení nič a vypíše ho na kontrolu; v uzavretom mesiaci zneplatnenie čaká na otvorenie.
+- **Pred nasadením musí mať server migráciu 0052 a novú aplikáciu.** Starší server súbor s upravenými dňami odmietne celý.
+- Výpočet ani uzávierka sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.34.1
+**Denný prenos pri prvom otvorení databázy.** Keď je nastavený priečinok na prenos, Access sa pri prvom otvorení v daný deň spýta raz. Na Áno prevezme razenia z klientov, spracuje dávky z aplikácie, pripraví dávku pre ňu a ukáže jeden súhrn. Ukáže aj to, čo treba skontrolovať.
+- Po Nie sa denná otázka v ten deň neopakuje. Pri ďalšom otvorení môže Access ponúknuť už len jednotlivé čakajúce veci. Keď nie je čo preniesť, neukáže sa nič.
+- **Klient v Accesse a aplikácia bez razenia:** nové razenia z klienta sa ponúknu poslať najviac raz za deň, aby ich zamestnanec videl v Môj mesiac. V aplikácii stačí prijať poslednú dávku. „Zdroje razení“ pri tejto kombinácii nastavte na klienta **aj** aplikáciu.
+- Poslanie sa ponúkne aj po zmene v editore dochádzky (oprava dňa, dovolenka, PN), najviac raz za deň, a po znovuotvorení mesiaca.
+- Potvrdenie sa samostatným súborom posiela, len keď neodíde dávka.
+- **Oprava 2.32.0:** ponuka pri otvorení sa neukázala, keď bol zamknutý import zo starého systému.
+- Pravidlá prijatia, obsah dávky ani výpočet sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.32.0
+**Prenos s aplikáciou bez hľadania súborov.** Správca raz nastaví priečinok na prenos (karta 7, Prenos dávkami, voľba 7), potom HR len potvrdzuje. Bez priečinka ostáva doterajší postup.
+- **Po otvorení databázy** Access ohlási, že z aplikácie prišli údaje, a na jedno Áno ich spracuje. Vybavený súbor zmaže, potvrdenie pre aplikáciu uloží na odoslanie sám. Kód potvrdenia netreba opisovať.
+- **Po uzávierke** ponúkne poslať ju do aplikácie. Mesiac aj nastavenia vyberie sám. To isté pri nových príkazoch na nadčas.
+- **Tlačidlo Prenos dávkami** najprv ponúkne to, čo treba vybaviť. Keď nič nečaká, povie to; staršia ponuka je pod „ďalšie možnosti“.
+- Dávka, ktorá sa nedá použiť, sa odloží do `prijate\nepouzite`. Súbor, ktorý sa nedal otvoriť alebo sa zápis prerušil, ostane na mieste a ponúkne sa znova.
+- Keď databázu otvorí program (inštalátor), okná sa neukážu.
+- **Pravidlá prijatia ani obsah dávky sa nemenia. V Accesse neoverené.**
+
+## Balík 2.31.0
+**Zamestnanci z AD podľa top manažéra** (karta 9, `mod_03_ADSync` 2.6.0). Keď vyplníte prihlasovacie meno top manažéra, „Načítať zamestnancov z domény“ pridá len aktívne účty jeho podriadených na všetkých úrovniach. Prázdne pole = celá doména ako doteraz.
+- **Najprv náhľad:** ukáže počty a celú štruktúru zapíše do `ad-struktura.txt` vedľa databázy, vrátane účtov bez osobného čísla a neaktívnych. Do tabuľky zapisuje až po potvrdení.
+- Top manažér sa nepridá. Väzba na neho pri podriadených ostáva.
+- Existujúcich zamestnancov nikdy nemaže ani nevyraďuje, ani keď v strome nie sú; údaje z AD im doplní ako doteraz.
+- **Overené mimo Accessu:** `tools/test_ad_strom.py` (poradie, úrovne, kruhová väzba). **Čítanie zo skutočnej domény a karta v Accesse neoverené.**
+
+## Balík 2.30.0
+**Šifrované a podpísané dávky** (kontrakt 1.11.0, karta 7, Prenos dávkami, voľba 6). Kým ich HR nezapne, prenos funguje ako doteraz. Potrebuje aplikáciu s migráciou 0049.
+- **Kľúče** (nový `mod_29_Sifrovanie`): každý človek v HR má vlastný vo svojom účte Windows, súkromná časť sa nedá vyviezť a v databáze nie je. Chýbajúci kľúč sa sám nevytvorí, Access sa najprv opýta. Kľúč aplikácie sa uloží, až keď človek potvrdí odtlačok.
+- **Príjem:** obal `.dochsx` sa otvorí až po overení podpisu. Podvrhnutý, zmenený alebo cudzí súbor sa odmietne a nič sa nezapíše. Pri zapnutom šifrovaní sa nešifrovaná dávka odmietne.
+- **Odoslanie:** dávka aj samostatné potvrdenie odídu ako `prenos_*.dochsx`.
+- **Hlášky zo skúšky kanála:** poškodený súbor bez názvu vnútorného súboru a bez kódu potvrdenia; súhrn bez názvov tabuliek.
+- **Nové tabuľky** `DavkyKlucServera` (verejný kľúč aplikácie) a `DavkyKluceHR` (kto mal aký odtlačok).
+- **Overené mimo Accessu:** `tools/test_sifrovanie.py` (pravidlá hlavičky, odtlačok, base64). Volania šifrovania Windows sú prevzaté zo skúšky S1 až S10 v Accesse 30. 12. 2026 (64-bitový). **Celý balík v Accesse zatiaľ neoverený, 32-bitový Access vôbec.**
+
+## Balík 2.29.3
+- **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.3): deň s návratom na nadčas (obed alebo iné prerušenie, potom Nadčas a Príchod v tej istej minúte) už nehlási „prerušenie začaté dvakrát“. Výpočet bol správny aj predtým. Skutočne nedokončené prerušenie sa hlási ďalej.
+- **Skúška 2.29.2 v Accesse 30. 12. 2026** (`win_access`): pravidlo aj zhoda s aplikáciou v poriadku, 0 pádov; tento nález editora bol jediný.
+
+## Balík 2.29.2
+- **Príchod a Nadčas v tej istej minúte** (`mod_19_TerminalImport` 1.10.1, `mod_08_UdalostiDna` 1.8.1): keď zamestnanec predtým nebol v práci (pred prvým príchodom, po odchode alebo počas iného prerušenia), Príchod je vždy začiatok a nadčas trvá, aj keď majú razenia opačné poradie. Opravy totiž dostávajú čísla podľa toho, v akom poradí ich vedúci schváli. Rozhodnutie majiteľky 30. 12. 2026; rovnaké pravidlo má aplikácia. Ostatné prerušenia (napríklad Lekár) sa nemenia. Dni, ktoré sú už v dochádzke, sa zmenia až pri ďalšom párovaní dňa.
+- **Text pri príjme dávky** o razeniach, ktoré v dochádzke chýbajú, odkazuje na počty, nie na zoznam.
+- **Skúška 2.29.1 v Accesse 30. 12. 2026** (`win_access`): K1 až K11 prešli, 0 pádov.
+
+## Balík 2.29.1
+Opravy zo skúšky 2.29.0 v Accesse 30. 12. 2026 (`win_access`): dávky, uzávierka a obnova zo zálohy prešli, 0 pádov.
+- **Prijaté razenie, ktoré v dochádzke chýba** (zmazané alebo prepísané), hlási kontrola pred uzávierkou aj príjem dávky. Doteraz sa rátalo ako „už známe“. Samo sa nedopĺňa.
+- **Čakajúce zneplatnenie** je v počtoch každej dávky, nielen prvej.
+- **Záznamy s chybou** sú rozdelené: vo fronte, neprijaté vôbec, chýbajúce v dochádzke.
+- **Nastavenia po obnove zo zálohy** sa ponúknu znova, lebo sa nevie, či ich server má.
+- **Pomocník:** dlhý text Údaje pre aplikáciu je rozdelený na dva.
+
+## Balík 2.29.0
+**Prenos dávkami s aplikáciou** (kontrakt 1.10.0, karta 7, tlačidlo Prenos dávkami). Zapne sa až prijatím prvej dávky; kto dávky nepoužíva, tomu sa nič nemení a doterajší import súborov ostáva.
+- **Príjem** (nový `mod_28_Davky`): jeden súbor `davka_*.dochs` nesie razenia aj zneplatnenia všetkých zmenených mesiacov. Najprv sa overí celý, až potom sa zapíše. Tá istá dávka sa nespracuje dvakrát, staršia sa nepoužije. Po páde Accessu ju stačí načítať znova.
+- **Odoslanie:** jeden súbor s uzávierkami, neprítomnosťami, razeniami z klienta a príkazmi na nadčas, voliteľne aj s nastaveniami, a s potvrdeniami prijatých dávok. Potvrdiť sa dá aj samostatným súborom alebo kódom.
+- **Uzávierka** (`mod_UI_Uzavierka` 1.2.0): keď chýba záverečná dávka mesiaca, vyžiada si dôvod a uloží ho do poznámky uzávierky. Uzávierku nezastaví.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.11.0) hlási chýbajúcu záverečnú dávku a dávky pre aplikáciu bez potvrdenia dlhšie než 3 dni.
+- **Obnova zo zálohy:** Access aj server spoznajú, že druhá strana je obnovená, a pošlú všetko znova. Nové číslovanie musí potvrdiť človek.
+- **Prázdny mesiac** (`mod_19_TerminalImport` 1.10.0): súbor bez razení sa odteraz zapamätá ako prijatý.
+- **Pomocník** (`mod_UI_Pomocnik` 1.2.7): vyšší riadok, dlhé texty sa neodrežú po štvrtom riadku.
+- **Riziká:** dávka nie je šifrovaná ani podpísaná, prenáša sa len ručne. Pri príjme sú vybalené súbory krátko v dočasnom priečinku používateľa.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_davky.py` (hlavička, kódy, časy a záverečná dávka zhodné s overovačom kontraktu). **Neoverené v skutočnom Accesse.**
+
+## Balík 2.28.1
+- **Nápoveda (Pomocník) sa po aktualizácii obnoví** (`mod_UI_Pomocnik` 1.2.6). Od 2.22.1 sa nové texty do existujúcej databázy nezapisovali, lebo číslo verzie textov ostalo na 1.5.1. Riadky, ktoré ste si upravili, ostanú.
+- Zhodu verzií odteraz stráži `tools/kontrola_vba.py`.
+- **Skúška 2.28.0 v Accesse 29. 12. 2026** (`win_access`): nastavenie zdrojov, kontrola pred uzávierkou, zlé vstupy a prepočet decembra (31 dní zhodných) prešli, 0 pádov. Nápoveda neprešla, opravuje ju tento balík.
+
+## Balík 2.28.0
+**Zdroje razení**: HR nastaví, odkiaľ sa od ktorého mesiaca razí (kiosk alebo aplikácia, klient v Accesse, oboje). Karta 7, tlačidlo Zdroje razení. Výpočet, príjem razení ani uzávierka sa nemenia.
+- **Prečo:** po prechode na samotného klienta by kontrola pred uzávierkou ďalej každý mesiac pýtala súbor z terminálu.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.10.0): súbor z terminálu pýta, len keď sa v mesiaci z kiosku alebo aplikácie razí. Ak prišli razenia zo zdroja, ktorý má byť vypnutý, upozorní na ne; započítajú sa ako vždy.
+- Bez nastavenia sa nič nemení. Zmena platí od zvoleného mesiaca, staršie mesiace majú pôvodné nastavenie.
+- Konzola sa po aktualizácii vygeneruje nanovo (`mod_UI_Core` 2.9.3).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py`. **Neoverené v skutočnom Accesse.**
+
+## Balík 2.27.2
+- **Poradie v kontrole pred uzávierkou** (`mod_12_TerminalPriprava` 1.9.1): okno ukáže len prvých 500 znakov a upozornenie na starý súbor z terminálu bolo až na konci, za zamestnancami. Teraz sú prvé veci, ktoré platia pre celý mesiac (súbor z terminálu, neprevzaté súbory klientov), potom ostatné spoločné a nakoniec zamestnanci. Obsah ani počet položiek sa nemení.
+- **Skúška 2.27.1 v Accesse 29. 12. 2026** (`win_access`): zápis času súboru, názvy súborov a text kontroly prešli, 0 pádov. Poradie z 2.27.2 aj okno uzávierky sa overili v ten istý deň.
+
+## Balík 2.27.1
+Kontrola pred uzávierkou spozná starý súbor z terminálu. Výpočet, príjem razení ani uzávierka sa nemenia, upozornenie uzávierku nezastaví.
+- **Predtým** sa pozerala len na čas importu. Súbor stiahnutý 28. 12. a importovaný 2. 1. prešiel bez upozornenia, hoci v ňom chýbali posledné dni.
+- **Teraz** (`mod_19_TerminalImport` 1.9.0, `mod_12_TerminalPriprava` 1.9.0) sa pri importe uloží, kedy vznikol súbor za daný mesiac. Upozornenie príde, keď vznikol pred koncom mesiaca, aj keď sa to nevie. Súbor za iný mesiac sa neráta.
+- Upozorní už report importu. Názov súboru treba nechať pôvodný (`punches_RRRRMM.csv`, „(1)“ od prehliadača nevadí).
+- **Po aktualizácii** sa pri mesiacoch importovaných staršou verziou ukáže, že čas súboru sa nevie. Stačí importovať nový súbor, razenia sa nezdvoja.
+- **Hranica:** používa sa čas súboru vo Windows. Uloženie prílohy z e-mailu ho zmení na čas uloženia a starý súbor sa vtedy nespozná. Spoľahlivý čas prinesie až sprievodka dávky.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic).
+
+## Balík 2.27.0
+Aplikácia a kiosk vedia o príkazoch na nadčas (kontrakt 1.9.0) a tri opravy karty 3. Výpočet nadčasu, výkazy ani uzávierka sa nemenia.
+- **Údaje pre aplikáciu** (`mod_27_UdajePreAplikaciu` 1.2.0): súbor `dochs_closures.json` má navyše dni s platným príkazom na nadčas od zvoleného mesiaca, len osobné číslo a deň. Zrušený príkaz v ňom nie je. Časť sa pridá, len keď HR niekedy príkaz zadala.
+- **Poradie nasadenia:** najprv migrácia 0046 na serveri, potom aplikácia a nakoniec tento balík. Server bez nej súbor s príkazmi odmietne celý.
+- **Nezmyselné odhady** (`mod_09_AutoOprava` 1.7.0): pri príchode po konci okna práce sa navrhoval odchod po polnoci (napr. 26:54) a vo voľný deň odchod v čase príchodu, teda 0 hodín. Také dni sa už nenavrhujú, sú v zozname na ručné posúdenie. Pri najbližšej analýze neuzavretého mesiaca sa staré takéto opravy, **aj schválené**, označia ako zastarané.
+- **Upozornenie na prepočet**: po schválení, zamietnutí alebo vrátení vybranej opravy okno povie, že sa zmena prejaví až po prepočte mesiaca. Ukáže sa raz za otvorenie databázy.
+- **Odrezané texty** (`mod_UI_Tab_Konsolidacia` 2.5.2): počet na ručné posúdenie je pri dolnom zozname, popisy opráv sú kratšie. Už uložené opravy majú starý popis.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; odhady opráv a riadok príkazu v LibreOffice Basic (`tools/test_nepritomnosti.py`).
+- **Neoverené v skutočnom Accesse.** Skúška: príkaz na viac dní a zrušený príkaz, súbor overiť cez `contract/tools/verify_closures.py`; karta 3 s príchodom o 18:54 bez odchodu a s príchodom v nedeľu bez odchodu.
+
+## Balík 2.26.1
+- **Karta 3, prázdne zoznamy** (`mod_09_AutoOprava` 1.6.2): zoznam opráv aj „Na ručné posúdenie“ boli vždy prázdne, hoci riadok nad nimi ukazoval počet. Názov stĺpca „Os. číslo“ má bodku, ktorú Access v dopyte nedovolí. Stĺpec sa volá „Osobné číslo“. Výpočet, návrhy ani ich uplatňovanie sa nemenia.
+- `tools/kontrola_vba.py` takýto názov stĺpca odteraz odmietne.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): oba zoznamy sa plnia, filter, schválenie a zamietnutie; 0 pádov.
+
+## Balík 2.26.0
+Razenia z klienta uvidí zamestnanec v aplikácii a na kiosku (kontrakt 1.8.0). Výpočet, príjem ani uzávierka sa nemenia.
+- **Údaje pre aplikáciu** (`mod_27_UdajePreAplikaciu` 1.1.0): súbor `dochs_closures.json` má navyše platné razenia z klienta od zvoleného mesiaca. Razenie, ktoré HR zneplatnila, v ňom nie je. Kto razí len v klientovi, dostane do aplikácie aj uzávierky a neprítomnosti.
+- **Poradie nasadenia:** najprv migrácia 0045 na serveri, potom tento balík. Server bez nej súbor odmietne celý.
+- Opravu času, ktorú HR urobí v editore, súbor nenesie: pôvodné razenie zmizne a opravené sa v aplikácii ukáže až v číslach uzavretého mesiaca.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, tvar riadku v LibreOffice Basic (`tools/test_nepritomnosti.py`).
+- **Overené v Accesse 29. 12. 2026** (`win_access`): súbor, náhľad, prijatie, zneplatnenie razenia, starší súbor; 0 pádov.
+
+## Balík 2.25.0
+**Mení výpočet dňa** (nález D1 z auditu 29. 12. 2026). Rovnaká zmena je v aplikácii (`src/lib/engine.ts`), nasadiť treba oboje.
+- **Druhý príchod po návrate z prerušenia** (`mod_08_UdalostiDna` 1.8.0): práca beží od návratu a deň dostane hlásenie „duplicita“ alebo „dvojitý príchod“. Predtým sa práca začala počítať až od druhého príchodu, bez hlásenia. Príklad: 7:00 príchod, obed 11:30 až 12:00, znova Príchod 13:00, odchod 15:30 dá 8:00, predtým 7:00.
+- Príchod v tej istej minúte ako návrat a skutočný príchod po automaticky doplnenom návrate sa počítajú ako doteraz.
+- **Otvorené mesiace**: pri prepočte sa takýmto dňom zvýši odpracovaný čas. Uzavreté mesiace sa nemenia.
+- **Údaje z Ordatu** sa s novým výpočtom porovnávať nemusia, ide o nový systém (rozhodnutie majiteľky 29. 12. 2026).
+- **Overené mimo Accessu**: `tools/test_nadcas.py` (skutočný `SpracujDen` v LibreOffice Basic), testy aplikácie.
+- **Neoverené v skutočnom Accesse.**
+- **Správa importu** (`mod_12_TerminalPriprava` 1.8.1): počet razení vyradených zamestnancov je pri prenesených razeniach, nie za chybami. Mení sa len text.
+
+## Balík 2.24.0
+Opravy z auditu pred ostrým nasadením 29. 12. 2026. Výpočet dňa, zaokrúhľovanie ani podoba uzávierky sa nemenia. Pribudnú položky v kontrole pred uzávierkou.
+- **Čas razenia z terminálu** (`mod_19_TerminalImport` 1.8.0): razenie, ktoré prišlo na server o viac než 60 minút neskôr, alebo má čas viac než 5 minút dopredu, sa započíta ako doteraz, ale dostane značku na kontrolu. Hranicu mení nastavenie `TerminalOdchylkaMin` (0 = vypnuté). Dlhší výpadok siete označí aj poctivé razenia.
+- **Súbor klienta z minulosti** (`mod_22_KlientRazenia` 1.3.0): súbor so starším razením, ktorý pri predošlom príjme v priečinku nebol, je neoverený, aj keď čas vytvorenia súboru sedí. Čakajúce dnešné súbory sa preto evidujú v `KlientRazenia` (stav CAKA). Platí od druhého príjmu po inštalácii.
+- **Kontrola pred uzávierkou** (`mod_12_TerminalPriprava` 1.8.0) navyše vypíše: odmietnuté razenia z klienta, nepoužité zneplatnenia, razenia a zneplatnenia, ktoré prišli po uzavretí predošlého mesiaca, razenia, ktoré pribudli do dňa po ručnej úprave, razenia vyradených zamestnancov a posledný import z terminálu spred konca mesiaca. Uzavrieť sa dá aj tak, po potvrdení.
+- **Vyradený zamestnanec**: jeho razenie z terminálu sa vloží ako doteraz, ale označí sa na kontrolu a správa importu ho spočíta.
+- **Pád Accessu počas prenosu razení**: dni, ktoré ostali nespárované, sa dopárujú pri ďalšom prenose.
+- **Inštalátor**: chyby pri zatváraní databázy a Accessu sa zapíšu do protokolu, aj návratový kód Accessu. Keď Access neskončí alebo sa databáza nedá zatvoriť, inštalátor skončí s kódom 9 (predtým hlásil úspech). Objekty editora VBA uvoľní pred zatvorením databázy. To bola príčina pádov Accessu pri ukončovaní (skúška 29. 12. 2026: s držanými objektmi 30 pádov z 30 behov, po uvoľnení 0 z 30).
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`, `tools/test_kontroly_prijmu.py` (LibreOffice Basic), `tools/test_instalator.ps1` (náhrada Accessu).
+- **Overené v Accesse 29. 12. 2026** (`win_access`): 7 inštalácií bez pádu, kompilácia, import, kontrola pred uzávierkou, príjem od klientov, dopárovanie po nedokončenom prenose.
+- **Neoverené**: kód 9 pri Accesse, ktorý neskončí (skúšané len s náhradou).
+
+## Balík 2.23.2
+Drobné opravy vzhľadu zo skúšky 2.22.1. Výpočty, tabuľky ani uzávierka sa nemenia.
+- **Nadčasy mesiaca**: vysvetlenie pri nadčase bez príkazu a pri príkaze bez nadčasu je v texte len raz, dni sú za sebou. Pod zoznamom je miesto na 4 riadky; dlhší text sa skráti s odkazom na kontrolu pred uzávierkou (predtým sa odrezal po 400 znakoch uprostred vety). Rovnaký text je aj v kontrole pred uzávierkou, počet položiek sa nemení.
+- **Stĺpec Upozornenie** ukazuje krátky text, napríklad „bez príkazu: 5. 5. (5:00) (+1)“; skrátený text končí tromi bodkami.
+- **Pravidlá prerušení**: okno je nižšie, zmestí sa nad panel úloh aj pri mierke 150 %.
+- **Editor dochádzky**: stavový riadok je kratší a má miesto na dva riadky, pri uzavretom mesiaci už nie je odrezaný. Hlavná konzola sa po inštalácii vytvorí znova.
+- **Overené mimo Accessu**: `tools/kontrola_vba.py`; nové textové funkcie v LibreOffice Basic (`tools/test_nadcas.py`).
+- **Neoverené v skutočnom Accesse**: vzhľad týchto štyroch miest.
+
 ## Balík 2.23.1
 - **Editor dochádzky** (`mod_05_UI_AttendanceEditor` 2.9.1): deň s celodennou neprítomnosťou z aplikácie, ktorá je už započítaná, nemá „!“ a v okne dňa je „Celodenná neprítomnosť, započítaný je celý denný fond.“ (skúška 28. 12. 2026). Nezapočítaná neprítomnosť, zmiešaný deň a iné prerušenie bez návratu sa označia ako doteraz.
 - `mod_09_AutoOprava` 1.6.1 iba sprístupňuje funkciu `JeCelodenne` editoru. Výpočty, tabuľky, okná ani uzávierka sa nemenia.

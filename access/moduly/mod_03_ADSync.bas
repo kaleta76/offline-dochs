@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_03_ADSync"
-'@Verzia 2.5.1
+'@Verzia 2.6.1
 Option Compare Database
 Option Explicit
 
@@ -17,10 +17,12 @@ Option Explicit
 ' NASTAVENIA (NastaveniaSystemu):
 '        ADAtributOC       - atribút s osobným číslom (predvolené employeeID)
 '        ADZakladnyKontajner - DN organizačnej jednotky, od ktorej sa číta (prázdne = celá doména)
+'        ADTopManazer      - prihlasovacie meno alebo osobné číslo top manažéra; ak je zadané, noví zamestnanci sa pridajú len z jeho stromu (bez neho)
 ' ZOZNAM PROCEDÚR A FUNKCIÍ:
 ' ------------------------------------------------------------------------------
 ' - AktualizujZamestnancovZAD()          : Synchronizácia existujúcich zamestnancov (kompatibilný vstup).
 ' - SynchronizujZAD(bPridatNovych, ...)  : Hlavná procedúra; vráti textový report.
+' - NahladStromuAD(strTop, strText)      : Organizačná štruktúra pod top manažérom ako text; vráti počet nových zamestnancov, -1 pri chybe. Nič nezapisuje.
 ' - PrepocitajHierarchiu()               : Doplní údaje vedúcich a prepočíta roly (aj pre CSV import).
 ' - AktualizujRoleVeducich()             : Priradí / odoberie rolu VEDUCI podľa hierarchie.
 ' - PocetPodriadenych(strOC)             : Pomocná funkcia pre zostavy a schvaľovanie.
@@ -141,6 +143,109 @@ Chyba:
 End Function
 
 '-------------------------------------------------------------------------------
+' Nájde DN top manažéra podľa prihlasovacieho mena (aj DOMENA\meno alebo meno@domena) alebo osobného čísla; "" = nenašiel sa.
+'-------------------------------------------------------------------------------
+Private Function NajdiTopManazera(ByVal strTop As String, ByVal dicDN As Object, ByVal dicOC As Object) As String
+    Dim k As Variant, u As Variant, s As String
+    s = Trim$(strTop)
+    If InStr(s, "\") > 0 Then s = Mid$(s, InStrRev(s, "\") + 1)
+    If InStr(s, "@") > 1 Then s = Left$(s, InStr(s, "@") - 1)
+    If Len(s) = 0 Then Exit Function
+    For Each k In dicDN.Keys
+        u = dicDN(k)
+        If StrComp(CStr(u(U_LOGIN)), s, vbTextCompare) = 0 Then NajdiTopManazera = CStr(k): Exit Function
+    Next k
+    If dicOC.Exists(s) Then NajdiTopManazera = CStr(dicOC(s))
+End Function
+
+'-------------------------------------------------------------------------------
+' Strom podriadených pod strTopDN podľa atribútu manager. dicStrom: DN -> úroveň (top = 0), v poradí vedúci a hneď jeho ľudia.
+' Neaktívny vedúci vetvu nepreruší, kruhová väzba sa neopakuje.
+'-------------------------------------------------------------------------------
+Private Sub PostavStrom(ByVal strTopDN As String, ByVal dicDN As Object, ByVal dicStrom As Object)
+    Dim dicDeti As Object, k As Variant, u As Variant, d As Variant, strM As String, i As Long, n As Long, strDN As String
+    Dim zDN() As String, zUr() As Long
+    Set dicDeti = CreateObject("Scripting.Dictionary")
+    dicDeti.CompareMode = 1
+    For Each k In dicDN.Keys
+        u = dicDN(k)
+        strM = CStr(u(U_MGRDN))
+        If Len(strM) > 0 Then
+            If dicDeti.Exists(strM) Then dicDeti(strM) = dicDeti(strM) & vbLf & CStr(k) Else dicDeti(strM) = CStr(k)
+        End If
+    Next k
+    ReDim zDN(0 To dicDN.Count + 1): ReDim zUr(0 To dicDN.Count + 1)
+    zDN(0) = strTopDN: n = 1
+    Do While n > 0
+        n = n - 1
+        strDN = zDN(n)
+        If Not dicStrom.Exists(strDN) Then
+            dicStrom(strDN) = zUr(n)
+            If dicDeti.Exists(strDN) Then
+                d = Split(dicDeti(strDN), vbLf)
+                For i = UBound(d) To 0 Step -1
+                    zDN(n) = d(i): zUr(n) = dicStrom(strDN) + 1
+                    n = n + 1
+                Next i
+            End If
+        End If
+    Loop
+End Sub
+
+'-------------------------------------------------------------------------------
+' Organizačná štruktúra pod top manažérom ako text na kontrolu pred načítaním. Vráti počet účtov, ktoré by sa pridali; -1 = chyba (dôvod v strText).
+'-------------------------------------------------------------------------------
+Public Function NahladStromuAD(ByVal strTop As String, ByRef strText As String) As Long
+    On Error GoTo Chyba
+    Dim dicDN As Object, dicOC As Object, dicStrom As Object, dicMam As Object, rs As DAO.Recordset
+    Dim strDup As String, strTopDN As String, strStav As String, strOC As String, strMeno As String, strZoznam As String, k As Variant, u As Variant
+    Dim nNove As Long, nMam As Long, nBez As Long, nNeakt As Long, nDup As Long
+    NahladStromuAD = -1
+    If NacitajPouzivatelovAD(dicDN, dicOC, strDup) < 0 Then strText = "Active Directory (LDAP) nie je dostupné - skontrolujte pripojenie do domény.": Exit Function
+    strTopDN = NajdiTopManazera(strTop, dicDN, dicOC)
+    If Len(strTopDN) = 0 Then strText = "Top manažér '" & strTop & "' sa v doméne (alebo v zvolenom kontajneri) nenašiel.": Exit Function
+    Set dicStrom = CreateObject("Scripting.Dictionary")
+    dicStrom.CompareMode = 1
+    Call PostavStrom(strTopDN, dicDN, dicStrom)
+    Set dicMam = CreateObject("Scripting.Dictionary")
+    Set rs = CurrentDb.OpenRecordset("SELECT OsobneCislo FROM Zamestnanci;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        dicMam(Trim$(Nz(rs!OsobneCislo, ""))) = True
+        rs.MoveNext
+    Loop
+    rs.Close
+    For Each k In dicStrom.Keys
+        u = dicDN(k)
+        strOC = CStr(u(U_OC))
+        strMeno = CStr(u(U_DISPLAY))
+        If Len(strMeno) = 0 Then strMeno = Trim$(u(U_MENO) & " " & u(U_PRIEZ))
+        If StrComp(CStr(k), strTopDN, vbTextCompare) = 0 Then
+            strStav = "top manažér, nepridá sa"
+        ElseIf Not CBool(u(U_AKTIVNY)) Then
+            strStav = "neaktívny účet, nepridá sa": nNeakt = nNeakt + 1
+        ElseIf Len(strOC) = 0 Then
+            strStav = "CHÝBA OSOBNÉ ČÍSLO, nepridá sa": nBez = nBez + 1
+        ElseIf StrComp(CStr(dicOC(strOC)), CStr(k), vbTextCompare) <> 0 Then
+            strStav = "OSOBNÉ ČÍSLO MÁ AJ INÝ ÚČET, nepridá sa": nDup = nDup + 1
+        ElseIf dicMam.Exists(strOC) Then
+            strStav = "už je v dochádzke": nMam = nMam + 1
+        Else
+            strStav = "PRIDÁ SA": nNove = nNove + 1
+        End If
+        strZoznam = strZoznam & Space$(4 * dicStrom(k)) & strMeno & "; " & u(U_LOGIN) & "; " & strOC & "; " & u(U_ODD) & "; " & strStav & vbCrLf
+    Next k
+    strText = "Pridá sa: " & nNove & vbCrLf & "Už je v dochádzke: " & nMam & vbCrLf & "Chýba osobné číslo: " & nBez & vbCrLf & _
+              "Osobné číslo má aj iný účet: " & nDup & vbCrLf & "Neaktívne účty: " & nNeakt & vbCrLf & vbCrLf & _
+              "Meno; prihlasovacie meno; osobné číslo; oddelenie; stav" & vbCrLf & strZoznam
+    NahladStromuAD = nNove
+    Exit Function
+Chyba:
+    strText = "Chyba pri čítaní štruktúry z AD: " & Err.Description
+    Call mod_00_Common.ZapisLog("mod_03_ADSync.NahladStromuAD", "ERROR", Err.Description)
+    NahladStromuAD = -1
+End Function
+
+'-------------------------------------------------------------------------------
 ' Zapíše údaje z AD do záznamu zamestnanca. Prázdne hodnoty z AD existujúce údaje neprepisujú.
 '-------------------------------------------------------------------------------
 Private Sub ZapisUdajeAD(ByRef rs As DAO.Recordset, ByRef u As Variant, ByRef dicDN As Object)
@@ -189,11 +294,12 @@ End Sub
 
 '-------------------------------------------------------------------------------
 ' Hlavná procedúra. bPridatNovych = True pridá aj zamestnancov, ktorí v tabuľke ešte nie sú (aktívne účty s osobným číslom).
+' strTop = pridajú sa len aktívni podriadení top manažéra (všetky úrovne, bez neho); prázdne = celá doména. Existujúci zamestnanci sa doplnia vždy.
 ' Vráti textový report; pri bTicho = False ho aj zobrazí.
 '-------------------------------------------------------------------------------
-Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False, Optional ByVal bTicho As Boolean = False) As String
+Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False, Optional ByVal bTicho As Boolean = False, Optional ByVal strTop As String = "") As String
     On Error GoTo Chyba
-    Dim db As DAO.Database, rs As DAO.Recordset, dicDN As Object, dicOC As Object
+    Dim db As DAO.Database, rs As DAO.Recordset, dicDN As Object, dicOC As Object, dicStrom As Object, strTopDN As String, bPridat As Boolean
     Dim nAD As Long, nNajdenych As Long, nNenajdenych As Long, nNovych As Long, strDup As String, strOC As String, strRep As String
     Dim u As Variant, dicVTabulke As Object
 
@@ -206,6 +312,19 @@ Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False,
         If Not bTicho Then MsgBox strRep, vbExclamation, "Active Directory"
         SynchronizujZAD = strRep
         Exit Function
+    End If
+
+    If Len(Trim$(strTop)) > 0 Then
+        strTopDN = NajdiTopManazera(strTop, dicDN, dicOC)
+        If Len(strTopDN) = 0 Then
+            strRep = "Top manažér '" & strTop & "' sa v doméne (alebo v zvolenom kontajneri) nenašiel. Nič sa nezmenilo."
+            If Not bTicho Then MsgBox strRep, vbExclamation, "Active Directory"
+            SynchronizujZAD = strRep
+            Exit Function
+        End If
+        Set dicStrom = CreateObject("Scripting.Dictionary")
+        dicStrom.CompareMode = 1
+        Call PostavStrom(strTopDN, dicDN, dicStrom)
     End If
 
     Set dicVTabulke = CreateObject("Scripting.Dictionary")
@@ -237,7 +356,12 @@ Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False,
             strOC = CStr(k)
             If Not dicVTabulke.Exists(strOC) Then
                 u = dicDN(dicOC(strOC))
-                If CBool(u(U_AKTIVNY)) Then
+                bPridat = CBool(u(U_AKTIVNY))
+                If bPridat And Len(strTopDN) > 0 Then
+                    bPridat = dicStrom.Exists(CStr(dicOC(strOC)))
+                    If StrComp(CStr(dicOC(strOC)), strTopDN, vbTextCompare) = 0 Then bPridat = False
+                End If
+                If bPridat Then
                     rs.AddNew
                     rs!OsobneCislo = strOC
                     rs!Rola = "USER"
@@ -257,6 +381,7 @@ Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False,
     strRep = "Účtov v AD: " & nAD & vbCrLf & "Aktualizovaných zamestnancov: " & nNajdenych & vbCrLf & _
              "Nenájdených v AD (označení neaktívni): " & nNenajdenych
     If bPridatNovych Then strRep = strRep & vbCrLf & "Pridaných nových zamestnancov: " & nNovych
+    If nNovych > 0 Then strRep = strRep & vbCrLf & "Kto nastúpil počas mesiaca, tomu na karte zamestnanca (karta 2) doplňte Pracuje od."
     If Len(strDup) > 0 Then strRep = strRep & vbCrLf & "Upozornenie - osobné číslo je v AD viackrát: " & Left$(strDup, Len(strDup) - 2)
     If dicOC.Count = 0 Then strRep = strRep & vbCrLf & "Upozornenie: v AD sa nenašlo žiadne osobné číslo v atribúte '" & _
                                       mod_00_Common.GetNastavenie("ADAtributOC", "employeeID") & "'."

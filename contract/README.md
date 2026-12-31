@@ -1,4 +1,4 @@
-# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.6)
+# Kontrakt terminál ⇄ Access (verzia 1, doplnky 1.1 až 1.12)
 
 Tento priečinok je **jediné miesto, na ktorom sa dohodne rozhranie** medzi terminálom (tento repozitár, vyvíja ho Lovable agent)
 a lokálnym dochádzkovým systémom v Accesse (vyvíja ho Claude). Zmena súborov tu = zmena dohody, preto ide **iba cez pull request**
@@ -228,7 +228,7 @@ overovač odmietne každý kľúč navyše.
 * mesiac mimo `period` nemá plán: terminál saldo ukáže ako nepotvrdené (bez plánu z Accessu);
 * po vyradení zamestnanca, zmene fondu alebo úväzku Access vydá novú verziu; terminál nepoužije nič staršie, než čo už prijal.
 
-## Súbor `dochs_closures.json` (kontrakt 1.6.0, rozšírený v 1.7.0, smer Access → terminál)
+## Súbor `dochs_closures.json` (kontrakt 1.6.0, rozšírený v 1.7.0 a 1.8.0, smer Access → terminál)
 Mesiac zamestnanca sa v Accesse uzavrie podpísanou zostavou (`mod_18_Uzavierka`) a dá sa znova otvoriť s uvedením dôvodu. Tento súbor oznamuje terminálu, **ktoré mesiace Access uzavrel
 alebo znova otvoril**, s konečnými číslami a so zoznamom razení, ktoré zarátal, aby terminál zosúladil mesiac s Accessom a našiel razenia, ktoré Access nezarátal.
 Zásada je rovnaká ako pri konfigurácii: „Access rozhoduje, terminál preberá“. Formát je JSON (UTF-8), schéma `closures-export.schema.json` (`schema_version` 1),
@@ -246,7 +246,10 @@ zlatý súbor `examples/closures_example.json`, overovač `tools/verify_closures
 | `closures[].counted_punches` | len `CLOSED`: `external_id` (`punches.client_uuid`) razení z terminálu, ktoré Access v tomto mesiaci zarátal (neplatné a zneplatnené nie sú v zozname) |
 | `closures[].days` | od 1.7.0, voliteľne pri `CLOSED`: `day`, `worked_min`, `expected_min`, `balance_min` za každý deň; súčet stĺpcov sa rovná `totals`. Zmena oproti `totals` nie je možná, chybný súčet je chyba súboru |
 | `absences` | od 1.7.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`, `items[]` (`interruption`, `minutes`); pozri nižšie |
-| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days` |
+| `client_punches` | od 1.8.0, voliteľne: `from_month`, `to_month` a `items[]` = `personnel_number`, `at`, `code`, `direction`; pozri nižšie |
+| `overtime_orders` | od 1.9.0, voliteľne: `from_month`, `to_month` a `days[]` = `personnel_number`, `date`; pozri nižšie |
+| `hr_days` | od 1.12.0, voliteľne: `from_month`, `to_month` a `days[]` = dni upravené v HR; pozri nižšie |
+| `counts` | počet záznamov a súčet dĺžok `counted_punches` (kontrola úplnosti); s `absences` aj `absence_days`, s `client_punches` aj `client_punches`, s `overtime_orders` aj `overtime_order_days`, s `hr_days` aj `hr_days` |
 
 **Poradie a idempotencia.** Terminál použije záznam, len ak je jeho `state_seq` **väčšie** než číslo, ktoré už má pre toho zamestnanca a mesiac. Rovnaký súbor sa dá preto prijať opakovane a starší súbor
 nič nepokazí. Prijíma sa **celý alebo vôbec**; import smie spraviť len správca organizácie a zapíše sa do auditu (verzia súboru, počty, kto), rovnako ako pri konfigurácii.
@@ -268,6 +271,26 @@ Razenia, ktoré vznikli priamo v Accesse (editor, import z DBF), nemajú `extern
 * poradie určuje `closures_version`: terminál neprevezme `absences` zo súboru staršieho, než z ktorého už neprítomnosti prevzal;
 * súbor obsahuje len druh a dni, nikdy dôvod ani diagnózu. Neprítomnosť pre chorobu je aj tak údaj o zdraví: súbor sa po nahratí zmaže a neposiela sa e-mailom.
 
+**Razenia z klienta (`client_punches`, 1.8.0).** Razenia, ktoré zamestnanec zadal v klientovi v Accesse a ktoré v dochádzke platia (HR ich nezneplatnila). Terminál ich sám nemá.
+* `at` je miestny čas (`Europe/Bratislava`), `code` a `direction` sú rovnaké kódy ako v `punches_*.csv`;
+* za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý; poradie určuje `closures_version`, rovnako ako pri neprítomnostiach;
+* terminál ich drží oddelene od vlastných razení: ukáže ich so značkou a zaráta do orientačného výpočtu, ale nezapíše do hash reťaze, nedovolí ich zneplatniť a **nikdy ich nevráti do Accessu**;
+* pri mesiaci uzavretom v Accesse platia čísla z `totals` a `days`, razenia sú len na prezeranie.
+
+**Príkazy na nadčas (`overtime_orders`, 1.9.0).** Dni, na ktoré má zamestnanec v Accesse platný (nezrušený) príkaz na nadčas.
+* deň v zozname: čas označený ako nadčas (prerušenie č. 3) sa neorezáva oknom práce a čas nad denný fond je uznaný nadčas mimo bežného salda; deň mimo zoznamu: označený čas je bežná práca a oreže sa oknom;
+* za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý, takže zrušený príkaz zmizne; poradie určuje `closures_version`;
+* nesie len osobné číslo a deň, **nikdy číslo spisu, dôvod ani prestávku**. Ak príkaz určuje prestávku vo voľný deň, číslo v termináli sa môže od Accessu o ňu líšiť; záväzný je Access;
+* pri mesiaci uzavretom v Accesse platia čísla z `totals` a `days`.
+
+**Dni upravené v HR (`hr_days`, 1.12.0).** Deň, ktorý HR ručne upravila (editor dochádzky), celý tak, ako v Accesse platí. Neplatia preň výnimky podľa pôvodu razenia ani podľa uzávierky.
+* `punches` sú všetky platné razenia dňa podľa času: `interruption` je číslo prerušenia (1 = práca), `phase` jeho začiatok alebo koniec (pri práci príchod a odchod), `origin` pôvod; `external_id` má práve razenie z terminálu;
+* `rejected` sú razenia z terminálu, ktoré HR v tento deň zrušila alebo nahradila opravou. Terminál ich **nezmaže ani nezneplatní**, len ukáže, že neplatia;
+* razenie z terminálu, ktoré nie je ani v jednom zozname, Access ešte nezapočítal. Terminál ho ukáže s poznámkou a do dňa nezaráta;
+* čísla dňa (`worked_min`, `expected_min`, `balance_min`, uznaný nadčas `overtime_min`) sú z Accessu a terminál ich neprepočítava. Pri uzavretom mesiaci platia čísla z `totals` a `days`;
+* za mesiace `from_month` až `to_month` je zoznam **úplný** a nahradí predošlý: keď HR vráti pôvodný deň, záznam zmizne. Poradie určuje `closures_version`;
+* súbor nenesie, kto a prečo deň zmenil.
+
 **Čo súbor zámerne nenesie** (môže pribudnúť v ďalšej verzii po rozhodnutí vlastníka): prenos salda do ďalšieho mesiaca, uznaný nadčas, dôvod otvorenia, kto mesiac uzavrel.
 Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).
 
@@ -275,3 +298,134 @@ Dôvod a osoba ostávajú v Accesse (`DochadzkaUzavierkaLog`).
 
 **Nasadenie 1.6.0.** Návrh je na schválenie vlastníkom (zmena `contract/`). Zavedenie je samostatná práca: terminál súbor prijme a zosúladí až po etape 5 (`docs/ARCHITEKTURA.md`, kapitola 5.7),
 Access súbor vytvorí samostatným balíkom. Kým to neexistuje, platí dnešné správanie. Databázová časť (úložisko stavu uzávierok a auditu) je súkromný SQL balík mimo repozitára a treba ju spustiť pred prvým súborom.
+
+## Dávka a potvrdenie `davka_*.dochs` (kontrakt 1.10.0, protokol 1, oba smery)
+Obal, ktorý nesie doterajšie súbory **bez zmeny** a pridáva poradie, čas vzniku a potvrdenie prevzatia. Nezáleží na tom, či súbor prenesie človek alebo program, ani akou cestou.
+Dávky sú **doplnok**: jednotlivé súbory sa dajú ďalej prenášať aj bez nich a terminál ani Access dávku na razenie, výpočet ani uzávierku nepotrebuje. Kde prenos dávkami nie je zapnutý, nesmie na chýbajúcu dávku nič upozorňovať.
+
+Overovač `tools/verify_batch.py`, zlaté súbory `examples/batch_*_example.dochs` (zostavuje ich `tools/build_batch_examples.py`), testy `tools/test_verify_batch.py`.
+
+### Tvar súboru
+Hlavička sú riadky ASCII ukončené `LF`, hneď za ňou sú bajty vložených súborov v poradí riadkov `file`, bez oddeľovača. Súbor sa prenáša ako binárny, najviac 50 MB, hlavička najviac 256 kB.
+Kľúče idú presne v tomto poradí, neznámy alebo chýbajúci kľúč je chyba. Každé `source`, `receipt` a `file` je na vlastnom riadku, polia oddeľuje `;`, najviac 200 riadkov z každého druhu.
+
+| riadok | význam |
+|---|---|
+| `#DOCHS-DAVKA;1` | verzia protokolu; inú verziu prijímateľ odmietne |
+| `kind` | `BATCH` (nesie súbory) alebo `RECEIPT` (len potvrdenia, `seq=0`) |
+| `organization_id` | organizácia v termináli |
+| `stream` | inštancia Accessu (1 až 12 veľkých písmen alebo číslic, napr. `HR1`); každá má vlastné poradie dávok |
+| `direction` | `SRV_HR` alebo `HR_SRV` |
+| `generation` | uuid databázy odosielateľa; po obnove zo zálohy sa zmení |
+| `seq` | poradie v smere, inštancii a generácii, od 1 |
+| `batch_id` | uuid súboru |
+| `created_at` | čas vzniku v UTC; údaje sú úplné k tomuto času |
+| `last_processed` | posledná **spracovaná** dávka druhej strany: `generácia;poradie;batch_id`, alebo `-` |
+| `source` | len `SRV_HR`: `zariadenie;posledné spojenie v UTC alebo -;počet čakajúcich razení alebo ?`, jeden riadok za každý schválený kiosk |
+| `receipt` | `batch_id;SHA-256;výsledok;čas v UTC;nové;už známe;čakajúce;chybné;dôvod` |
+| `file` | `názov;počet bajtov;SHA-256` |
+| `header_sha256` | SHA-256 všetkých bajtov pred týmto riadkom; posledný riadok hlavičky |
+
+Názov súboru je len pomôcka (`davka_HR1_SRV_HR_000012_ba7c0000.dochs`, potvrdenie `potvrdenie_…`), rozhoduje hlavička. Hlavička nesmie obsahovať osobné číslo, meno, názov kiosku ani voľný text.
+
+### Čo dávka nesie
+* **`SRV_HR`**: za každý mesiac dvojicu `punches_RRRRMM.csv` a `voids_RRRRMM.csv`, aj keď je niektorý zoznam prázdny (`rows=0`). Prírastkový súbor v dávke byť nesmie.
+* **`SRV_HR`** od 1.12.0 aj najviac jeden `client_voids.csv`: schválené zneplatnenia razení z klienta v Accesse. Pridá sa, len keď nejaké čakajú, a môže byť v dávke aj sám.
+* **`HR_SRV`**: `dochs_closures.json`, `dochs_config.json` alebo oba.
+* Dávka obsahuje **všetko, čo sa zmenilo od poslednej dávky, o ktorej odosielateľ vie, že je `PROCESSED`**, aj v uzavretých mesiacoch. Stratenú dávku preto nahradí ďalšia a na chýbajúce poradie sa nečaká.
+* Opakované odoslanie je **bajtovo ten istý súbor**. Nový obsah je vždy nová dávka s novým `seq` a `batch_id`.
+
+**`client_voids.csv`** má rovnaký tvar ako `voids_*.csv` (BOM, `;`, CRLF, pätička `#END` so SHA-256) a stĺpce `contract_version` (1), `organization_id`, `personnel_number`, `client_time_local` (`RRRR-MM-DD HH:MM:SS`), `code`, `direction`, `voided_at_utc`.
+Razenie určujú osobné číslo, čas, kód a smer presne tak, ako prišli v `client_punches`. Terminál posiela všetky schválené zneplatnenia razení, ktoré Access v `client_punches` stále uvádza, preto sa môžu opakovať.
+Access razenie nemaže, len zneplatní, a každé zneplatnenie použije raz. V uzavretom mesiaci a v dni, ktorý HR ručne upravila, ho nepoužije a ohlási ho. Dôvod žiadosti sa neposiela.
+
+### Prijatie
+1. Overí sa celý obal a organizácia, inštancia, generácia a obsah. Pri chybe sa **nepoužije nič**.
+2. Dávka s `batch_id` a SHA-256, ktorá už bola spracovaná, sa znova nespracuje a vráti sa pôvodné potvrdenie.
+3. Rovnaké `seq` v tej istej generácii s iným `batch_id` alebo iným obsahom je `REJECTED` s dôvodom `DUPLICATE_SEQ`.
+4. Dávka s nižším `seq` než posledná spracovaná v tej istej generácii je `SUPERSEDED` a nepoužije sa ani čiastočne.
+5. Najprv `punches_*`, potom `voids_*` a `client_voids.csv`. `PROCESSED` sa vydá až po zápise údajov a spárovaní dní.
+
+### Potvrdenie
+| výsledok | význam | u odosielateľa |
+|---|---|---|
+| `RECEIVED` | súbor je celý a čaká na spracovanie | prevzatá |
+| `PROCESSED` | údaje sú zapísané, počty platia | spracovaná |
+| `SUPERSEDED` | novšia dávka bola spracovaná skôr | prekonaná |
+| `REJECTED` | nepoužila sa, dôvod je `DAMAGED`, `WRONG_ORGANIZATION`, `WRONG_STREAM`, `UNKNOWN_PROTOCOL`, `BAD_SIGNATURE`, `GENERATION`, `DUPLICATE_SEQ`, `CONTENT` alebo `INTERNAL` | odmietnutá |
+
+* SHA-256 je z **celého prijatého súboru** `.dochs`. Výsledok iný než `REJECTED` odosielateľ uzná, len ak sedí s tým, čo poslal. Pri `REJECTED` sa líšiť môže (súbor sa poškodil cestou).
+* `PROCESSED` a `SUPERSEDED` sú konečné. `REJECTED` sa môže po opätovnom doručení zmeniť na `RECEIVED` alebo `PROCESSED`. Neskoršie `RECEIVED` nezmení `PROCESSED`.
+* Počty má len `PROCESSED`: nové, už známe, čakajúce (napríklad uzavretý mesiac) a chybné (napríklad neznáme osobné číslo) záznamy.
+* Ak sa z poškodeného súboru nedá prečítať `batch_id`, potvrdenie nevznikne a odosielateľa upozorní lehota.
+* Potvrdenie sa vráti v najbližšej dávke opačným smerom, v samostatnom súbore `RECEIPT`, alebo ručne kódom. Samotný `RECEIPT` sa nepotvrdzuje. V dávkach sa opakuje, kým druhá strana v `last_processed` neukáže, že dávku s ním spracovala.
+* **Potvrdenie nikdy nič nemaže.** Dávka bez konečného výsledku 3 dni po odoslaní = upozornenie správcovi.
+
+**Ručný kód.** SHA-256 textu `DOCHS-POTVRDENIE|1|<batch_id>|<SHA-256 dávky>|<výsledok>`; z prvých 10 bajtov sa z každého vezme zvyšok po delení 32 a znak z `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, zápis `XXXXX-XXXXX`.
+Pri čítaní sa medzery a pomlčky vynechajú, malé písmená sa zväčšia, `O` je `0`, `I` a `L` sú `1`. Kód nesie len výsledok, bez počtov, a chráni pred omylom, nie pred útočníkom: vie si ho vypočítať každý, kto má samotnú dávku.
+
+### Obnova zo zálohy
+Porovnáva sa `last_processed` z **najnovšej** prijatej hlavičky (nie z prekonanej):
+* je nižšie než dávka, ktorú odosielateľ eviduje ako spracovanú → druhá strana bola obnovená zo zálohy; odosielateľ pošle novú dávku so všetkými mesiacmi, ktoré môžu chýbať;
+* je vyššie než najvyššie vlastné `seq`, alebo ide o neznámu vlastnú generáciu → obnovený bol odosielateľ; ďalšiu dávku smie vytvoriť až s novou `generation`, ktorú potvrdí správca.
+
+Dávku s neznámou generáciou prijímateľ nespracuje, kým ju človek nepotvrdí (`REJECTED`, `GENERATION`). Po potvrdení sa poradie počíta od začiatku a dávky starej generácie sa už neprijmú.
+
+### Záverečná dávka mesiaca
+Dávka `SRV_HR` je záverečná za mesiac, keď ho nesie, vznikla po jeho konci (polnoc `Europe/Bratislava`) a každý kiosk v `source` sa po konci mesiaca spojil a má 0 čakajúcich razení. Neznámy počet (`?`) nestačí.
+Rozhoduje čas vzniku, nie čas prijatia. Razenia, ktoré ostali v mobile bez siete, server nepozná, preto ich nevylúči ani záverečná dávka.
+Access pri uzávierke bez záverečnej dávky **upozorní a vyžiada dôvod**, ktorý uloží k uzávierke; uzávierku nezastaví.
+
+### Ochrana mimo priameho spojenia
+Samotný súbor `.dochs` **nie je šifrovaný ani podpísaný**. Obsahuje osobné čísla, časy a dni neprítomnosti pre chorobu, preto sa bez šifrovania smie prenášať len ručne cez prihlásenú aplikáciu a po použití sa zmaže.
+Pre ostatné cesty je šifrovaný obal `.dochsx` (ďalšia kapitola). SHA-256 v potvrdení je vždy z nezašifrovaného súboru `.dochs`.
+
+## Šifrovaný obal `prenos_*.dochsx` a kľúče `*.dochsk` (kontrakt 1.11.0)
+Vrstva okolo **celého** súboru `.dochs` (dávka aj samostatné potvrdenie), ktorý sa nemení. Zmení sa len to, že ho prečíta iba druhá strana a podvrhnutý alebo zmenený súbor sa odmietne.
+Referencia `tools/envelope.mjs`, zlaté súbory `examples/envelope_srv_hr_example.dochsx` a `examples/key_srv_example.dochsk`, testy `tests/envelope.contract.test.ts`. Súkromné kľúče k zlatým súborom neexistujú, dá sa na nich overiť tvar a podpis, nie obsah.
+
+**Zapnutie.** Kým strany nemajú vymenené kľúče, platí doterajšie správanie. Po zapnutí šifrovania prijímateľ nešifrovaný `.dochs` **odmietne, aj pri ručnom prenose**. Zapnutie sa nedá zrušiť obsahom prijatého súboru, len zásahom správcu.
+
+### Kľúče
+* Každá strana má dva páry RSA 3072 s exponentom 65537: na podpis a na šifrovanie. Páry sa nesmú zamieňať.
+* Server má jeden podpisový a jeden šifrovací pár. Každý človek v HR má vlastné (1 až 5 na inštanciu), súkromná časť ostáva v jeho účte Windows a nedá sa vyviezť. Server šifruje pre **všetkých** platných príjemcov inštancie, HR podpisuje ten, kto súbor vytvoril.
+* Označenie kľúča je SHA-256 z jeho verejnej časti v tvare SPKI (DER), malými písmenami hex.
+* Súkromný kľúč nepatrí do databázy, zálohy databázy, repozitára ani do súboru na prenos. Po strate sa strana spáruje znova a nevybavené dávky sa pošlú nanovo.
+* Zrušený kľúč sa zo zoznamu odstráni a ďalšie obaly sa preň nešifrujú. Čo už bolo preň zašifrované, sa odvolať nedá.
+
+### Súbor s verejným kľúčom
+Riadky ASCII ukončené `LF`, presne v tomto poradí: `#DOCHS-KLUC;1`, `organization_id`, `side` (`SRV` alebo `HR`), `stream`, `created_at` (UTC), `sign_key` a `enc_key` (SPKI v base64), `signature`.
+`signature` je podpis všetkých bajtov pred týmto riadkom podpisovým kľúčom zo súboru. Dokazuje len to, že kľúče patria k sebe.
+
+**Odtlačok na porovnanie človekom.** SHA-256 textu `DOCHS-KLUC|1|<organization_id>|<side>|<stream>|<sign_key>|<enc_key>`; z prvých 16 bajtov sa z každého vezme zvyšok po delení 32 a znak z `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, zápis `XXXX-XXXX-XXXX-XXXX`.
+Kľúč sa smie označiť za dôveryhodný, až keď človek porovná odtlačok s obrazovkou druhej strany **inou cestou**, než prišiel súbor (osobne alebo telefónom). Súbor ani jeho podpis dôveru sám nezakladá.
+
+### Tvar obalu
+Hlavička sú riadky ASCII ukončené `LF`, najviac 8 kB, presne v tomto poradí; za ňou sú bajty šifrovaného obsahu.
+
+| riadok | význam |
+|---|---|
+| `#DOCHS-OBAL;1` | verzia obalu; inú verziu prijímateľ odmietne |
+| `envelope_id` | náhodné uuid obalu, s číslom dávky nesúvisí |
+| `organization_id`, `stream`, `direction` | ako v dávke vnútri |
+| `signer` | označenie podpisového kľúča odosielateľa |
+| `recipient` | `označenie šifrovacieho kľúča;zašifrovaný kľúč obsahu v base64`, 1 až 5 riadkov zoradených podľa označenia, každé raz |
+| `nonce` | 12 náhodných bajtov, hex |
+| `size` | veľkosť nešifrovaného súboru, najviac 50 MB |
+| `signature` | podpis, base64; posledný riadok hlavičky |
+
+* **Obsah:** AES-256-GCM, kľúč obsahu je 32 náhodných bajtov a pre každý obal nový, značka 16 bajtov na konci. Dodatočne overované údaje (AAD) sú všetky bajty hlavičky pred riadkom `signature`.
+* **Kľúč obsahu:** RSA-OAEP so SHA-256 (aj MGF1), bez štítku.
+* **Podpis:** RSA-PSS so SHA-256 (aj MGF1), soľ 32 bajtov, nad bajtmi hlavičky pred riadkom `signature`, za ktorými nasleduje šifrovaný obsah so značkou.
+* Base64 je štandardný s doplnením a len v kanonickom zápise. Názov súboru `prenos_<prvých 8 znakov envelope_id>.dochsx` je len pomôcka a neprezrádza smer ani poradie.
+
+### Prijatie
+1. Overí sa tvar a to, že `signer` je dôveryhodný kľúč druhej strany pre túto organizáciu, inštanciu a smer.
+2. Overí sa podpis. **Až potom** sa niečo dešifruje.
+3. Dešifruje sa kľúč obsahu a obsah; `organization_id`, `stream` a `direction` vnútri sa musia rovnať obalu.
+4. Ďalej platia pravidlá pre `.dochs` vrátane poradia a opakovania. Opakované poslanie tej istej dávky môže mať iný obal, vnútorný súbor je bajtovo ten istý.
+
+Pri chybe v krokoch 1 až 3 sa nepoužije nič a potvrdenie nevznikne, lebo číslu dávky sa nedá veriť; človek dostane správu, odosielateľa upozorní lehota.
+
+### Čo obal nezaručí
+Zmazanie alebo zdržanie súboru (zistí to lehota potvrdenia), utajenie toho, že a kedy sa niečo posiela, a ochranu pred napadnutým počítačom HR alebo serverom. Ručný kód potvrdenia chráni aj naďalej len pred omylom.

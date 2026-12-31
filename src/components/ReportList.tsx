@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MonthPicker } from "@/components/MonthTable";
+import { isNoAttendance, type NoAttendancePeriod } from "@/lib/no-attendance";
 import { personnelLabel } from "@/lib/personnel";
 
 type Person = { id: string; sap_id: string | null };
@@ -11,18 +12,20 @@ type Person = { id: string; sap_id: string | null };
  */
 export function ReportList({
   people,
+  noAttendance,
   loading,
   failed,
 }: {
   people: Person[];
+  noAttendance?: readonly NoAttendancePeriod[] | undefined;
   loading: boolean;
   failed: boolean;
 }) {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
-  const sorted = [...people].sort((a, b) =>
-    personnelLabel(a).localeCompare(personnelLabel(b), "sk", { numeric: true }),
-  );
+  const sorted = people
+    .filter((p) => !isNoAttendance(noAttendance, p.id, ym))
+    .sort((a, b) => personnelLabel(a).localeCompare(personnelLabel(b), "sk", { numeric: true }));
 
   return (
     <section className="rounded-sm border-2 border-foreground bg-card p-4">

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kaleta76/offline-dochs/contract/closures-export.schema.json",
-  "title": "dochs_closures.json – uzávierky mesiacov a neprítomnosti z Accessu pre terminál (kontrakt 1.7.0, schema_version 1)",
+  "title": "dochs_closures.json – uzávierky mesiacov, neprítomnosti a razenia z klienta a dni upravené v HR z Accessu pre terminál (kontrakt 1.12.0, schema_version 1)",
   "description": "Smer Access -> terminál. Access oznamuje, ktoré mesiace zamestnancov uzavrel (alebo znova otvoril), s konečnými číslami a zoznamom razení, ktoré zarátal. Terminál podľa toho zosúladí mesiac a razenia, ktoré Access nezarátal, uloží do auditu a upozorní na ne vedúceho. Súbor NESMIE obsahovať osobné údaje: zamestnanec je len osobné číslo. Sémantiku a krížové kontroly (jedinečnosť, počty, platné mesiace) overuje contract/tools/verify_closures.py.",
   "type": "object",
   "required": ["schema_version", "closures_version", "organization_id", "closures", "counts"],
@@ -108,6 +108,105 @@
         }
       }
     },
+    "client_punches": {
+      "type": "object",
+      "required": ["from_month", "to_month", "items"],
+      "additionalProperties": false,
+      "description": "voliteľné, od 1.8.0: platné razenia z klienta v Accesse, ktoré terminál sám nemá. Za mesiace from_month až to_month je to úplný zoznam: nahradí, čo terminál z Accessu za tieto mesiace mal. Terminál ich len zobrazí a zaráta do orientačného výpočtu, nikdy ich nevráti v punches_*.csv",
+      "properties": {
+        "from_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "to_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["personnel_number", "at", "code", "direction"],
+            "additionalProperties": false,
+            "properties": {
+              "personnel_number": { "type": "string", "pattern": "^[0-9A-Za-z]{1,20}$" },
+              "at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$", "description": "miestny čas razenia (Europe/Bratislava)" },
+              "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,19}$", "description": "kód razenia terminálu, rovnaký ako v punches_*.csv" },
+              "direction": { "enum": ["IN", "OUT"] }
+            }
+          }
+        }
+      }
+    },
+    "overtime_orders": {
+      "type": "object",
+      "required": ["from_month", "to_month", "days"],
+      "additionalProperties": false,
+      "description": "voliteľné, od 1.9.0: dni, na ktoré má zamestnanec v Accesse platný príkaz na nadčas. Za mesiace from_month až to_month je to úplný zoznam: nahradí, čo terminál z Accessu za tieto mesiace mal. Len osobné číslo a deň, nikdy číslo spisu ani dôvod",
+      "properties": {
+        "from_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "to_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["personnel_number", "date"],
+            "additionalProperties": false,
+            "properties": {
+              "personnel_number": { "type": "string", "pattern": "^[0-9A-Za-z]{1,20}$" },
+              "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+            }
+          }
+        }
+      }
+    },
+    "hr_days": {
+      "type": "object",
+      "required": ["from_month", "to_month", "days"],
+      "additionalProperties": false,
+      "description": "voliteľné, od 1.12.0: dni, ktoré HR ručne upravila, celé tak, ako v Accesse platia. Za mesiace from_month až to_month je to úplný zoznam: nahradí, čo terminál z Accessu za tieto mesiace mal. Nikdy nenesie, kto a prečo deň zmenil",
+      "properties": {
+        "from_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "to_month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["personnel_number", "date", "worked_min", "expected_min", "balance_min", "overtime_min", "punches", "rejected"],
+            "additionalProperties": false,
+            "properties": {
+              "personnel_number": { "type": "string", "pattern": "^[0-9A-Za-z]{1,20}$" },
+              "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+              "worked_min": { "type": "integer", "minimum": 0, "maximum": 2880 },
+              "expected_min": { "type": "integer", "minimum": 0, "maximum": 1440 },
+              "balance_min": { "type": "integer", "minimum": -1440, "maximum": 2880 },
+              "overtime_min": { "type": "integer", "minimum": 0, "maximum": 1440, "description": "uznaný nadčas s príkazom, je mimo worked_min aj balance_min" },
+              "punches": {
+                "type": "array",
+                "maxItems": 200,
+                "description": "všetky razenia, ktoré v tento deň platia, v poradí času",
+                "items": {
+                  "type": "object",
+                  "required": ["time", "interruption", "phase", "origin"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                    "interruption": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "číslo prerušenia (interruptions[].code); 1 = práca" },
+                    "phase": { "enum": ["START", "END"], "description": "pri práci príchod a odchod, inak začiatok a koniec prerušenia" },
+                    "origin": { "enum": ["TERMINAL", "CLIENT", "HR"] },
+                    "external_id": { "type": "string", "format": "uuid", "description": "práve pri TERMINAL: punches.client_uuid" }
+                  },
+                  "if": { "properties": { "origin": { "const": "TERMINAL" } } },
+                  "then": { "required": ["external_id"] },
+                  "else": { "not": { "required": ["external_id"] } }
+                }
+              },
+              "rejected": {
+                "type": "array",
+                "uniqueItems": true,
+                "maxItems": 200,
+                "description": "external_id razení z terminálu, ktoré HR v tento deň zrušila alebo nahradila opravou. Razenie, ktoré nie je ani tu, ani v punches, Access ešte nezapočítal",
+                "items": { "type": "string", "format": "uuid" }
+              }
+            }
+          }
+        }
+      }
+    },
     "counts": {
       "type": "object",
       "required": ["closures", "counted_punches"],
@@ -116,11 +215,33 @@
       "properties": {
         "closures": { "type": "integer", "minimum": 0 },
         "counted_punches": { "type": "integer", "minimum": 0 },
-        "absence_days": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore absences" }
+        "absence_days": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore absences" },
+        "client_punches": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore client_punches" },
+        "overtime_order_days": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore overtime_orders" },
+        "hr_days": { "type": "integer", "minimum": 0, "description": "povinné práve vtedy, keď je v súbore hr_days" }
       }
     }
   },
-  "if": { "required": ["absences"] },
-  "then": { "properties": { "counts": { "required": ["absence_days"] } } },
-  "else": { "properties": { "counts": { "not": { "required": ["absence_days"] } } } }
+  "allOf": [
+    {
+      "if": { "required": ["absences"] },
+      "then": { "properties": { "counts": { "required": ["absence_days"] } } },
+      "else": { "properties": { "counts": { "not": { "required": ["absence_days"] } } } }
+    },
+    {
+      "if": { "required": ["client_punches"] },
+      "then": { "properties": { "counts": { "required": ["client_punches"] } } },
+      "else": { "properties": { "counts": { "not": { "required": ["client_punches"] } } } }
+    },
+    {
+      "if": { "required": ["overtime_orders"] },
+      "then": { "properties": { "counts": { "required": ["overtime_order_days"] } } },
+      "else": { "properties": { "counts": { "not": { "required": ["overtime_order_days"] } } } }
+    },
+    {
+      "if": { "required": ["hr_days"] },
+      "then": { "properties": { "counts": { "required": ["hr_days"] } } },
+      "else": { "properties": { "counts": { "not": { "required": ["hr_days"] } } } }
+    }
+  ]
 }

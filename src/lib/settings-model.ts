@@ -69,6 +69,7 @@ const forMonthSchema = z.object({
   max_drift_min: z.number(),
   closure: closureSchema.nullable(),
   hr: hrMonthSchema.nullish(),
+  app_orders: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullish(),
 });
 
 export interface MonthSettings {
@@ -90,6 +91,8 @@ export interface MonthSettings {
   } | null;
   /** Uzávierka a neprítomnosti z HR (migrácia 0040); bez nich nie je. */
   hr?: HrMonth | null;
+  /** Dni s príkazom na nadčas zadaným v aplikácii (migrácia 0048); null = o príkazoch v tomto mesiaci rozhoduje HR alebo server 0048 nemá. */
+  appOrders?: string[] | null;
 }
 
 export function parseSettingsForMonth(value: unknown): MonthSettings {
@@ -111,6 +114,7 @@ export function parseSettingsForMonth(value: unknown): MonthSettings {
       result: parseMonthResult(d.closure.result),
     },
     hr: d.hr ?? null,
+    appOrders: d.app_orders ?? null,
   };
 }
 
@@ -258,7 +262,7 @@ const dayResultSchema = z.object({
 });
 const monthResultSchema = z.object({
   engine: z.number().int(),
-  /** Počet platných razení, z ktorých sa výsledok počítal; databáza ho pri uzávierke porovná s vlastným počtom. */
+  /** Počet platných razení, z ktorých sa výsledok počítal; databáza ho pri uzávierke porovná s vlastným počtom (razenia z klienta v ňom nie sú). */
   punches: z.number().int().min(0),
   totals: z.object({
     work: z.number(),
@@ -282,7 +286,7 @@ export function parseMonthResult(value: unknown): MonthResult | null {
 }
 
 interface ComputedMonth {
-  days: (DayResult & { key: string; punches: { voided: boolean }[] })[];
+  days: (DayResult & { key: string; punches: { voided: boolean; client?: boolean; hr?: boolean }[] })[];
   totals: MonthResult["totals"];
   byCode: Record<string, number>;
 }
@@ -291,7 +295,10 @@ interface ComputedMonth {
 export function monthResult(data: ComputedMonth): MonthResult {
   return {
     engine: RESULT_ENGINE,
-    punches: data.days.reduce((n, d) => n + d.punches.filter((p) => !p.voided).length, 0),
+    punches: data.days.reduce(
+      (n, d) => n + d.punches.filter((p) => !p.voided && !p.client && !p.hr).length,
+      0,
+    ),
     totals: { ...data.totals },
     byCode: { ...data.byCode },
     days: data.days.map((d) => ({

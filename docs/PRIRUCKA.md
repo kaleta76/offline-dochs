@@ -242,7 +242,7 @@ Každý mesiac patrí buď terminálu, alebo Accessu, podľa toho, odkiaľ poch�
 
 *Obrázok 16 – Verzie nastavení a odhlásenie pri nečinnosti*
 
-V záložke *Servis a testovanie* nastavíte aj *Odhlásenie pri nečinnosti* (predvolene 12 hodín). Platí pre všetky zariadenia a všetkých zamestnancov organizácie. Sekcie *Testovacia prevádzka a porovnanie s Accessom*, *Export pre SAP (len na skúšku)* a *Prenos organizácie na iný server* používajte iba pri testovaní alebo pri presune organizácie a len podľa pokynov správcu systému.
+V záložke *Servis a testovanie* nastavíte aj *Odhlásenie pri nečinnosti* (predvolene 12 hodín). Platí pre všetky zariadenia a všetkých zamestnancov organizácie. Sekcie *Testovacia prevádzka a porovnanie s Accessom* a *Prenos organizácie na iný server* používajte iba pri testovaní alebo pri presune organizácie a len podľa pokynov správcu systému.
 
 ## Inštalácia ako aplikácia a časté otázky
 

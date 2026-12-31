@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   roles: ["manager"] as string[],
   profileCalls: [] as string[],
   profiles: [] as unknown[],
+  exempt: [] as unknown[],
 }));
 
 function chain(table: string) {
@@ -30,7 +31,10 @@ function chain(table: string) {
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => chain(table),
-    rpc: async () => ({ data: null, error: null }),
+    rpc: async (fn: string) => ({
+      data: fn === "no_attendance_list" ? mocks.exempt : null,
+      error: null,
+    }),
   },
 }));
 vi.mock("@/lib/auth", () => ({
@@ -72,6 +76,7 @@ describe("Môj tím: zástupca vedúceho", () => {
   beforeEach(() => {
     mocks.roles = ["manager"];
     mocks.profileCalls = [];
+    mocks.exempt = [];
     mocks.profiles = [
       { id: MINE, sap_id: "9000031", department: "A", manager_id: ME },
       { id: COVERED, sap_id: "9000032", department: "B", manager_id: OTHER_MANAGER },
@@ -94,6 +99,13 @@ describe("Môj tím: zástupca vedúceho", () => {
     expect(screen.queryByText("zastupujete vedúceho")).toBeNull();
     await waitFor(() => expect(screen.getByText("9000031")).toBeTruthy());
     expect(mocks.profileCalls.filter((c) => c === `neq(id,${ME})`)).toHaveLength(0);
+  });
+
+  it("kto neeviduje dochádzku, v prehľade mesiaca nie je", async () => {
+    mocks.exempt = [{ id: MINE, from: "2020-01-01", to: null }];
+    mount();
+    await screen.findByText("9000032");
+    expect(screen.queryByText("9000031")).toBeNull();
   });
 
   it("bez tímu je správa o tom, že nikto nie je priradený", async () => {

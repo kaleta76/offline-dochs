@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   teamCalls: 0,
   // Odpoveď databázy na my_kiosk_phone_login (migrácia 0038).
   phoneLogin: false,
+  // Odpoveď databázy na my_approval_count (migrácia 0043).
+  toDecide: 0 as unknown,
+  countCalls: 0,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -26,7 +29,11 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: { signOut: vi.fn() },
-    rpc: async () => ({ data: mocks.phoneLogin, error: null }),
+    rpc: async (fn: string) => {
+      if (fn !== "my_approval_count") return { data: mocks.phoneLogin, error: null };
+      mocks.countCalls += 1;
+      return { data: mocks.toDecide, error: null };
+    },
     from: () => {
       mocks.teamCalls += 1;
       const query: Record<string, unknown> = {};
@@ -189,6 +196,49 @@ describe("AppShell: ponuka Kiosk (prihlásenie mobilom)", () => {
       "href",
       "/kiosk-telefon",
     );
+    cleanupMount();
+  });
+});
+
+describe("AppShell: počet žiadostí pri Môj tím", () => {
+  beforeEach(() => {
+    mocks.queue = { items: [], online: true, syncFailed: false, parked: null };
+    mocks.roles = ["manager"];
+    mocks.toDecide = 0;
+    mocks.countCalls = 0;
+    mocks.team = { data: [], error: null };
+  });
+
+  it("vedúci vidí počet, po vybavení všetkého značka nie je", async () => {
+    mocks.toDecide = 3;
+    mount();
+    expect(await screen.findByText("3")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Môj tím.*3 žiadosti čakajú na vás/ })).toBeTruthy();
+    cleanupMount();
+    mocks.toDecide = 0;
+    mount();
+    await waitFor(() => expect(mocks.countCalls).toBe(2));
+    expect(screen.getByRole("link", { name: "Môj tím" })).toBeTruthy();
+    cleanupMount();
+  });
+
+  it("veľký počet sa skráti", async () => {
+    mocks.toDecide = 150;
+    mount();
+    expect(await screen.findByText("99+")).toBeTruthy();
+    cleanupMount();
+  });
+
+  it("bežný zamestnanec a zariadenie bez siete sa servera nepýtajú", async () => {
+    mocks.roles = [];
+    mount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    cleanupMount();
+    mocks.roles = ["manager"];
+    mocks.queue = { items: [], online: false, syncFailed: false, parked: null };
+    mount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocks.countCalls).toBe(0);
     cleanupMount();
   });
 });

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.6.1
+'@Verzia 1.7.1
 Option Compare Database
 Option Explicit
 
@@ -23,6 +23,8 @@ Option Explicit
 '       v dni jediná: jedno razenie bez návratu znamená celý deň a započíta sa celý denný fond pri každom režime, aj pri 0.
 '       Ak je v dni aj iný započítaný čas, ostáva to odhad na schválenie (B).
 '   B - odhad podľa fondu (chýbajúci odchod; prerušenie bez návratu do konca fondu).
+'       Kde sa odhadnúť nedá, nenavrhne sa nič a deň ostane na posúdenie: príchod až po konci okna práce, koniec až po polnoci,
+'       a pri cieli 0 voľný deň (fond je 0, odhad by skončil v čase príchodu a práca by mala 0 hodín).
 '   Ostatné anomálie (odchod bez príchodu, koniec bez začiatku...) ostanú na posúdenie.
 ' REŽIM (NastaveniaSystemu "AutoOpravaRezim"):
 '   0 = nič negenerovať, 1 = A automaticky, B ako návrh na schválenie (predvolené),
@@ -57,6 +59,7 @@ Public Type TNavrh
 End Type
 
 Private mSumar As String
+Private mUpozornene As Boolean
 Private mAutoKoniec As Object
 Private mCelodenne As Object
 
@@ -215,7 +218,7 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         If r.PrerCislo = 7 Then
             nav.Trieda = "A": nav.Kod = "DOPLN_KONIEC_OBEDA"
             nav.Cas = r.PrerZac + lObedMin: nav.Smer = "K": nav.Cislo = 7: nav.Zdroj = 1
-            nav.Popis = "Chýbal návrat z obeda - doplnený štandardný obed (" & lObedMin & " min)"
+            nav.Popis = "Chýbal návrat z obeda - doplnený obed (" & lObedMin & " min)"
             JedenNavrh = True
             Exit Function
         End If
@@ -236,12 +239,13 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
             ElseIf lKon > lWin And lWin > r.PrerZac Then
                 lKon = lWin
             End If
+            If Not DaSaOdhadnut(r.PrerZac, lKon, lFond, lCiel, 1440) Then Exit Function
             nav.Trieda = "B": nav.Kod = "DOPLN_KONIEC_PRERUSENIA"
             nav.Cas = lKon: nav.Smer = "K": nav.Cislo = r.PrerCislo: nav.Zdroj = 2
             If lCiel = 1 Then
-                nav.Popis = "Prerušenie bez návratu - ukončené na konci okna práce (" & mod_00_Common.MinutyNaCasText(lKon) & ")"
+                nav.Popis = "Prerušenie bez návratu - do konca okna práce (" & mod_00_Common.MinutyNaCasText(lKon) & ")"
             Else
-                nav.Popis = "Prerušenie bez návratu - ukončené do naplnenia denného fondu (" & mod_00_Common.MinutyNaCasText(lKon) & ")"
+                nav.Popis = "Prerušenie bez návratu - podľa denného fondu (" & mod_00_Common.MinutyNaCasText(lKon) & ")"
             End If
             JedenNavrh = True
         End If
@@ -254,7 +258,7 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
             nav.Trieda = "A": nav.Kod = "DOPLN_ZACIATOK_OBEDA"
             nav.Cas = r.An(i).Cas - lObedMin: If nav.Cas < 0 Then nav.Cas = 0
             nav.Smer = "Z": nav.Cislo = 7: nav.Zdroj = 1
-            nav.Popis = "Chýbal odchod na obed - doplnený štandardný obed (" & lObedMin & " min)"
+            nav.Popis = "Chýbal odchod na obed - doplnený obed (" & lObedMin & " min)"
             JedenNavrh = True
             Exit Function
         End If
@@ -273,6 +277,7 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         If lCiel = 1 And lWin > r.PracaZac Then lKon = lWin
         If lKon > lWin And lWin > r.PracaZac Then lKon = lWin
         If lKon < r.PracaZac Then lKon = r.PracaZac
+        If Not DaSaOdhadnut(r.PracaZac, lKon, lFond, lCiel, lWin) Then Exit Function
         nav.Trieda = "B": nav.Kod = "DOPLN_ODCHOD"
         nav.Cas = lKon: nav.Smer = "K": nav.Cislo = 1: nav.Zdroj = 1
         If lCiel = 1 Then
@@ -282,6 +287,16 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
         End If
         JedenNavrh = True
     End If
+End Function
+
+'-------------------------------------------------------------------------------
+' Má odhad konca zmysel? lHranica = začiatok od tejto minúty sa už odhadnúť nedá (pri práci koniec okna práce).
+'-------------------------------------------------------------------------------
+Private Function DaSaOdhadnut(ByVal lZac As Long, ByVal lKon As Long, ByVal lFond As Long, ByVal lCiel As Long, ByVal lHranica As Long) As Boolean
+    If lZac >= lHranica Then Exit Function
+    If lKon > 1439 Then Exit Function
+    If lFond = 0 And lCiel = 0 Then Exit Function
+    DaSaOdhadnut = True
 End Function
 
 '-------------------------------------------------------------------------------
@@ -331,6 +346,8 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
             s = "Odchod počas otvoreného prerušenia " & a.Cislo & " - prerušenie ukončené odchodom": strZavaznost = "INFO"
         Case "PREKRYV_PRERUSENI"
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
+        Case "OPAKOVANE_PRERUSENIE"
+            s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bol možno návrat do práce, opravte ho v editore"
         Case "DVOJITY_PRICHOD"
             s = "Dvojitý príchod bez odchodu"
         Case "ODCHOD_BEZ_PRICHODU"
@@ -713,11 +730,19 @@ Private Function AO_VybraneID() As Long
     AO_VybraneID = CLng(frm!lstAoOpravy.Value)
 End Function
 
+' Rozhodnutie o oprave uložené dni nemení, prejaví sa až pri prepočte. Hovorí sa to raz za otvorenie databázy, aby okno nezdržiavalo pri viacerých opravách.
+Private Sub UpozorniNaPrepocet()
+    If mUpozornene Then Exit Sub
+    mUpozornene = True
+    MsgBox "Rozhodnutie je uložené. Vo výkaze a v saldách sa prejaví, až keď mesiac prepočítate alebo vytlačíte výkaz (karta 6 Výpočet)." & vbCrLf & vbCrLf & _
+           "Toto upozornenie sa do zatvorenia databázy už neukáže.", vbInformation, "Kontrola dochádzky"
+End Sub
+
 Public Function AO_SchvalVybranu() As Boolean
     Dim l As Long
     l = AO_VybraneID()
     If l = 0 Then MsgBox "Označte opravu v zozname.", vbExclamation, "Kontrola dochádzky": Exit Function
-    Call SchvalNavrhy(0, 0, "", l)
+    If SchvalNavrhy(0, 0, "", l) > 0 Then Call UpozorniNaPrepocet
     Call AO_Obnov
     AO_SchvalVybranu = True
 End Function
@@ -726,7 +751,7 @@ Public Function AO_ZamietniVybranu() As Boolean
     Dim l As Long
     l = AO_VybraneID()
     If l = 0 Then MsgBox "Označte opravu v zozname.", vbExclamation, "Kontrola dochádzky": Exit Function
-    Call ZamietniNavrh(l)
+    If ZamietniNavrh(l) Then Call UpozorniNaPrepocet
     Call AO_Obnov
     AO_ZamietniVybranu = True
 End Function
@@ -735,7 +760,7 @@ Public Function AO_VratVybranu() As Boolean
     Dim l As Long
     l = AO_VybraneID()
     If l = 0 Then MsgBox "Označte opravu v zozname.", vbExclamation, "Kontrola dochádzky": Exit Function
-    Call VratNavrh(l)
+    If VratNavrh(l) Then Call UpozorniNaPrepocet
     Call AO_Obnov
     AO_VratVybranu = True
 End Function
@@ -750,6 +775,7 @@ End Function
 
 '-------------------------------------------------------------------------------
 ' Obnoví zoznamy opráv a anomálií podľa zvoleného obdobia a filtra stavu.
+' Názov stĺpca v [ ] nesmie mať bodku, inak dopyt zlyhá a zoznam ostane prázdny bez hlásenia.
 '-------------------------------------------------------------------------------
 Public Function AO_Obnov() As Boolean
     On Error GoTo Chyba
@@ -763,19 +789,20 @@ Public Function AO_Obnov() As Boolean
     strWhere = "A.Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes, 1)) & " AND A.Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMes + 1, 1))
     If strStav <> "VSETKY" Then strWhere = strWhere & " AND A.Stav = " & mod_00_Common.SqlText(strStav)
 
-    strSQL = "SELECT A.ID, A.OsobneCislo AS [Os. číslo], Format(A.Datum,'dd.mm.yyyy') AS [Deň], Format(A.Cas \ 60,'00') & ':' & Format(A.Cas Mod 60,'00') AS [Čas], " & _
+    strSQL = "SELECT A.ID, A.OsobneCislo AS [Osobné číslo], Format(A.Datum,'dd.mm.yyyy') AS [Deň], Format(A.Cas \ 60,'00') & ':' & Format(A.Cas Mod 60,'00') AS [Čas], " & _
              "A.Trieda AS [Trieda], A.Stav AS [Stav], A.Popis AS [Popis opravy] FROM " & TBL & " AS A WHERE " & strWhere & " ORDER BY A.OsobneCislo, A.Datum, A.Cas;"
     frm!lstAoOpravy.RowSourceType = "Table/Query"
     frm!lstAoOpravy.RowSource = strSQL
 
-    strSQL = "SELECT OsobneCislo AS [Os. číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & Replace(TypAnomalie,'_',' ') AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
+    strSQL = "SELECT OsobneCislo AS [Osobné číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & Replace(TypAnomalie,'_',' ') AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
              "WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND (Zavaznost = 'CHYBA' OR Zavaznost = 'VAROVANIE') ORDER BY OsobneCislo, Datum, Cas;"
     frm!lstAoAnomalie.RowSourceType = "Table/Query"
     frm!lstAoAnomalie.RowSource = strSQL
 
     frm!lblAoStav.Caption = "Opravy: uplatnené " & PocetNavrhov(iRok, iMes, "UPLATNENE") & ", návrhy " & PocetNavrhov(iRok, iMes, "NAVRH") & _
-                            ", zamietnuté " & PocetNavrhov(iRok, iMes, "ZAMIETNUTE") & "   |   na ručné posúdenie: " & PocetAnomalii(iRok, iMes, "", "CHYBA") & _
-                            ", upozornení (!): " & PocetAnomalii(iRok, iMes, "", "VAROVANIE")
+                            ", zamietnuté " & PocetNavrhov(iRok, iMes, "ZAMIETNUTE")
+    frm!lblAoPosudenie.Caption = "Na ručné posúdenie: " & PocetAnomalii(iRok, iMes, "", "CHYBA") & ", upozornení (!): " & PocetAnomalii(iRok, iMes, "", "VAROVANIE") & _
+                                 "   (opraviť v editore dochádzky, záložka 4)"
     AO_Obnov = True
     Exit Function
 Chyba:

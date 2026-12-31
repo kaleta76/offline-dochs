@@ -1,9 +1,30 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.1.0
+
+- **Môj mesiac** (nový `kl_09_Mesiac`, tlačidlo nad zoznamom Dnes): aktuálny a predošlý mesiac po dňoch, odpracované, saldo, koľko zostáva odpracovať a dni, ktoré treba doriešiť s HR. Klient nič nepočíta, ukazuje prehľad, ktorý pripravila HR (od HR 2.36.0). Okno píše, po ktorý deň údaje sú. Pri nedostupnom serveri ukáže poslednú uloženú kópiu.
+- Každý číta len svoj priečinok na serveri, práva nastaví `tools/fileserver/Nastav-Moj-Mesiac.ps1`. Klient navyše neukáže súbor s iným osobným číslom.
+- **Opakované tlačidlo prerušenia** (`kl_05_Razenie` 1.2.0): kto je na obede a klikne znova na Obed, dostane otázku, či sa vrátil do práce. Áno zapíše návrat, Nie nezapíše nič. Platí pre všetky prerušenia okrem nadčasu.
+- Súbor razenia ani konfigurácia sa nemenia. So starším HR tlačidlo len oznámi, že prehľad ešte nie je.
+- **Neoverené v Accesse.**
+
+## Balík 1.0.9
+
+- **Fronta** (`kl_03_Fronta` 1.0.1): razenie, ktoré má na serveri nedopísaný súbor z predošlého pokusu, už nezdrží ostatné. Samo čaká, kým HR nedopísaný súbor pri príjme nepresunie.
+- **Spúšťač** (`Spusti-Dochadzku.cmd`): skopírovaný klient sa vymení, až keď jeho SHA-256 sedí s `verzia.txt`. Inak ostane stará verzia a skúsi sa to pri ďalšom spustení. Ak počítač odtlačok zistiť nevie, správa sa ako predtým a zapíše to do `spustac.log`.
+- **Nový spúšťač sa na počítače nedostane sám.** Na každom treba raz spustiť `Vytvor-Odkaz.cmd` zo servera. Dovtedy funguje starý spúšťač bez kontroly.
+- **Zostavovač**: keď Access neskončí alebo sa databáza nedá zatvoriť, skončí s kódom 9, nič nepublikuje a nezapíše `verzia.txt`. Zapisuje aj návratový kód Accessu.
+- **Overené v Accesse 29. 12. 2026** (`win_access`): 5 zostavení bez pádu, aktualizácia z 1.0.8, zmenený `sha256` vo `verzia.txt`, nedopísaný súbor v prijem a ďalšie razenia.
+
+## Balík 1.0.8
+
+- Zoznam „Dnes“ má najnovšie razenie hore (`kl_06_Okno` 1.0.4). Predtým bolo pri viac než šiestich razeniach posledné vidno až po posunutí. Razenie, súbor razenia ani konfigurácia sa nemenia.
+- **Neoverené v Accesse.** Skúška: tri razenia za sebou, posledné musí byť v prvom riadku.
+
 ## Balík 1.0.7
 
 - **Nadčas**: po tlačidle Nadčas okno píše „Nadčas od …“ (predtým „Prerušenie: Nadčas od …“) a tlačidlo Príchod sa nepremenuje na „Návrat do práce“ (`kl_04_Konfig` 1.2.0, `kl_05_Razenie` 1.1.0). Kód nadčasu je v konfigurácii ako `nadcas=KOD`, píše ho HR od 2.22.1. So staršou konfiguráciou sa klient správa ako 1.0.6. Súbor razenia sa nemení.
-- **Neoverené v Accesse.** Skúška: v HR 2.22.1 uložiť konfiguráciu klienta, spustiť samotest, raziť Príchod a Nadčas.
+- **Overené v Accesse 28. 12. 2026** (samotest 152 OK, aj so starou konfiguráciou). Postup: v HR 2.22.1 uložiť konfiguráciu klienta, spustiť samotest, raziť Príchod a Nadčas.
 
 ## Balík 1.0.6
 

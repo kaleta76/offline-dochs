@@ -80,6 +80,8 @@ export type KioskTap =
       lastPunch: KioskLastPunch | null;
       /** Má držiteľ karty kiosk PIN? null = server to nepovedal (starší server, migrácia 0027 chýba). */
       hasPin: boolean | null;
+      /** Účet neeviduje dochádzku (migrácia 0050), na kiosku len schvaľuje. */
+      noAttendance?: true;
     }
   | { known: false; claimCode: string; expiresAt: string };
 
@@ -298,6 +300,7 @@ export function parseTap(data: unknown): KioskTap | null {
       known: true,
       sapId,
       lastPunch,
+      ...(data["attendance"] === false ? { noAttendance: true as const } : {}),
       hasPin: typeof rawHasPin === "boolean" ? rawHasPin : null,
     };
   }
@@ -437,6 +440,10 @@ export const kioskRegister = (
 
 export const kioskSync = (key: string, rpc: KioskRpc = timedKioskRpc) =>
   kioskCall(rpc, "kiosk_sync", { _key: key }, parseSync);
+
+/** Koľko razení kiosk ešte neodoslal (migrácia 0047). Funkcia nič nevracia; pri chybe alebo staršom serveri sa nič nedeje. */
+export const kioskQueueReport = (key: string, waiting: number, rpc: KioskRpc = timedKioskRpc) =>
+  kioskCall(rpc, "kiosk_queue_report", { _key: key, _waiting: waiting }, () => true as const);
 
 /** Tlačidlá a názvy kódov z konfigurácie z Accessu (migrácia 0035). Pri chybe alebo chýbajúcej funkcii kiosk ostane pri doterajšej kópii. */
 export const kioskTerminalConfig = (key: string, rpc: KioskRpc = timedKioskRpc) =>

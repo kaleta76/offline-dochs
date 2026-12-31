@@ -61,6 +61,16 @@ jobs:
         run: python3 -I contract/tools/verify_closures.py contract/examples/closures_example.json --strict
       - name: Testy overovača uzávierok
         run: python3 -I contract/tools/test_verify_closures.py
+      - name: Zlaté súbory dávok zodpovedajú ostatným zlatým súborom (kontrakt 1.10.0)
+        run: |
+          python3 -I contract/tools/build_batch_examples.py --check
+          for f in contract/examples/batch_*.dochs; do python3 -I contract/tools/verify_batch.py "$f" || exit 1; done
+      - name: Testy overovača dávok
+        run: python3 -I contract/tools/test_verify_batch.py
+      - name: Zlatý šifrovaný obal a kľúč (kontrakt 1.11.0)
+        run: |
+          node contract/tools/envelope.mjs kluc contract/examples/key_srv_example.dochsk
+          node contract/tools/envelope.mjs over contract/examples/envelope_srv_hr_example.dochsx contract/examples/key_srv_example.dochsk
       - name: Kontrola balíka Access (kontrolné súčty modulov, verzie, zakázané súbory)
         run: python3 -I tools/over_access_balik.py
       - name: Testy kontroly balíka Access
@@ -83,6 +93,49 @@ jobs:
         run: python3 -I tools/test_parovanie_dna.py
       - name: Testy prevodníka skutočných dát z Accessu a porovnania sald
         run: python3 -I contract/scenare/test_z_accessu.py
+  sql-a-server:
+    runs-on: ubuntu-24.04      # má nainštalovaný PostgreSQL 16 (initdb), dočasná databáza beží len počas testu
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skúšky migrácií na dočasnej databáze (tam, späť, znova, kontroly)
+        run: |
+          for f in tools/sql_test/00*.sh; do
+            echo "== $f"
+            bash "$f" > vystup.txt 2>&1 || { tail -40 vystup.txt; echo "::error::$f zlyhal"; exit 1; }
+            tail -1 vystup.txt
+          done
+      - name: Skúšky servera aplikácie
+        run: |
+          node --test tools/server/aplikacia/test_server.mjs
+          bash tools/server/test_kluce_davky.sh
+          bash tools/server/test_upozornenia.sh
+      - name: Náhradný kanál na skúšky dávok (skutočný sshd a Kanal.ps1)
+        run: sudo --preserve-env=PATH env KANAL_TEST=ano bash tools/davky/kanal/test-kanal.sh
+      - name: Skúšky inštalácie a aktualizácie kiosku
+        run: |
+          bash tools/kiosk/test-instaluj-kiosk.sh
+          bash tools/kiosk/test-aktualizacie.sh
+          bash tools/kiosk/test-instaluj-wifi-hotplug.sh
+          python3 -I tools/kiosk/test_servis.py
+          bash tools/kiosk/test-kontrola-siete.sh
+  access-vypocty:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15        # sťahovanie LibreOffice sa vie zaseknúť
+    steps:
+      - uses: actions/checkout@v4
+      - name: LibreOffice (spúšťa výpočtové funkcie z VBA modulov)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-calc python3-uno
+      - name: Nadčasy, konto voľna, neprítomnosti, sviatky, kontroly príjmu a pred uzávierkou, dávky
+        run: |
+          for t in nadcas konto_volna nepritomnosti sviatky kontroly_prijmu davky davky_ui moj_mesiac nastup parovanie_vba sifrovanie ad_strom; do
+            echo "== $t"
+            /usr/bin/python3 "tools/test_$t.py" > vystup.txt 2>&1 || { cat vystup.txt; exit 1; }
+            tail -3 vystup.txt
+            # bez LibreOffice sa testy preskočia; tu to má byť chyba
+            if grep -q skipped vystup.txt; then echo "::error::test_$t.py sa preskočil"; exit 1; fi
+          done
+      - name: Inštalátory Accessu s náhradou Accessu
+        run: pwsh tools/test_instalator.ps1
   no-secrets:
     runs-on: ubuntu-latest
     steps:
@@ -110,7 +163,7 @@ jobs:
           PY
       - name: Hľadanie tajných hodnôt v kóde
         run: |
-          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test' ':!tools/server/schema-import.sh'; then echo "Podozrivá tajná hodnota"; exit 1; fi
+          if git grep -nE 'service_role|BEGIN (RSA |EC )?PRIVATE KEY' -- . ':!drizzle' ':!contract' ':!docs' ':!prompts' ':!.github' ':!src/integrations' ':!.lovable' ':!tools/sql_test' ':!tools/server/schema-import.sh' ':!tools/server/test_upozornenia.sh'; then echo "Podozrivá tajná hodnota"; exit 1; fi
       - name: Zálohy databázy nepatria do repozitára
         run: |
           if git ls-files | grep -E '(^|/)zalohy/|\.(dump|backup|pgdump)(\.(gz|zip))?$|\.sql\.gz$'; then echo "V repozitári je záloha databázy (obsahuje prihlasovacie účty a odtlačky hesiel)"; exit 1; fi

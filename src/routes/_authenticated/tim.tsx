@@ -19,6 +19,8 @@ import { MonthPicker } from "@/components/MonthTable";
 import { Button } from "@/components/ui/button";
 import { DevicesPanel } from "@/components/DevicesPanel";
 import { AutoApprovalPanel } from "@/components/AutoApprovalPanel";
+import { decideClientVoidRequest, loadClientVoidRequests, localTimeLabel } from "@/lib/client-voids";
+import { isNoAttendance, useNoAttendance } from "@/lib/no-attendance";
 import { isCoveredMember, loadTeamProfiles } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/tim")({
@@ -28,6 +30,9 @@ export const Route = createFileRoute("/_authenticated/tim")({
 
 /** Ako často sa pri práci s kartou Tím obnovuje stav „Teraz“. */
 const PRESENCE_POLL_MS = 60_000;
+
+/** Uzavrieť v aplikácii sa dá až skončený mesiac (to isté vynucuje databáza, migrácia 0044): v uzavretom mesiaci kiosk razenie odmietne. */
+const monthEnded = (y: number, m: number) => new Date(y, m, 1).getTime() <= Date.now();
 
 /** Stav zamestnanca teraz; undefined = ešte sa nenačítalo. Text nesie význam, farba je len doplnok. */
 function PresenceBadge({ presence, labelFor }: { presence: Presence | undefined; labelFor: (code: string, direction: string) => string }) {
@@ -52,13 +57,27 @@ function Team() {
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const qc = useQueryClient();
 
+  // Kto v zvolenom mesiaci neeviduje dochádzku, v prehľade nie je (migrácia 0050); pri chybe sa ukážu všetci ako doteraz.
+  const noAttendance = useNoAttendance(uid);
+  // Zástupca vedúceho, ktorý dochádzku neeviduje, smie pri prísnom schvaľovaní rozhodnúť aj vlastnú žiadosť; rozhoduje databáza.
+  const ownDecision = useQuery({
+    queryKey: ["own-decision", uid],
+    enabled: !!uid && !isAdmin,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("can_approve_for" as never, { _emp: uid } as never);
+      if (error) throw error;
+      return (data as unknown) === true;
+    },
+  });
+  const withOwn = isAdmin || ownDecision.data === true;
   const team = useQuery({
-    queryKey: ["team", uid, isAdmin, ym.y, ym.m],
-    enabled: !!uid,
+    queryKey: ["team", uid, isAdmin, ym.y, ym.m, noAttendance.data ?? null],
+    enabled: !!uid && !noAttendance.isPending,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
       // Vedúci vidí svojich podriadených, zástupca navyše tím zastupovaného vedúceho (migrácia 0032); rozhoduje databáza (RLS), nie klient.
-      const rows = await loadTeamProfiles(supabase, uid, isAdmin);
+      const rows = (await loadTeamProfiles(supabase, uid, isAdmin)).filter((p) => !isNoAttendance(noAttendance.data, p.id, ym));
       return Promise.all(rows.map(async (p) => ({ p, m: await loadMonth(p.id, ym.y, ym.m) })));
     },
   });
@@ -80,7 +99,8 @@ function Team() {
         .select("user_id, code, direction, client_time, voided_at")
         .in("user_id", teamIds)
         .gte("client_time", start.toISOString())
-        .order("client_time");
+        .order("client_time")
+        .order("id");
       if (error) throw error;
       const byUser = new Map<string, Presence>();
       const now = new Date();
@@ -96,11 +116,11 @@ function Team() {
   const presenceSummary = presence.data ? summarizePresence([...presence.data.values()]) : null;
 
   const pending = useQuery({
-    queryKey: ["pending-corr", uid],
+    queryKey: ["pending-corr", uid, withOwn],
     enabled: !!uid,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
-      const { data } = await supabase.from("corrections").select("*").eq("status", "pending").neq("user_id", isAdmin ? "00000000-0000-0000-0000-000000000000" : uid).order("at_time");
+      const { data } = await supabase.from("corrections").select("*").eq("status", "pending").neq("user_id", withOwn ? "00000000-0000-0000-0000-000000000000" : uid).order("at_time");
       const ids = [...new Set((data ?? []).map((c) => c.user_id))];
       const { data: ps } = ids.length ? await supabase.from("profiles").select("id, sap_id").in("id", ids) : { data: [] };
       const names = new Map((ps ?? []).map((p) => [p.id, personnelLabel(p)]));
@@ -109,7 +129,7 @@ function Team() {
   });
 
   const pendingVoids = useQuery({
-    queryKey: ["pending-voids", uid],
+    queryKey: ["pending-voids", uid, withOwn],
     enabled: !!uid,
     queryFn: async () => {
       if (!uid) throw new Error("Prihlásenie je potrebné.");
@@ -117,7 +137,7 @@ function Team() {
         .from("punch_void_requests")
         .select("*")
         .eq("status", "pending")
-        .neq("user_id", isAdmin ? "00000000-0000-0000-0000-000000000000" : uid)
+        .neq("user_id", withOwn ? "00000000-0000-0000-0000-000000000000" : uid)
         .order("created_at");
       if (error) throw error;
       const rows = data ?? [];
@@ -129,6 +149,21 @@ function Team() {
       const names = new Map((ps ?? []).map((x) => [x.id, personnelLabel(x)]));
       return rows.map((r) => ({ ...r, punch: punchById.get(r.punch_id) ?? null, name: names.get(r.user_id) ?? "?" }));
     },
+  });
+  // Žiadosti o zneplatnenie razenia z klienta v Accesse (migrácia 0052); razenie zruší až HR. Server bez nej žiadne nemá.
+  const clientVoids = useQuery({
+    queryKey: ["pending-client-voids", uid, withOwn],
+    enabled: !!uid,
+    retry: false,
+    queryFn: async () => {
+      if (!uid) throw new Error("Prihlásenie je potrebné.");
+      return loadClientVoidRequests(uid, withOwn);
+    },
+  });
+  const decideClientVoid = useMutation({
+    mutationFn: ({ id, ok }: { id: string; ok: boolean }) => decideClientVoidRequest(id, ok),
+    onSuccess: () => qc.invalidateQueries(),
+    onError: (e: Error) => alert(explainDenied(e.message, "decision")),
   });
   const decideVoid = useMutation({
     mutationFn: async ({ id, ok }: { id: string; ok: boolean }) => {
@@ -194,7 +229,7 @@ function Team() {
 
       <section>
         <h2 className="mb-2 text-sm font-bold uppercase tracking-widest">Žiadosti o zneplatnenie razenia</h2>
-        {(pendingVoids.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Žiadne čakajúce žiadosti.</p>}
+        {(pendingVoids.data ?? []).length === 0 && (clientVoids.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">Žiadne čakajúce žiadosti.</p>}
         <ul className="space-y-2">
           {(pendingVoids.data ?? []).map((v) => (
             <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
@@ -208,11 +243,24 @@ function Team() {
               <Button size="sm" variant="outline" onClick={() => decideVoid.mutate({ id: v.id, ok: false })}>Zamietnuť</Button>
             </li>
           ))}
+          {(clientVoids.data ?? []).map((v) => (
+            <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-sm border-2 border-foreground bg-card px-3 py-2 text-sm">
+              <span className="font-bold">{v.name}</span>
+              <span>
+                {labelFor(v.code, v.direction)} · <span className="num">{localTimeLabel(v.at)}</span> · z klienta v Accesse
+              </span>
+              <span className="flex-1 text-muted-foreground">„{v.reason}“</span>
+              <Button size="sm" onClick={() => decideClientVoid.mutate({ id: v.id, ok: true })}>Zneplatniť v HR</Button>
+              <Button size="sm" variant="outline" onClick={() => decideClientVoid.mutate({ id: v.id, ok: false })}>Zamietnuť</Button>
+            </li>
+          ))}
         </ul>
+        {clientVoids.isError && <p className="text-sm text-destructive">Žiadosti o zneplatnenie razení z klienta sa nepodarilo načítať.</p>}
+        {(clientVoids.data ?? []).length > 0 && <p className="mt-2 text-xs text-muted-foreground">Razenie z klienta zruší HR po prijatí ďalšej dávky, dovtedy sa počíta.</p>}
         <p className="mt-2 text-xs text-muted-foreground">Zneplatnené razenie ostáva v zázname (nemaže sa), ale nepočíta sa do dochádzky a do Accessu ide v zozname zneplatnených razení.</p>
       </section>
 
-      {uid && <AbsenceRequests uid={uid} isAdmin={isAdmin} labelFor={labelFor} />}
+      {uid && <AbsenceRequests uid={uid} withOwn={withOwn} labelFor={labelFor} />}
       {uid && <AbsenceForEmployee people={(team.data ?? []).map(({ p }) => p).filter((p) => p.id !== uid)} />}
 
       {uid && <AutoApprovalPanel uid={uid} isAdmin={isAdmin} />}
@@ -263,7 +311,7 @@ function Team() {
                             <Button size="sm" variant="outline" onClick={() => confirm(`Vrátiť uzávierku ${ym.m}/${ym.y} pre ${personnelLabel(p)}?\n\nUložený výsledok mesiaca sa zahodí a mesiac sa bude znova počítať podľa nastavení platných teraz. Vrátiť sa dá len posledná uzávierka zamestnanca.`) && reopen.mutate(p.id)}>Vrátiť</Button>
                           )}
                         </>
-                      ) : (
+                      ) : !monthEnded(ym.y, ym.m) ? null : (
                         <Button size="sm" onClick={() => confirm(`Uzavrieť ${ym.m}/${ym.y} pre ${personnelLabel(p)}?${m.unverifiedCount ? `\n\nPozor: ${unverifiedSummary(m.unverifiedCount)}` : ""}`) && close.mutate(p.id)}>Uzavrieť</Button>
                       )}
                     </div>

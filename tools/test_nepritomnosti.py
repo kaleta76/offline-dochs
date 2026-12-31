@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Skúšky celodennej neprítomnosti z aplikácie (HR Access, od balíka 2.23.0): skutočné funkcie z mod_08, mod_09 a mod_27 spustené
 v LibreOffice Basic. Neoveruje tabuľky ani okná. Spustenie: python3 tools/test_nepritomnosti.py"""
+import json
 import os
 import re
 import shutil
@@ -64,12 +65,18 @@ m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
 If Not bJe Then m11 = -1
 DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
 End Function
+Public Function RiadokR(kod As String, smer As String) As String
+RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
+End Function
+Public Function PrikazR() As String
+PrikazR = RiadokPrikazu("9000001", DateSerial(2026, 12, 1))
+End Function
 Public Function EdDen(s As String, lOdpr As Long) As String
 Dim a, b, i As Long, w As Boolean, p As Boolean, v As Boolean, t As String
 a = Split(s, ",")
 For i = 0 To UBound(a)
 b = Split(a(i), ":")
-Ed_KrokStavu CLng(b(1)), CStr(b(2)), w, p, v, t
+Ed_KrokStavu CLng(b(1)), CStr(b(2)), CLng(b(0)), w, p, v, t
 Next i
 Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), t
 EdDen = t
@@ -82,9 +89,11 @@ def zdroj():
     s = tn.zdroj()
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
-    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
-    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\n", 1)
+    # LibreOffice nepozná „nn“ (minúty v Accesse)
+    dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
+    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\n", 1)
     dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
     dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
     dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
@@ -145,9 +154,51 @@ class Nepritomnosti(unittest.TestCase):
     def test_dva_druhy_spolu_najviac_fond(self):
         self.assertEqual(self.den("480:8:Z,705:8:K,706:11:Z,1100:11:K").split("/")[2:4], ["225", "225"])
 
+    def test_razenie_z_klienta_do_suboru(self):
+        r = json.loads(self.volaj("RiadokR", "WORK", "IN"))
+        self.assertEqual(r, {"personnel_number": "9000001", "at": "2026-12-01T12:03:20", "code": "WORK", "direction": "IN"})
+        for kod, smer in (("work", "IN"), ("", "IN"), ("WORK", "Z"), ('A"B', "OUT")):
+            self.assertEqual(self.volaj("RiadokR", kod, smer), "")
+
+    def test_prikaz_na_nadcas_do_suboru(self):
+        self.assertEqual(json.loads(self.volaj("PrikazR")), {"personnel_number": "9000001", "date": "2026-12-01"})
+
+    def oprava(self, s, fond=450, rezim=1):
+        """Čo sa navrhlo: trieda a minúta, prázdne = nič."""
+        return self.volaj("DenN", s, fond, rezim).split("/")[1]
+
+    def test_zabudnuty_odchod_sa_odhadne(self):
+        self.assertEqual(self.oprava("480:1:Z"), "B960")  # 8:00 + 7:30 + obed
+        self.assertEqual(self.oprava("900:1:Z"), "B1020")  # najneskôr koniec okna práce
+
+    def test_prichod_po_konci_okna_sa_neodhaduje(self):
+        for cas in (1020, 1134, 1430):
+            for rezim in (1, 2):
+                self.assertEqual(self.oprava(f"{cas}:1:Z", rezim=rezim), "")
+
+    def test_volny_den_sa_neodhaduje(self):
+        self.assertEqual(self.oprava("433:1:Z", fond=0), "")
+        self.assertEqual(self.oprava("433:12:Z", fond=0, rezim=2), "")
+
+    def test_prerusenie_bez_navratu(self):
+        self.assertEqual(self.oprava("480:1:Z,900:12:Z"), "B960")  # 6:30 práce po obede, do fondu chýba hodina
+        # do konca dňa sa nezmestí: na posúdenie, nie koniec po polnoci
+        self.assertEqual(self.oprava("1100:12:Z"), "")
+
     def test_editor_neupozorni_na_zapocitanu_celodennu(self):
         self.assertEqual(self.volaj("EdDen", "480:8:Z", 450), "")
         self.assertEqual(self.volaj("EdDen", "480:11:Z", 450), "")
+
+    def test_editor_navrat_na_nadcas(self):
+        # odchod (obed) alebo lekár, potom Nadčas a Príchod v tej istej minúte: predošlé prerušenie končí príchodom
+        dvakrat = "prerušenie začaté dvakrát"
+        for zac in ("900:7:Z", "600:2:Z"):
+            self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z,1020:1:Z,1140:1:K" % zac, 480), "")
+            self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z,1021:1:Z,1140:1:K" % zac, 480), dvakrat)
+            self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z,1140:1:K" % zac, 480), dvakrat)
+            self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z" % zac, 480), dvakrat + "; chýba koniec prerušenia")
+        self.assertEqual(self.volaj("EdDen", "540:3:Z,540:1:Z,720:1:K", 180), "")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,600:2:Z,1020:4:Z,1020:1:Z,1140:1:K", 480).split(";")[0], dvakrat)
 
     def test_editor_stale_upozorni(self):
         chyba = "chýba koniec prerušenia"

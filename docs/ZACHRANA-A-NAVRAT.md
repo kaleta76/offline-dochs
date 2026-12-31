@@ -2,6 +2,27 @@
 
 Čo robiť, ak po zásahu (Lovable, pull request, migrácia) aplikácia prestane fungovať. Kód a databáza sa vracajú zvlášť.
 
+Kapitoly „Bezpečný bod“, „Kód“ a „Databáza (Lovable Cloud)“ sú pre Lovable a rok 2026 do novembra. Bezpečný bod z 3. 11. je starší než kiosk a dnešná databáza; na srv1 ho nepoužívajte.
+
+## Vlastný server (srv1)
+
+1. **Aplikácia po nasadení nefunguje, databáza sa nemenila:** nasaďte predošlý commit tým istým postupom (`tools/server/aplikacia/README.md`). Číslo commitu pred nasadením si vždy zapíšte.
+2. **Nefunguje po migrácii:** spustite jej `docs/migracie/00XX_spat_zachranny.sql`, potom nasaďte kód spred migrácie. Čo návrat zmaže, je v hlavičke skriptu.
+3. **Poškodená databáza alebo server:** obnova zo zálohy `tools/server/zaloha-db.sh`. **Celá obnova ešte nebola vyskúšaná**; pred ostrou prevádzkou ju treba urobiť na prázdnom stroji a postup sem dopísať. V zálohe databázy nie je `aplikacia.env` ani kľúč PIN-ov kiosku; bez kľúča sa neodošlú PIN-y zadané bez siete.
+4. **Po obnove staršej zálohy** chýbajú razenia prijaté po nej, kiosk ich už nemá. Zamestnanci ich doplnia žiadosťou o opravu. Server znova použije čísla razení, preto do HR exportujte celý mesiac, nie „od čísla“.
+
+Či denná záloha beží, ukáže `bash zaloha-db-cron.sh stav` (kód 1 = posledná zlyhala alebo je staršia ako 36 hodín). Samo sa to neohlási, treba to pozerať.
+
+## Databáza HR (Access)
+
+Od HR 2.36.0 si databáza robí zálohu sama (karta 8, Záloha databázy): raz denne a pred uzávierkou, do priečinka, ktorý smie čítať len HR a správca. **Obnova v skutočnom Accesse ešte nebola vyskúšaná.**
+
+1. Všetci v HR zatvoria Access. Poškodený súbor nemažte, len ho premenujte.
+2. Najnovšiu dobrú kópiu `dochadzka_RRRRMMDD-HHMMSS_….accdb` skopírujte na pôvodné miesto pod pôvodný názov. Priamo v zálohe nepracujte, Access na to pri otvorení upozorní.
+3. Otvorte databázu. Razenia z klienta prijaté po zálohe v nej chýbajú: súbory vráťte z `spracovane\RRRR-MM` do `prijem` a prevezmite ich znova. Tie, ktoré v databáze sú, sa nezdvoja; ostatné môžu byť neoverené a HR ich potvrdí.
+4. Ručné opravy, uzávierky a príkazy po zálohe treba zadať znova.
+5. Pri prenose dávkami Access pri ďalšej dávke zistí obnovu a vypýta si nové číslovanie. V aplikácii potom potvrďte nové označenie HR a vytvorte novú dávku.
+
 ## Bezpečný bod
 
 Commit **`8f1d9487d09b4aecffae04ce0c284641935f9412`** (zlúčenie PR #10, 3. 11. 2026) je stav, v ktorom prešlo CI a boli zlúčené zneplatnenie razení, overenie zariadení aj príprava vydaní.

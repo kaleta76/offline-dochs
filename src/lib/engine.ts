@@ -93,9 +93,42 @@ export interface DayInput {
   planMissing?: boolean;
   /** Regime valid for the day, resolved by the caller. */
   regime?: RegimeDef | null;
+  /** HR has a valid overtime order for this day. Without it (or when HR sent nothing yet) marked overtime is ordinary work. */
+  overtimeOrder?: boolean;
 }
 
 export type Unconfirmed = "no_plan" | "unknown_calc" | "unknown_code";
+
+/** Hint for the employee when the day has a second arrival; the engine counts from the first one. */
+export const DOUBLE_ARRIVAL_TEXT = "dvojitý príchod, počíta sa prvý";
+
+/** Hint for the employee when a part of the work fell outside the work window and was not counted. */
+export function windowText(startMin: number, endMin: number): string {
+  const from = startMin > 0 ? ` od ${fmtMin(startMin)}` : "";
+  const to = endMin < 1440 ? ` do ${fmtMin(endMin)}` : "";
+  return `práca sa počíta${from}${to}`;
+}
+
+/** Overtime needs an order in HR; without it HR counts the time as ordinary work and the work window cuts it (owner, 29 Dec 2026). */
+export const OVERTIME_HINT = "len s príkazom";
+export const OVERTIME_ORDERED = "nadčas s príkazom";
+export const OVERTIME_MISSING = "chýba príkaz na nadčas, počíta sa ako bežná práca";
+export const OVERTIME_UNKNOWN = "príkaz na nadčas HR ešte neposlalo, počíta sa ako bežná práca";
+/** Organizácia bez HR Accessu: príkazy na nadčas nemá odkiaľ dostať. */
+export const OVERTIME_WITHOUT_HR = "nadčas sa počíta ako bežná práca";
+
+/** Recognised overtime of a day (mod_24 RozdelDen): the marked time fills the daily fund first, only the rest is overtime. */
+export const recognisedOvertime = (allMin: number, fundMin: number, orderedMin: number) =>
+  Math.min(orderedMin, Math.max(0, allMin - fundMin));
+
+/** Moves recognised overtime from ordinary work to its own code. */
+export function moveOvertime(byCode: Record<string, number>, code: string, min: number): void {
+  if (min <= 0) return;
+  const left = (byCode["WORK"] ?? 0) - min;
+  if (left > 0) byCode["WORK"] = left;
+  else delete byCode["WORK"];
+  byCode[code] = (byCode[code] ?? 0) + min;
+}
 
 export interface DayResult {
   workMin: number;
@@ -114,6 +147,18 @@ export interface DayResult {
   unconfirmed?: Unconfirmed | null;
   /** The day was topped up to the fund because an interruption had no return. */
   repaired?: boolean;
+  /** Set only when the work window cut a part of the work (overtime with an order and other interruptions are never cut). */
+  windowNote?: string | null;
+  /** The day has marked overtime (with or without an order). */
+  overtime?: boolean;
+  /** Marked time on a day with an order; the recognised part is `overtimeMin`. */
+  overtimeOrderedMin?: number;
+  /** Recognised overtime; as in HR it is not part of `workMin`, `totalMin` and `balanceMin`. */
+  overtimeMin?: number;
+  /** Terminal code of overtime (interruption no. 3). */
+  overtimeCode?: string;
+  /** Text about the order for the employee; filled by `buildMonth`, which knows what HR sent. */
+  overtimeNote?: string | null;
 }
 
 const WORK_NO = 1;
@@ -281,17 +326,26 @@ function pair(ps: PunchLike[], R: Resolved, anomalies: string[]): Ev[] {
     if (p.code === "WORK" && p.direction === "IN") lastIn = k;
   });
   let openNo = 0;
+  // Overtime that started while the person was not at work (before the first arrival, after a departure, during another interruption): an arrival in the same minute is the arrival to it, not its end. The two punches
+  // may come in any order (corrections get their numbers in the order of approval), the result has to be the same. Same rule in Access (mod_19).
+  let present = false;
+  let overtimeFromOutside = -1;
   ps.forEach((p, k) => {
     const at = minuteOf(p.time);
     if (p.code === "WORK") {
       if (p.direction === "IN") {
-        if (openNo !== 0) {
+        present = true;
+        if (openNo === OVERTIME_NO && overtimeFromOutside === at) {
+          evs.push({ c: WORK_NO, dir: "Z", at });
+          overtimeFromOutside = -1;
+        } else if (openNo !== 0) {
           evs.push({ c: openNo, dir: "K", at });
           openNo = 0;
         } else evs.push({ c: WORK_NO, dir: "Z", at });
       } else if (k > lastIn || !R.unlabeledOutIsLunch) {
         evs.push({ c: WORK_NO, dir: "K", at });
         openNo = 0;
+        present = false;
       } else {
         evs.push({ c: LUNCH_NO, dir: "Z", at });
         openNo = LUNCH_NO;
@@ -305,10 +359,15 @@ function pair(ps: PunchLike[], R: Resolved, anomalies: string[]): Ev[] {
     }
     if (p.direction === "OUT") {
       evs.push({ c: props.number, dir: "Z", at });
+      const away = !present || (openNo !== 0 && openNo !== OVERTIME_NO);
       openNo = props.number;
+      overtimeFromOutside = openNo === OVERTIME_NO && away ? at : -1;
     } else {
       evs.push({ c: props.number, dir: "K", at });
-      if (openNo === props.number) openNo = 0;
+      if (openNo === props.number) {
+        openNo = 0;
+        present = true;
+      }
     }
   });
   return evs;
@@ -332,7 +391,7 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
     iFrom = 0;
   const parallel: number[] = [];
 
-  for (const e of evs) {
+  for (const [n, e] of evs.entries()) {
     // duplicate: the same code and direction within the limit, no opposite punch in between (the map holds the last one only)
     const prev = last.get(e.c);
     if (prev && prev.dir === e.dir && e.at - prev.at >= 0 && e.at - prev.at <= R.duplicateWindow) {
@@ -343,9 +402,10 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
 
     if (e.c === WORK_NO && e.dir === "Z") {
       if (working && wReturned) {
-        wFrom = e.at;
+        // the arrival in the minute of the return is the return itself; a later one never shortens the restored work
+        if (e.at <= wFrom) wResumed = false;
+        else anomalies.push(e.at - wFrom <= R.duplicateWindow ? "DUPLICATE" : "DOUBLE_ARRIVAL");
         wReturned = false;
-        wResumed = false; // a punched arrival replaces the restored work
       } else if (working) {
         anomalies.push("DOUBLE_ARRIVAL");
       } else {
@@ -383,7 +443,10 @@ function runDay(evs: Ev[], R: Resolved, anomalies: string[]): DayState {
         continue;
       }
       if (inter && e.at > iFrom) {
-        anomalies.push("OVERLAPPING_INTERRUPTION");
+        // the arrival in the same minute ends the previous interruption, so overtime after it is no overlap (see pair)
+        const next = evs[n + 1];
+        if (!(e.c === OVERTIME_NO && next?.c === WORK_NO && next.dir === "Z" && next.at === e.at))
+          anomalies.push("OVERLAPPING_INTERRUPTION");
         ivs.push({ c: iNo, from: iFrom, to: e.at, fromResumed: false, toDeparture: false });
         inter = false;
       }
@@ -542,16 +605,22 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     priv = 0,
     lunchReal = 0,
     base = 0,
-    hasLunch = false;
+    hasLunch = false,
+    cut = false,
+    overtimeOrderedMin = 0;
   const byCode: Record<string, number> = {};
   const add = (code: string, m: number) => {
     if (m > 0) byCode[code] = (byCode[code] ?? 0) + m;
   };
   for (const v of state.ivs) {
     if (v.to <= v.from) continue;
-    if (v.c === WORK_NO) {
-      const a = Math.max(v.from, R.windowStart),
-        b = Math.min(v.to, R.windowEnd);
+    if (v.c === WORK_NO || v.c === OVERTIME_NO) {
+      // Overtime is time at work (SumarDna adds it to work); only an order keeps it outside the work window.
+      const ordered = v.c === OVERTIME_NO && input.overtimeOrder === true;
+      const a = ordered ? v.from : Math.max(v.from, R.windowStart),
+        b = ordered ? v.to : Math.min(v.to, R.windowEnd);
+      if (ordered) overtimeOrderedMin += b - a;
+      if (a > v.from || b < v.to) cut = true;
       if (b > a) {
         work += b - a;
         if (fundMin > 0)
@@ -567,7 +636,7 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
         priv += v.to - v.from;
       } else if (calc === "COUNTED") {
         let t = v.to - v.from;
-        if (v.c !== OVERTIME_NO && t >= threshold(v.c)) t = fundMin;
+        if (t >= threshold(v.c)) t = fundMin;
         credit += t;
         add(codeOf(v.c), t);
         if (pr?.countsToLunchBase) base += t;
@@ -619,6 +688,9 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     repaired = true;
   }
 
+  const overtimeMin = recognisedOvertime(work + credit, fundMin, overtimeOrderedMin);
+  work -= overtimeMin;
+  moveOvertime(byCode, codeOf(OVERTIME_NO), overtimeMin);
   const totalMin = work + credit;
   return {
     workMin: work,
@@ -634,6 +706,13 @@ export function computeDay(input: DayInput, settings: EngineSettings): DayResult
     unconfirmed:
       unconfirmed ?? (anomalies.some((a) => a.startsWith("UNKNOWN_CODE")) ? "unknown_code" : null),
     repaired,
+    overtime:
+      state.openInterruption === OVERTIME_NO ||
+      state.ivs.some((v) => v.c === OVERTIME_NO && v.to > v.from),
+    overtimeOrderedMin,
+    overtimeMin,
+    overtimeCode: codeOf(OVERTIME_NO),
+    windowNote: cut ? windowText(R.windowStart, R.windowEnd) : null,
   };
 }
 

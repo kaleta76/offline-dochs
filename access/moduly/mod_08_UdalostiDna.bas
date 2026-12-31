@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.7.0
+'@Verzia 1.9.0
 Option Compare Database
 Option Explicit
 
@@ -710,8 +710,13 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
 
         If c = 1 And smer = "Z" Then
             ' ---------------- PRÍCHOD ----------------
-            If bPraca And bWret Then
-                lWz = cas: bWzAuto = bAuto: bWret = False: bWzRes = False   ' skutočný príchod prepíše obnovenú prácu
+            If bPraca And bWret And (cas <= lWz Or (bWzAuto And Not bAuto)) Then
+                ' príchod v minúte návratu, alebo skutočný príchod namiesto návratu doplneného automaticky
+                lWz = cas: bWzAuto = bAuto: bWret = False: bWzRes = False
+            ElseIf bPraca And bWret Then
+                ' druhý príchod po návrate (napr. kiosk a potom klient): práca beží od návratu, čas sa nestráca
+                Call PridajAnomaliu(r, IIf(cas - lWz <= lim, "DUPLICITA", "DVOJITY_PRICHOD"), cas, 1)
+                bWret = False
             ElseIf bPraca Then
                 Call PridajAnomaliu(r, "DVOJITY_PRICHOD", cas, 1)
             Else
@@ -753,7 +758,15 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                 GoTo Dalsi
             End If
             If bPr And cas > lPrZ Then
-                Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
+                ' príchod v tej istej minúte končí predošlé prerušenie, nadčas po ňom teda nie je prekryv (mod_19, SparujRazenia)
+                bNasiel = False
+                If c = CISLO_NADCAS And i < i1 Then bNasiel = (u(i + 1).Cislo = 1 And u(i + 1).Smer = "Z" And u(i + 1).Cas = cas)
+                If lPrC = c And c <> CISLO_NADCAS Then
+                    ' to isté tlačidlo druhýkrát (napr. Obed aj po návrate): čas od druhého stlačenia je pravdepodobne práca, posúdi ho HR
+                    Call PridajAnomaliu(r, "OPAKOVANE_PRERUSENIE", cas, c)
+                ElseIf Not bNasiel Then
+                    Call PridajAnomaliu(r, "PREKRYV_PRERUSENI", cas, lPrC, CStr(c))
+                End If
                 Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
                 bPr = False
             End If
@@ -1118,7 +1131,51 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
             If k.Fond(i) > 0 Then k.Fond(i) = CLng(k.Fond(i) * lUvazok / 100)
         Next i
     End If
+    Call FondLenPocasZamestnania(db, strOC, iRok, iMesiac, k)
     Exit Sub
 Chyba:
     Call mod_00_Common.ZapisLog("mod_08_UdalostiDna.NacitajKontextMesiaca", "ERROR", Err.Description, "OC=" & strOC)
 End Sub
+
+'-------------------------------------------------------------------------------
+' Dni pred nástupom (Zamestnanci.PracujeOd) a od dňa vyradenia nemajú fond. Uzavretý mesiac ostáva tak, ako bol podpísaný: dni bez fondu sa
+' berú z uloženého výpočtu, takže neskoršia zmena nástupu alebo vyradenia ho nezmení.
+'-------------------------------------------------------------------------------
+Private Sub FondLenPocasZamestnania(ByRef db As DAO.Database, ByVal strOC As String, ByVal iRok As Integer, ByVal iMesiac As Integer, ByRef k As TKontextMesiaca)
+    Dim rs As DAO.Recordset, i As Long, vOd As Variant, vDo As Variant, bVyr As Boolean
+    If mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMesiac) Then
+        If Not mod_00_Common.TabulkaExistujeDB(db, "DochadzkaDni") Then Exit Sub
+        Set rs = db.OpenRecordset("SELECT Datum FROM DochadzkaDni WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac, 1)) & _
+                                  " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac + 1, 1)) & " AND DennyFondMin = 0;", dbOpenSnapshot)
+        Do While Not rs.EOF
+            k.Fond(Day(CDate(rs!Datum))) = 0
+            rs.MoveNext
+        Loop
+        rs.Close
+        Exit Sub
+    End If
+    If Not mod_00_Common.PoleExistujeDB(db, "Zamestnanci", "PracujeOd") Then Exit Sub
+    Set rs = db.OpenRecordset("SELECT PracujeOd, Vyradeny, VyradenyOd FROM Zamestnanci WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & ";", dbOpenSnapshot)
+    vOd = Null: vDo = Null
+    If Not rs.EOF Then
+        vOd = rs!PracujeOd
+        bVyr = CBool(Nz(rs!Vyradeny, False))
+        If bVyr Then vDo = rs!VyradenyOd
+    End If
+    rs.Close
+    If IsNull(vOd) And IsNull(vDo) Then Exit Sub
+    For i = 1 To k.PocetDni
+        If Not JeDenZamestnania(DateSerial(iRok, iMesiac, i), vOd, vDo) Then k.Fond(i) = 0
+    Next i
+End Sub
+
+' Pracuje zamestnanec v daný deň? vOd = deň nástupu, vDo = prvý deň, keď už nepracuje; Null = bez obmedzenia
+Public Function JeDenZamestnania(ByVal d As Date, ByVal vOd As Variant, ByVal vDo As Variant) As Boolean
+    JeDenZamestnania = True
+    If Not IsNull(vOd) Then
+        If d < CDate(vOd) Then JeDenZamestnania = False
+    End If
+    If Not IsNull(vDo) Then
+        If d >= CDate(vDo) Then JeDenZamestnania = False
+    End If
+End Function

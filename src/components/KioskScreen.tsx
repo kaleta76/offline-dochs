@@ -40,6 +40,7 @@ import { KioskForgot } from "@/components/KioskForgot";
 import { KioskRejected } from "@/components/KioskRejected";
 import { KioskMonth } from "@/components/KioskMonth";
 import { KioskPhone } from "@/components/KioskPhone";
+import { KioskService, ServiceTitle } from "@/components/KioskService";
 import { KioskUnverified } from "@/components/KioskUnverified";
 import {
   kioskApprovalInfo,
@@ -71,6 +72,7 @@ import {
   type TerminalAction,
   type TerminalIcon,
 } from "@/lib/terminal-actions";
+import { OVERTIME_HINT } from "@/lib/engine";
 import {
   SOUND_LABELS,
   cycleSoundLevel,
@@ -110,6 +112,8 @@ interface KnownScreen {
   unverified: KioskUnverifiedItem[] | null;
   /** Schvaľovanie na kiosku (migrácia 0037): len držiteľ karty, ktorý má tím; null = nemá alebo ešte nevieme. */
   approval?: KioskApprovalInfo | null;
+  /** Účet neeviduje dochádzku (migrácia 0050): bez tlačidiel razenia, len schvaľovanie. */
+  noAttendance?: boolean;
   /** PIN zadaný bez siete: zapečatená dávka čaká na razenie, ktoré sa uloží do fronty (migrácia 0028). */
   offline: { sealed: string; clientUuid: string } | null;
 }
@@ -505,8 +509,10 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
             return;
           }
           if (n !== seq.current) return;
-          const { lastPunch: last, hasPin } = tap.value;
-          setScreen((s) => (s.kind === "known" && s.fp === fp ? { ...s, last, hasPin } : s));
+          const { lastPunch: last, hasPin, noAttendance = false } = tap.value;
+          setScreen((s) =>
+            s.kind === "known" && s.fp === fp ? { ...s, last, hasPin, noAttendance } : s,
+          );
         });
         return;
       }
@@ -523,6 +529,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           sapId: tap.value.sapId,
           last: tap.value.lastPunch,
           hasPin: tap.value.hasPin,
+          noAttendance: tap.value.noAttendance === true,
           login: null,
           unverified: null,
           offline: null,
@@ -596,7 +603,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
   }
 
   async function punch(a: TerminalAction) {
-    if (locked.current || screen.kind !== "known") return;
+    if (locked.current || screen.kind !== "known" || screen.noAttendance) return;
     locked.current = true;
     setBusy(true);
     const { fp, sapId, login, offline } = screen;
@@ -700,6 +707,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
     });
   }, []);
 
+  const [serviceOpen, setServiceOpen] = useState(false);
   const serverDown = device.serverReachable === false || queue.failures > 0;
   // Mobil (migrácia 0038) potrebuje server; bez spojenia ostáva karta a PIN.
   const phoneAvailable = device.snapshot?.phoneLogin === true && device.serverReachable !== false;
@@ -737,7 +745,7 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
       }}
     >
       <header className="flex items-center justify-between border-b-4 border-primary bg-secondary px-6 py-3 text-secondary-foreground">
-        <h1 className="text-2xl font-black uppercase tracking-wide">Dochádzka</h1>
+        <ServiceTitle onOpen={() => setServiceOpen(true)} />
         <div className="text-sm font-semibold">{device.snapshot?.label ?? "Kiosk"}</div>
       </header>
 
@@ -999,8 +1007,13 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                 Bez spojenia: PIN sa overí po obnovení spojenia.
               </p>
             )}
+            {screen.noAttendance && (
+              <p role="status" className="text-2xl font-bold" data-testid="no-attendance">
+                Tento účet neeviduje dochádzku. Na kiosku môžete len schvaľovať.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {actions.map((a, i) => {
+              {(screen.noAttendance ? [] : actions).map((a, i) => {
                 const Icon = ICONS[a.icon];
                 const cls =
                   a.icon === "in"
@@ -1012,12 +1025,15 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
                   <Button
                     key={`${a.code}:${a.dir}`}
                     disabled={busy}
-                    aria-label={a.label}
+                    aria-label={a.overtime ? `${a.label}, ${OVERTIME_HINT}` : a.label}
                     onClick={() => void punch(a)}
                     className={`h-auto min-h-36 min-w-0 flex flex-col items-center justify-center gap-2 rounded-sm px-3 py-6 text-xl font-black uppercase whitespace-normal shadow-[4px_4px_0_0_var(--foreground)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${cls} ${i < 2 ? "sm:col-span-2 sm:min-h-44" : ""}`}
                   >
                     <Icon className="h-9 w-9 shrink-0" />
                     <span className="w-full break-words">{a.label}</span>
+                    {a.overtime && (
+                      <span className="text-sm font-bold normal-case">{OVERTIME_HINT}</span>
+                    )}
                   </Button>
                 );
               })}
@@ -1032,30 +1048,34 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
               </p>
             )}
             <div className="flex flex-wrap justify-center gap-3">
-              {device.serverReachable !== false && identityOf(screen) !== null && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    seq.current += 1;
-                    setScreen({ kind: "month", from: screen });
-                  }}
-                >
-                  Môj mesiac
-                </Button>
-              )}
-              {device.serverReachable !== false && identityOf(screen) !== null && (
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    seq.current += 1;
-                    setScreen({ kind: "forgot", from: screen });
-                  }}
-                >
-                  Zabudnuté razenie
-                </Button>
-              )}
+              {device.serverReachable !== false &&
+                identityOf(screen) !== null &&
+                !screen.noAttendance && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "month", from: screen });
+                    }}
+                  >
+                    Môj mesiac
+                  </Button>
+                )}
+              {device.serverReachable !== false &&
+                identityOf(screen) !== null &&
+                !screen.noAttendance && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      seq.current += 1;
+                      setScreen({ kind: "forgot", from: screen });
+                    }}
+                  >
+                    Zabudnuté razenie
+                  </Button>
+                )}
               {device.serverReachable !== false &&
                 screen.fp !== null &&
                 screen.approval?.hasPin && (
@@ -1167,6 +1187,14 @@ export function KioskScreen({ createSocket }: { createSocket?: (url: string) => 
           {device.phase === "active" && <SoundToggle />}
         </div>
       </footer>
+
+      {serviceOpen && (
+        <KioskService
+          pending={queue.pending}
+          serverReachable={device.serverReachable}
+          onClose={() => setServiceOpen(false)}
+        />
+      )}
     </main>
   );
 }

@@ -17,7 +17,8 @@ Kontroluje (v zátvorke chyba, ktorú by Access hlásil):
   7. súbor bez Option Explicit;
   8. znak mimo kódovej stránky Windows 1250 (inštalátor by modul odmietol);
   9. deklarácia na úrovni modulu (Const, Dim, Public/Private premenná, Type, Enum, Declare) za prvou procedúrou
-     (Only comments may appear after End Sub, End Function, or End Property).
+     (Only comments may appear after End Sub, End Function, or End Property);
+ 10. POMOCNIK_VERZIA v mod_UI_Pomocnik sa líši od verzie modulu mod_UI_PomocnikTexty (nové texty Pomocníka by sa nikdy nezapísali).
 Nič nemení.
 """
 import argparse
@@ -222,6 +223,10 @@ def nacitaj_modul(cesta):
         except UnicodeEncodeError as e:
             zn = rad[e.start]
             mod.chyby.append(Chyba("CHYBA", nazov, no_r, "znak U+%04X '%s' nie je v kódovej stránke Windows 1250, inštalátor modul odmietne (použite ASCII alebo znak z 1250)" % (ord(zn), zn)))
+        # Access nedovolí v názve stĺpca dopytu znaky . ! ` [ ]; dopyt zlyhá až za behu a zoznam ostane prázdny
+        zly = None if rad.lstrip().startswith("'") else re.search(r"\bAS \[([^\]\"]*[.!`][^\]\"]*)\]", rad, re.I)
+        if zly:
+            mod.chyby.append(Chyba("CHYBA", nazov, no_r, "názov stĺpca [%s] v dopyte nesmie obsahovať bodku, výkričník ani `" % zly.group(1)))
     riadky = logicke_riadky(text)
     cur = None
     v_enum = v_typ = False
@@ -553,6 +558,8 @@ def kontrola_procedury(svet, mod, proc, varovania, dovod_ticho):
                 # 'On Error GoTo Chyba' a pod.: bez analýzy identifikátorov (návestia)
                 if re.match(r"^(On\s+Error\s+GoTo\s+\w+|On\s+Error\s+Resume\s+Next|Resume\s+\w+|GoTo\s+\w+|Exit\s+\w+|End\s+\w+|End|Resume|Stop|Randomize)\s*$", p, re.I):
                     continue
+            if re.match(r"^#\s*(If|ElseIf|Else|End\s+If|Const)\b", p, re.I):
+                continue  # podmienený preklad (#If Win64 Then)
             p2 = p
             # Open ... For Input As #n | Close #n | Print #n | Line Input #n | Put/Get #
             mm = re.match(r"^(Open|Close|Print|Write|Line\s+Input|Input|Get|Put|Seek|Lock|Unlock|Name)\b(.*)$", p2, re.I)
@@ -745,6 +752,23 @@ def skontroluj_argumenty(svet, mod, proc, lokal, no, cielmod, cproc, args, chyby
 
 
 # ------------------------------------------------------------------ hlavná kontrola
+def kontrola_pomocnika(adresar, moduly):
+    """Texty Pomocníka sa v existujúcej databáze obnovia len pri zmene POMOCNIK_VERZIA."""
+    def najdi(nazov, vzor):
+        cesta = os.path.join(adresar, nazov + ".bas")
+        if not os.path.exists(cesta):
+            return None
+        with open(cesta, encoding="utf-8-sig") as f:
+            m = re.search(vzor, f.read(), re.M)
+        return m.group(1) if m else ""
+    konst = najdi("mod_UI_Pomocnik", r'^Public Const POMOCNIK_VERZIA As String = "([^"]*)"')
+    texty = najdi("mod_UI_PomocnikTexty", r"^'@Verzia (\S+)")
+    if konst is not None and texty is not None and konst != texty:
+        for m in moduly:
+            if m.nazov == "mod_UI_Pomocnik":
+                m.chyby.append(Chyba("CHYBA", m.nazov, 1, "POMOCNIK_VERZIA je %s, ale mod_UI_PomocnikTexty má verziu %s" % (konst, texty)))
+
+
 def skontroluj(adresar):
     moduly = []
     for f in sorted(os.listdir(adresar)):
@@ -758,6 +782,7 @@ def skontroluj(adresar):
         for proc in m.vsetky_procs:
             kontrola_blokov(m, proc)
             kontrola_procedury(svet, m, proc, varovania, None)
+    kontrola_pomocnika(adresar, moduly)
     chyby = [c for m in moduly for c in m.chyby]
     return chyby, varovania
 

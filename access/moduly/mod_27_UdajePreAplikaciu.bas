@@ -1,15 +1,21 @@
 Attribute VB_Name = "mod_27_UdajePreAplikaciu"
-'@Verzia 1.0.0
+'@Verzia 1.3.0
 Option Compare Database
 Option Explicit
 
 '===============================================================================
 ' MODUL: mod_27_UdajePreAplikaciu
-' POPIS: Súbor dochs_closures.json pre aplikáciu na razenie (kontrakt 1.7.0, smer Access -> terminál):
+' POPIS: Súbor dochs_closures.json pre aplikáciu na razenie (kontrakt 1.12.0, smer Access -> terminál):
 '          - uzávierky mesiacov: stav, súčty, čísla po dňoch a zoznam razení z terminála, ktoré Access zarátal,
 '          - neprítomnosti na celé dni (prerušenia s príznakom Len celý deň, napr. dovolenka a nemoc), ktoré vznikli alebo sa
 '            zmenili v Accesse. Čo prišlo z aplikácie a HR to nezmenila, sa neposiela, aby sa nič nezapočítalo dvakrát.
-'        Súbor obsahuje všetko od zvoleného mesiaca a len zamestnancov, ktorí už razili cez aplikáciu alebo kiosk. Zamestnanec
+'          - platné razenia z klienta v Accesse (1.1.0), aby ich zamestnanec videl v aplikácii a na kiosku. Časť sa pridá, len keď
+'            HR z klienta aspoň jedno razenie prijala.
+'          - dni s platným príkazom na nadčas (1.2.0): len osobné číslo a deň, nikdy číslo spisu ani dôvod. Časť sa pridá, len keď HR
+'            niekedy príkaz zadala; zrušený príkaz v nej nie je, takže v aplikácii zmizne.
+'          - dni ručne upravené v editore dochádzky (1.3.0) celé tak, ako platia: všetky razenia, čísla dňa a zrušené razenia z aplikácie.
+'            Kto a prečo deň zmenil, sa neposiela. Časť sa pridá, len keď HR aspoň raz deň upravila; vrátený pôvodný deň v nej nie je.
+'        Súbor obsahuje všetko od zvoleného mesiaca a len zamestnancov, ktorí už razili cez aplikáciu, kiosk alebo klienta. Zamestnanec
 '        je len osobné číslo (číslo SAP). Druh neprítomnosti je údaj o zdraví: súbor sa po nahratí má zmazať.
 '        Čísla uzavretého mesiaca sa neprepočítavajú, berú sa z tabuliek výpočtu; mesiac, ktorý sa od uzavretia zmenil
 '        (mod_18_Uzavierka.OverIntegritu), sa do súboru nedá a vypíše sa v správe.
@@ -22,6 +28,7 @@ Option Explicit
 '===============================================================================
 
 Private Const MAX_MESIACOV As Long = 24
+Private Const NAST_UPRAVENE As String = "UdajeUpraveneDni"     ' 1 = súbor už raz niesol dni upravené v HR, prázdny zoznam ich v aplikácii zruší
 
 Private mSprava As String
 
@@ -90,15 +97,15 @@ Private Function CelodenneCisla(ByRef db As DAO.Database) As String
 End Function
 
 '-------------------------------------------------------------------------------
-' Zamestnanci, ktorých aplikácia pozná (majú aspoň jedno prijaté razenie z terminála): osobné číslo Accessu -> číslo v aplikácii.
-' Kto v aplikácii nie je, toho údaje sa do súboru nedostanú. Dve osoby s rovnakým číslom v aplikácii sa vynechajú obe.
+' Zamestnanci s aspoň jedným prijatým razením z terminála alebo z klienta: osobné číslo Accessu -> číslo v aplikácii.
+' Kto nerazil, toho údaje sa do súboru nedostanú. Číslo bez účtu aplikácia preskočí a pri nahratí vypíše. Dve osoby s rovnakým číslom v aplikácii sa vynechajú obe.
 '-------------------------------------------------------------------------------
 Private Function OsobyAplikacie(ByRef db As DAO.Database) As Object
     Dim rs As DAO.Recordset, dic As Object, dicMapa As Object, dicPN As Object, strOC As String, strPN As String
     Set dic = CreateObject("Scripting.Dictionary")
     Set dicPN = CreateObject("Scripting.Dictionary")
     Set dicMapa = mod_20_KonfiguraciaExport.MapaOsobDoTerminalu(db)
-    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo FROM TerminalInbox WHERE OsobneCislo Is Not Null AND (ExterneID Is Null OR Left(ExterneID, 3) <> 'KL-');", dbOpenSnapshot)
+    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo FROM TerminalInbox WHERE OsobneCislo Is Not Null;", dbOpenSnapshot)
     Do While Not rs.EOF
         strOC = Trim$(CStr(rs!OsobneCislo))
         If dicMapa.Exists(strOC) Then strPN = CStr(dicMapa(strOC)) Else strPN = strOC
@@ -279,11 +286,169 @@ Private Function SekciaNepritomnosti(ByRef db As DAO.Database, ByVal dicOsoby As
 End Function
 
 '-------------------------------------------------------------------------------
+' Pole client_punches.items: razenia z klienta, ktoré v dochádzke platia (HR ich nezneplatnila), od mesiaca lOd do lDo.
+'-------------------------------------------------------------------------------
+Private Function SekciaKlient(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal lOd As Long, ByVal lDo As Long, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, s As String, strOC As String, strR As String, dic As Object
+    Set dic = CreateObject("Scripting.Dictionary")
+    Set rs = db.OpenRecordset("SELECT K.OsobneCislo, K.CasRazenia, K.Kod, K.Smer FROM KlientRazenia AS K WHERE K.Stav = 'PRIJATE'" & _
+        " AND K.CasRazenia >= " & mod_00_Common.SqlDatum(DateSerial((lOd - 1) \ 12, (lOd - 1) Mod 12 + 1, 1)) & _
+        " AND K.CasRazenia < " & mod_00_Common.SqlDatum(DateSerial((lDo - 1) \ 12, (lDo - 1) Mod 12 + 2, 1)) & _
+        " AND EXISTS (SELECT D.ID FROM DochadzkaImport AS D WHERE D.ExterneID = 'KL-' & K.ExterneID AND " & mod_00_Common.SqlPlatne("D") & ")" & _
+        " ORDER BY K.OsobneCislo, K.CasRazenia;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(Nz(rs!OsobneCislo, "")))
+        If dicOsoby.Exists(strOC) Then
+            strR = RiadokRazenia(CStr(dicOsoby(strOC)), CDate(rs!CasRazenia), CStr(Nz(rs!Kod, "")), CStr(Nz(rs!Smer, "")))
+            If Len(strR) = 0 Then
+                Call Vynechane("razenie z klienta " & Format$(CDate(rs!CasRazenia), "d\.m\.yyyy hh\:nn") & " zamestnanca " & strOC & " má neplatný kód")
+            ElseIf Not dic.Exists(strR) Then
+                dic(strR) = True
+                s = s & IIf(n > 0, "," & vbCrLf, "") & "      " & strR
+                n = n + 1
+            End If
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaKlient = s
+End Function
+
+' Jedno razenie v JSON; "" = neplatný kód alebo smer.
+Private Function RiadokRazenia(ByVal strPN As String, ByVal dCas As Date, ByVal strKod As String, ByVal strSmer As String) As String
+    If Not mod_19_TerminalImport.JeTvarKodu(strKod) Then Exit Function
+    If strSmer <> "IN" And strSmer <> "OUT" Then Exit Function
+    RiadokRazenia = "{ ""personnel_number"": """ & strPN & """, ""at"": """ & CasText(dCas) & """, ""code"": """ & strKod & """, ""direction"": """ & strSmer & """ }"
+End Function
+
+'-------------------------------------------------------------------------------
+' Pole overtime_orders.days: dni od mesiaca lOd do lDo, na ktoré má zamestnanec platný príkaz na nadčas.
+'-------------------------------------------------------------------------------
+Private Function SekciaPrikazy(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal lOd As Long, ByVal lDo As Long, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, s As String, strOC As String, strR As String, dic As Object, d As Date, dZac As Date, dKon As Date
+    Set dic = CreateObject("Scripting.Dictionary")
+    dZac = DateSerial((lOd - 1) \ 12, (lOd - 1) Mod 12 + 1, 1)
+    dKon = DateSerial((lDo - 1) \ 12, (lDo - 1) Mod 12 + 2, 0)
+    Set rs = db.OpenRecordset("SELECT OsobneCislo, DatumOd, DatumDo FROM NadcasPrikazy WHERE Zruseny = False AND DatumOd <= " & mod_00_Common.SqlDatum(dKon) & _
+                              " AND DatumDo >= " & mod_00_Common.SqlDatum(dZac) & " ORDER BY OsobneCislo, DatumOd;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(Nz(rs!OsobneCislo, "")))
+        If dicOsoby.Exists(strOC) Then
+            d = CDate(rs!DatumOd)
+            If d < dZac Then d = dZac
+            Do While d <= CDate(rs!DatumDo) And d <= dKon
+                strR = RiadokPrikazu(CStr(dicOsoby(strOC)), d)
+                If Not dic.Exists(strR) Then
+                    dic(strR) = True
+                    s = s & IIf(n > 0, "," & vbCrLf, "") & "      " & strR
+                    n = n + 1
+                End If
+                d = DateAdd("d", 1, d)
+            Loop
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaPrikazy = s
+End Function
+
+' Jedno razenie upraveného dňa v JSON. Razenie z aplikácie má uuid, z klienta v Accesse predponu KL-, ostatné zadala HR. "" = neznáme prerušenie alebo smer.
+Private Function RazenieDna(ByVal lCas As Long, ByVal lCislo As Long, ByVal strSmer As String, ByVal strExt As String) As String
+    Dim s As String
+    If lCislo < 1 Or lCislo > 9999 Or (strSmer <> "Z" And strSmer <> "K") Then Exit Function
+    If lCas < 0 Then lCas = 0
+    If lCas > 1439 Then lCas = 1439
+    s = "{ ""time"": """ & Format$(lCas \ 60, "00") & ":" & Format$(lCas Mod 60, "00") & """, ""interruption"": " & lCislo & ", ""phase"": """ & IIf(strSmer = "Z", "START", "END") & """, ""origin"": """
+    If JeUuid(strExt) Then
+        s = s & "TERMINAL"", ""external_id"": """ & LCase$(strExt) & """ }"
+    ElseIf Left$(strExt, 3) = "KL-" Then
+        s = s & "CLIENT"" }"
+    Else
+        s = s & "HR"" }"
+    End If
+    RazenieDna = s
+End Function
+
+'-------------------------------------------------------------------------------
+' Pole hr_days.days: dni od mesiaca lOd do lDo, ktoré HR ručne upravila v editore dochádzky.
+' Čísla dňa sú z rovnakého výpočtu ako výkaz; otvorený mesiac sa preto najprv prepočíta (napr. príkaz na nadčas zadaný až po úprave).
+'-------------------------------------------------------------------------------
+Private Function SekciaUpravene(ByRef db As DAO.Database, ByVal dicOsoby As Object, ByVal lOd As Long, ByVal lDo As Long, ByRef n As Long) As String
+    Dim rs As DAO.Recordset, rsR As DAO.Recordset, rsD As DAO.Recordset, dicExt As Object, s As String, strOC As String, d As Date, strMes As String, strKl As String, strKrit As String
+    Dim sP As String, sZ As String, r As String, x As String, lCislo As Long, strSmer As String, nR As Long, lNad As Long
+    Set dicExt = CreateObject("Scripting.Dictionary")
+    Set rs = db.OpenRecordset("SELECT DISTINCT OsobneCislo, Datum FROM DochadzkaUpraveneDni WHERE Datum >= " & mod_00_Common.SqlDatum(DateSerial((lOd - 1) \ 12, (lOd - 1) Mod 12 + 1, 1)) & _
+        " AND Datum < " & mod_00_Common.SqlDatum(DateSerial((lDo - 1) \ 12, (lDo - 1) Mod 12 + 2, 1)) & " ORDER BY OsobneCislo, Datum;", dbOpenSnapshot)
+    Do While Not rs.EOF
+        strOC = Trim$(CStr(Nz(rs!OsobneCislo, "")))
+        d = CDate(rs!Datum)
+        If dicOsoby.Exists(strOC) Then
+            strKl = strOC & "|" & Format$(d, "yyyymm")
+            If strKl <> strMes Then
+                strMes = strKl
+                If Not mod_18_Uzavierka.JeUzavretyDen(strOC, d) Then Call modMesaatnaDochadzka.PrepocitajMesiac(db, strOC, CInt(Year(d)), CInt(Month(d)))
+            End If
+            strKrit = "D.OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND D.Datum = " & mod_00_Common.SqlDatum(d)
+            Set rsD = db.OpenRecordset("SELECT D.DennyFondMin, D.OdpracovaneMin, D.SaldoMin, D.UznanyNadcasMin FROM DochadzkaDni AS D WHERE " & strKrit & ";", dbOpenSnapshot)
+            If rsD.EOF Then
+                Call Vynechane("upravený deň " & Format$(d, "d\.m\.yyyy") & " zamestnanca " & strOC & " nie je vypočítaný")
+            Else
+                sP = "": sZ = "": nR = 0
+                Set rsR = db.OpenRecordset("SELECT D.Cas, D.CisloPreruseni, D.Smer, D.KodPrerusenia, D.ExterneID, D.Platnost FROM DochadzkaImport AS D WHERE " & strKrit & " ORDER BY D.Cas, D.ID;", dbOpenSnapshot)
+                Do While Not rsR.EOF
+                    x = Trim$(CStr(Nz(rsR!ExterneID, "")))
+                    If JeUuid(x) Then
+                        ' to isté razenie dvakrát (stará obnova dňa): platí prvý riadok
+                        If dicExt.Exists(LCase$(x)) Then x = "-" Else dicExt(LCase$(x)) = True
+                    End If
+                    If x = "-" Then
+                        r = ""
+                    ElseIf CBool(Nz(rsR!Platnost, True)) Then
+                        lCislo = CLng(Nz(rsR!CisloPreruseni, 0))
+                        strSmer = UCase$(Trim$(CStr(Nz(rsR!Smer, ""))))
+                        If lCislo = 0 Or Len(strSmer) = 0 Then
+                            lCislo = CLng(Nz(DLookup("CisloPreruseni", "KodyRazeni", "KodRazenia = " & CLng(Nz(rsR!KodPrerusenia, 0))), 0))
+                            strSmer = UCase$(Trim$(CStr(Nz(DLookup("Smer", "KodyRazeni", "KodRazenia = " & CLng(Nz(rsR!KodPrerusenia, 0))), ""))))
+                        End If
+                        r = RazenieDna(CLng(Nz(rsR!Cas, 0)), lCislo, strSmer, x)
+                        If Len(r) = 0 Then
+                            Call Vynechane("razenie dňa " & Format$(d, "d\.m\.yyyy") & " zamestnanca " & strOC & " má neznámy kód")
+                        ElseIf nR < 200 Then
+                            sP = sP & IIf(nR > 0, "," & vbCrLf, "") & "          " & r
+                            nR = nR + 1
+                        End If
+                    ElseIf JeUuid(x) Then
+                        sZ = sZ & IIf(Len(sZ) > 0, ", ", "") & """" & LCase$(x) & """"
+                    End If
+                    rsR.MoveNext
+                Loop
+                rsR.Close
+                lNad = CLng(Nz(rsD!UznanyNadcasMin, 0))
+                If lNad < 0 Then lNad = 0
+                s = s & IIf(n > 0, "," & vbCrLf, "") & "      { ""personnel_number"": """ & CStr(dicOsoby(strOC)) & """, ""date"": """ & Format$(d, "yyyy\-mm\-dd") & """, ""worked_min"": " & CLng(Nz(rsD!OdpracovaneMin, 0)) & _
+                    ", ""expected_min"": " & CLng(Nz(rsD!DennyFondMin, 0)) & ", ""balance_min"": " & CLng(Nz(rsD!SaldoMin, 0)) & ", ""overtime_min"": " & lNad & "," & vbCrLf & _
+                    "        ""punches"": [" & IIf(nR > 0, vbCrLf & sP & vbCrLf & "        ", "") & "], ""rejected"": [" & sZ & "] }"
+                n = n + 1
+            End If
+            rsD.Close
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close
+    SekciaUpravene = s
+End Function
+
+Private Function RiadokPrikazu(ByVal strPN As String, ByVal d As Date) As String
+    RiadokPrikazu = "{ ""personnel_number"": """ & strPN & """, ""date"": """ & Format$(d, "yyyy\-mm\-dd") & """ }"
+End Function
+
+'-------------------------------------------------------------------------------
 ' Zostaví celý súbor od mesiaca iRok/iMes. Pri chybe vráti "" (dôvod v SpravaUdajov), nikdy čiastočný súbor.
 '-------------------------------------------------------------------------------
 Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As String
     Dim db As DAO.Database, strOrg As String, dicOsoby As Object, lOd As Long, lDo As Long, vMax As Variant, strCisla As String
     Dim sUz As String, sNep As String, nUz As Long, nRaz As Long, nOtv As Long, nNep As Long, s As String, d As Date
+    Dim bKlient As Boolean, sKl As String, nKl As Long, bPrik As Boolean, sPr As String, nPr As Long, lDoPr As Long, bUpr As Boolean, sUp As String, nUp As Long
     On Error GoTo Chyba
     mSprava = ""
     Set db = CurrentDb
@@ -317,6 +482,29 @@ Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As Stri
         mSprava = mSprava & "Žiadne prerušenie nemá príznak Len celý deň (karta 5), neprítomnosti v súbore nie sú." & vbCrLf
     End If
 
+    ' starší server časť s razeniami z klienta odmietne, preto sa bez klienta do súboru nedáva
+    If mod_00_Common.TabulkaExistujeDB(db, "KlientRazenia") Then bKlient = (DCount("*", "KlientRazenia", "Stav = 'PRIJATE'") > 0)
+    If bKlient Then sKl = SekciaKlient(db, dicOsoby, lOd, lDo, nKl)
+
+    ' príkazy na nadčas bývajú aj na budúce dni, preto majú vlastný posledný mesiac; aj tu platí, že starší server neznámu časť odmietne
+    If mod_00_Common.TabulkaExistujeDB(db, "NadcasPrikazy") Then bPrik = (DCount("*", "NadcasPrikazy") > 0)
+    If bPrik Then
+        lDoPr = lDo
+        vMax = DMax("DatumDo", "NadcasPrikazy", "Zruseny = False")
+        If Not IsNull(vMax) Then
+            If Year(CDate(vMax)) * 12 + Month(CDate(vMax)) > lDoPr Then lDoPr = Year(CDate(vMax)) * 12 + Month(CDate(vMax))
+        End If
+        If lDoPr > lOd + MAX_MESIACOV - 1 Then lDoPr = lOd + MAX_MESIACOV - 1
+        sPr = SekciaPrikazy(db, dicOsoby, lOd, lDoPr, nPr)
+    End If
+
+    ' dni upravené v HR: aj tu platí, že server bez podpory celý súbor odmietne, preto až po prvej úprave
+    If mod_00_Common.TabulkaExistujeDB(db, "DochadzkaUpraveneDni") Then bUpr = (DCount("*", "DochadzkaUpraveneDni") > 0 Or mod_00_Common.GetNastavenie(NAST_UPRAVENE, "0") = "1")
+    If bUpr Then
+        sUp = SekciaUpravene(db, dicOsoby, lOd, lDo, nUp)
+        If mod_00_Common.GetNastavenie(NAST_UPRAVENE, "0") <> "1" Then Call mod_00_Common.SetNastavenie(NAST_UPRAVENE, "1", "Údaje pre aplikáciu: súbor už niesol dni upravené v HR")
+    End If
+
     d = Now
     s = "{" & vbCrLf & "  ""schema_version"": 1," & vbCrLf & _
         "  ""closures_version"": """ & Format$(d, "yyyy\.mm\.dd\.hhnn") & """," & vbCrLf & _
@@ -327,11 +515,25 @@ Public Function GenerujUdajeJSON(ByVal iRok As Long, ByVal iMes As Long) As Stri
         s = s & "  ""absences"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDo) & """," & vbCrLf & _
             "    ""days"": [" & vbCrLf & sNep & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
     End If
-    s = s & "  ""counts"": { ""closures"": " & nUz & ", ""counted_punches"": " & nRaz & IIf(Len(strCisla) > 0, ", ""absence_days"": " & nNep, "") & " }" & vbCrLf & "}"
+    If bKlient Then
+        s = s & "  ""client_punches"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDo) & """," & vbCrLf & _
+            "    ""items"": [" & vbCrLf & sKl & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
+    End If
+    If bPrik Then
+        s = s & "  ""overtime_orders"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDoPr) & """," & vbCrLf & _
+            "    ""days"": [" & vbCrLf & sPr & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
+    End If
+    If bUpr Then
+        s = s & "  ""hr_days"": {" & vbCrLf & "    ""from_month"": """ & MesText(lOd) & """, ""to_month"": """ & MesText(lDo) & """," & vbCrLf & _
+            "    ""days"": [" & vbCrLf & sUp & vbCrLf & "    ]" & vbCrLf & "  }," & vbCrLf
+    End If
+    s = s & "  ""counts"": { ""closures"": " & nUz & ", ""counted_punches"": " & nRaz & IIf(Len(strCisla) > 0, ", ""absence_days"": " & nNep, "") & IIf(bKlient, ", ""client_punches"": " & nKl, "") & _
+        IIf(bPrik, ", ""overtime_order_days"": " & nPr, "") & IIf(bUpr, ", ""hr_days"": " & nUp, "") & " }" & vbCrLf & "}"
 
-    mSprava = "Od mesiaca " & iMes & "/" & iRok & ", zamestnancov v aplikácii: " & dicOsoby.Count & vbCrLf & _
+    mSprava = "Od mesiaca " & iMes & "/" & iRok & ", zamestnancov s razeniami: " & dicOsoby.Count & vbCrLf & _
               "Uzavreté mesiace: " & (nUz - nOtv) & ", znova otvorené: " & nOtv & vbCrLf & _
-              "Dni neprítomností zadaných alebo zmenených v HR: " & nNep & vbCrLf & mSprava
+              "Dni neprítomností zadaných alebo zmenených v HR: " & nNep & vbCrLf & IIf(bKlient, "Razenia z klienta: " & nKl & vbCrLf, "") & _
+              IIf(bPrik, "Dni s príkazom na nadčas: " & nPr & vbCrLf, "") & IIf(bUpr, "Dni upravené v editore dochádzky: " & nUp & vbCrLf, "") & mSprava
     GenerujUdajeJSON = s
     Exit Function
 Chyba:

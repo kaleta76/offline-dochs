@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { AdminPerson } from "@/lib/admin-overview";
+import { isNoAttendance, type NoAttendancePeriod } from "@/lib/no-attendance";
 import { useAuth } from "@/lib/auth";
 import type { KioskCall } from "@/lib/kiosk-api";
 import {
@@ -39,7 +40,15 @@ type Notice = { kind: "ok" | "error"; text: string } | null;
  * hromadne), vydáva jednorazový kód na prvý PIN pre človeka bez karty a zruší PIN. Kód sa ukáže len raz a drží sa len v stave tohto
  * panela (nikdy vo vyrovnávacej pamäti dopytov). Databáza bez migrácie 0027 nevracia `options`, vtedy sa panel nezobrazí.
  */
-export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
+export function KioskPunchAdmin({
+  people,
+  noAttendance,
+}: {
+  people: AdminPerson[];
+  noAttendance?: readonly NoAttendancePeriod[] | undefined;
+}) {
+  const today = new Date();
+  const thisMonth = { y: today.getFullYear(), m: today.getMonth() + 1 };
   const { organization, session } = useAuth();
   const qc = useQueryClient();
   const queryKey = kioskAdminQueryKey(organization?.id, session?.user.id);
@@ -485,7 +494,7 @@ export function KioskPunchAdmin({ people }: { people: AdminPerson[] }) {
                           : r.st.inviteUntil
                             ? `Kód vydaný, platí do ${fmt(r.st.inviteUntil)}`
                             : "Nemá"}
-                        {r.st.noWay && (
+                        {r.st.noWay && !isNoAttendance(noAttendance, r.person.id, thisMonth) && (
                           <span className="block text-xs font-semibold text-destructive">
                             Bez možnosti razenia
                           </span>

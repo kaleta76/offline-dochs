@@ -53,5 +53,42 @@
       { "personnel_number": "1234567", "date": "2026-12-28", "items": [{ "interruption": 8, "minutes": 225 }] }
     ]
   },
-  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3 }
+  "client_punches": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "items": [
+      { "personnel_number": "1234567", "at": "2026-12-01T12:03:20", "code": "WORK", "direction": "IN" },
+      { "personnel_number": "1234567", "at": "2026-12-01T15:31:05", "code": "WORK", "direction": "OUT" }
+    ]
+  },
+  "overtime_orders": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      { "personnel_number": "00123456", "date": "2026-11-28" },
+      { "personnel_number": "1234567", "date": "2026-12-01" }
+    ]
+  },
+  "hr_days": {
+    "from_month": "2026-11",
+    "to_month": "2026-12",
+    "days": [
+      {
+        "personnel_number": "1234567",
+        "date": "2026-12-01",
+        "worked_min": 450,
+        "expected_min": 450,
+        "balance_min": 0,
+        "overtime_min": 30,
+        "punches": [
+          { "time": "07:00", "interruption": 1, "phase": "START", "origin": "HR" },
+          { "time": "12:03", "interruption": 7, "phase": "END", "origin": "CLIENT" },
+          { "time": "15:30", "interruption": 1, "phase": "END", "origin": "TERMINAL", "external_id": "a0000000-0000-4000-8000-000000000120" }
+        ],
+        "rejected": ["a0000000-0000-4000-8000-000000000121"]
+      },
+      { "personnel_number": "00123456", "date": "2026-11-24", "worked_min": 0, "expected_min": 450, "balance_min": -450, "overtime_min": 0, "punches": [], "rejected": [] }
+    ]
+  },
+  "counts": { "closures": 3, "counted_punches": 7, "absence_days": 3, "client_punches": 2, "overtime_order_days": 2, "hr_days": 2 }
 }

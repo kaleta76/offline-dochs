@@ -84,6 +84,49 @@ describe("HrDataImport", () => {
     expect(screen.getByTestId("hr-result")).toHaveTextContent("z novšieho súboru");
     expect(accept()).toBeDisabled();
   });
+  it("súbor, ktorý prináša len razenia z klienta, sa dá prijať", async () => {
+    m.result = {
+      ...m.result,
+      closed: 0,
+      outside: 0,
+      absences: null,
+      client_punches: {
+        from: "2026-12",
+        to: "2026-12",
+        older: false,
+        new: 12,
+        removed: 1,
+        total: 40,
+      },
+    };
+    pick('{"closures_version":"2026.12.01.0800"}');
+    await waitFor(() => expect(screen.getByTestId("hr-result")).toHaveTextContent("nové 12"));
+    expect(accept()).toBeEnabled();
+  });
+  it.each([
+    [false, true, "príkazom na nadčas"],
+    [true, false, "Príkazy na nadčas sa nepreberú"],
+  ])("príkazy na nadčas bez zmien: starší %s, prijať sa dá %s", async (older, fresh, text) => {
+    m.result = {
+      ...m.result,
+      closed: 0,
+      outside: 0,
+      absences: null,
+      overtime_orders: {
+        from: "2026-12",
+        to: "2026-12",
+        older,
+        fresh,
+        new: 0,
+        removed: 0,
+        total: 3,
+      },
+    };
+    pick('{"closures_version":"2026.12.01.0800"}');
+    await waitFor(() => expect(screen.getByTestId("hr-result")).toHaveTextContent(text));
+    if (fresh) expect(accept()).toBeEnabled();
+    else expect(accept()).toBeDisabled();
+  });
   it("iný súbor sa do databázy ani nepošle", async () => {
     pick('{"config_version":"x"}');
     expect(await screen.findByRole("alert")).toHaveTextContent("nie je súbor údajov z HR");

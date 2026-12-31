@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.13.0
+'@Verzia 2.16.0
 Option Compare Database
 Option Explicit
 
@@ -16,6 +16,7 @@ Option Explicit
 ' - SpustiExportLovableUI()           : Spúšťa export konfigurácie a testovacích dát.
 ' - SpustiExportUdajovUI()            : Vytvorí dochs_closures.json (uzávierky a neprítomnosti z HR pre aplikáciu).
 ' - SpustiNastavenieKlientaUI()        : Nastaví priečinok klienta na razenie v Accesse a zapíše konfiguráciu tlačidiel.
+' - SpustiZdrojeRazeniUI()            : Odkiaľ sa od ktorého mesiaca razí (upozornenia pred uzávierkou).
 ' - SpustiPrijemKlientovUI()           : Prevezme razenia zo súborov klientov (nanečisto alebo naozaj).
 '===============================================================================
 
@@ -107,8 +108,8 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
 
     Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 6550, 6300, 500)
     btn.Name = "btnExportUdajov"
-    btn.Caption = "Údaje pre aplikáciu: uzávierky a neprítomnosti z HR"
-    btn.ControlTipText = "Vytvorí dochs_closures.json so všetkým od zvoleného mesiaca. Súbor nahráte v aplikácii (Správa)."
+    btn.Caption = "Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta"
+    btn.ControlTipText = "Vytvorí dochs_closures.json so všetkým od zvoleného mesiaca, aj s dňami príkazov na nadčas. Súbor nahráte v aplikácii (Správa)."
     btn.OnClick = "=SpustiExportUdajovUI()"
 
     Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 6550, 3100, 500)
@@ -118,15 +119,29 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.OnClick = "=SpustiSamoTestTerminaluUI()"
 
     ' --- KLIENT NA RAZENIE V ACCESSE (zamestnanci razia z Accessu na svojom počítači, docs/KLIENT-ACCESS.md) ---
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7200, 9500, 500)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7200, 6300, 500)
     btn.Name = "btnNastavKlienta"
-    btn.Caption = "Klient na razenie v Accesse: nastaviť priečinok a konfiguráciu tlačidiel..."
+    btn.Caption = "Klient na razenie v Accesse: nastaviť priečinok..."
+    btn.ControlTipText = "Nastaví zdieľaný priečinok a zapíše konfiguráciu tlačidiel klienta."
     btn.OnClick = "=SpustiNastavenieKlientaUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7850, 9500, 500)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 7200, 3100, 500)
+    btn.Name = "btnZdrojeRazeni"
+    btn.Caption = "Zdroje razení..."
+    btn.ControlTipText = "Odkiaľ sa razí (kiosk alebo aplikácia, klient v Accesse) a od ktorého mesiaca. Riadi upozornenia pred uzávierkou."
+    btn.OnClick = "=SpustiZdrojeRazeniUI()"
+
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 7850, 6300, 500)
     btn.Name = "btnPrijemKlientov"
-    btn.Caption = "Prijať razenia z klientov v Accesse (súbory z priečinka prijem)"
+    btn.Caption = "Prijať razenia z klientov v Accesse (priečinok prijem)"
     btn.OnClick = "=SpustiPrijemKlientovUI()"
+
+    ' --- PRENOS DÁVKAMI S POTVRDENÍM (mod_28_Davky) ---
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 7850, 3100, 500)
+    btn.Name = "btnPrenosDavkami"
+    btn.Caption = "Prenos dávkami..."
+    btn.ControlTipText = "Prijme dávku z aplikácie, vytvorí dávku pre ňu a ukáže, čo je potvrdené."
+    btn.OnClick = "=PrenosDavkamiUI()"
 
     Exit Sub
 ChybaHandler:
@@ -340,12 +355,56 @@ Public Function SpustiNastavenieKlientaUI() As Boolean
     Call mod_00_Common.SetNastavenie("KlientPriecinok", strNovy, "Zdieľaný priečinok klientov na razenie v Accesse (docs/KLIENT-ACCESS.md)")
     Call mod_22_KlientRazenia.NastavPredvolby
     strRep = mod_22_KlientRazenia.PripravPriecinky() & vbCrLf & vbCrLf & mod_22_KlientRazenia.GenerujKonfiguraciuKlienta()
-    MsgBox Left$(strRep, 1800), vbInformation, "Klient na razenie"
+    MsgBox Left$(strRep, 1500) & vbCrLf & vbCrLf & mod_30_MojMesiac.StavPriecinka(), vbInformation, "Klient na razenie"
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     SpustiNastavenieKlientaUI = True
     Exit Function
 ChybaHandler:
     MsgBox "Chyba pri nastavení klienta: " & Err.Description, vbCritical
+End Function
+
+'-------------------------------------------------------------------------------
+' Odkiaľ sa razí a od ktorého mesiaca (nastavenie ZdrojeRazeni, mod_12). Riadi upozornenia pred uzávierkou, razenia ani výpočet nemení.
+'-------------------------------------------------------------------------------
+Public Function SpustiZdrojeRazeniUI() As Boolean
+    On Error GoTo ChybaHandler
+    Dim strHist As String, strTeraz As String, strV As String, strZ As String, lYM As Long, strNove As String
+    strHist = mod_00_Common.GetNastavenie("ZdrojeRazeni", "")
+    strTeraz = mod_12_TerminalPriprava.ZdrojeMesiaca(strHist, Year(Date), Month(Date))
+    strV = Trim$(InputBox("Odkiaľ zamestnanci razia? Teraz: " & mod_12_TerminalPriprava.PopisZdrojov(strTeraz) & "." & vbCrLf & vbCrLf & _
+                          "1 = kiosk alebo aplikácia aj klient v Accesse" & vbCrLf & "2 = len kiosk alebo aplikácia" & vbCrLf & "3 = len klient v Accesse", _
+                          "Zdroje razení", IIf(strTeraz = "T", "2", IIf(strTeraz = "K", "3", "1"))))
+    If Len(strV) = 0 Then Exit Function
+    Select Case strV
+        Case "1": strZ = "TK"
+        Case "2": strZ = "T"
+        Case "3": strZ = "K"
+        Case Else
+            MsgBox "Napíšte 1, 2 alebo 3.", vbExclamation, "Zdroje razení"
+            Exit Function
+    End Select
+    strV = Trim$(InputBox("Od ktorého mesiaca to platí? (napríklad 1/2027)", "Zdroje razení", Month(Date) & "/" & Year(Date)))
+    If Len(strV) = 0 Then Exit Function
+    lYM = mod_26_KontoVolna.CitajMesiac(strV)
+    If lYM < 0 Then
+        MsgBox "Mesiac napíšte v tvare 1/2027.", vbExclamation, "Zdroje razení"
+        Exit Function
+    End If
+    If MsgBox("Od " & mod_26_KontoVolna.MesYM(lYM) & "/" & mod_26_KontoVolna.RokYM(lYM) & ": " & mod_12_TerminalPriprava.PopisZdrojov(strZ) & "." & vbCrLf & vbCrLf & _
+              "Mení to len upozornenia pred uzávierkou. Kiosk, aplikáciu ani klienta to nezapne ani nevypne." & vbCrLf & _
+              "Pred zmenou zdroja prevezmite posledné razenia a starý mesiac uzavrite." & vbCrLf & vbCrLf & "Uložiť?", vbQuestion + vbYesNo, "Zdroje razení") <> vbYes Then Exit Function
+    strNove = mod_12_TerminalPriprava.PridajZdroje(strHist, mod_26_KontoVolna.RokYM(lYM), mod_26_KontoVolna.MesYM(lYM), strZ)
+    Call mod_00_Common.SetNastavenie("ZdrojeRazeni", strNove, "Odkiaľ sa od ktorého mesiaca razí: T = kiosk alebo aplikácia, K = klient v Accesse")
+    Call mod_00_Common.ZapisLog("mod_UI_Tab_Export.SpustiZdrojeRazeniUI", "INFO", "Zdroje razení: " & strHist & " -> " & strNove & ", " & mod_00_Common.Uzivatel())
+    If mod_00_Common.GetNastavenie("ZdrojeRazeni", "") <> strNove Then
+        MsgBox "Nastavenie sa nepodarilo uložiť.", vbExclamation, "Zdroje razení"
+        Exit Function
+    End If
+    MsgBox "Uložené.", vbInformation, "Zdroje razení"
+    SpustiZdrojeRazeniUI = True
+    Exit Function
+ChybaHandler:
+    MsgBox "Chyba pri nastavení zdrojov razení: " & Err.Description, vbCritical
 End Function
 
 '-------------------------------------------------------------------------------
@@ -364,9 +423,10 @@ Public Function SpustiPrijemKlientovUI() As Boolean
     strRep = mod_22_KlientRazenia.PrijmiKlientskeRazenia(odp = vbNo)
     strSub = CurrentProject.Path & "\klient_prijem_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)
-    MsgBox Left$(strRep, 1800) & vbCrLf & vbCrLf & "Celý report: " & strSub, vbInformation, "Príjem razení z klientov"
+    MsgBox Left$(strRep, 1800) & IIf(odp = vbYes, vbCrLf & mod_30_MojMesiac.ZverejniVsetkych(), "") & vbCrLf & vbCrLf & "Celý report: " & strSub, vbInformation, "Príjem razení z klientov"
     Call mod_UI_Pomocnik.OznacCinnost("EXPORT")
     SpustiPrijemKlientovUI = True
+    If odp = vbYes Then Call mod_UI_Davky.DavkyPoUzavierke
     Exit Function
 ChybaHandler:
     MsgBox "Chyba pri príjme razení z klientov: " & Err.Description, vbCritical

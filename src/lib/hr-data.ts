@@ -1,10 +1,13 @@
-// Údaje z HR Accessu v mesiaci zamestnanca a prijatie súboru dochs_closures.json (kontrakt 1.7.0, migrácia 0040).
+// Údaje z HR Accessu v mesiaci zamestnanca a prijatie súboru dochs_closures.json (kontrakt 1.12.0, migrácie 0040, 0045, 0046 a 0052).
 //  * Mesiac uzavretý v HR má čísla z HR; aplikácia ich neprepočítava, len zobrazí.
+//  * Razenia z klienta v Accesse (`punches`) aplikácia sama nemá: ukážu sa so značkou a zarátajú do orientačného výpočtu.
 //  * Za deň, ku ktorému HR poslalo neprítomnosť, platí HR a celodenné razenia z aplikácie sa v ten deň nepočítajú.
+//  * Deň, ktorý HR ručne upravila (`hr_days`), sa ukáže a počíta presne tak, ako platí v HR, bez ohľadu na pôvod razení.
+//  * Príkazy na nadčas (`overtime_orders`): s príkazom sa nadčas neorezáva oknom práce, bez neho je to bežná práca. `orders_at` je čas súboru z HR.
 // Súbor kontroluje a zapisuje len databáza (import_hr_data); tu je iba čítanie jej odpovedí.
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import type { DayResult } from "./engine";
+import { moveOvertime, recognisedOvertime, type DayResult } from "./engine";
 import { isMissingFunction } from "./rpc-helpers";
 
 const min = z.number().int();
@@ -24,6 +27,48 @@ export const hrMonthSchema = z.object({
       outside: z.array(z.number()),
     })
     .nullable(),
+  /** Server bez migrácie 0045 kľúč neposiela. */
+  punches: z
+    .array(
+      z.object({
+        at: z.string(),
+        code: z.string(),
+        direction: z.enum(["IN", "OUT"]),
+        /** Žiadosť o zneplatnenie; null = nie je. Server bez migrácie 0052 kľúč neposiela a žiadosť neprijme. */
+        void: z.enum(["pending", "approved"]).nullish(),
+      }),
+    )
+    .optional(),
+  /** Dni s platným príkazom na nadčas a čas súboru, ktorý ich niesol (null = HR ich za tento mesiac ešte neposlalo). Server bez 0046 kľúče neposiela. */
+  overtime_orders: z.array(daySchema).optional(),
+  orders_at: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    .nullish(),
+  /** Dni ručne upravené v HR. Server bez migrácie 0052 kľúč neposiela. */
+  hr_days: z
+    .array(
+      z.object({
+        day: daySchema,
+        worked_min: min,
+        expected_min: min,
+        balance_min: min,
+        overtime_min: min,
+        punches: z.array(
+          z.object({
+            time: z.string().regex(/^\d{2}:\d{2}$/),
+            interruption: min,
+            phase: z.enum(["START", "END"]),
+            origin: z.enum(["TERMINAL", "CLIENT", "HR"]),
+            /** Razenie aplikácie alebo kiosku, z ktorého pochádza; null = aplikácia ho nemá. */
+            punch_id: min.nullable(),
+          }),
+        ),
+        /** Razenia aplikácie a kiosku, ktoré HR v tento deň zrušila alebo opravila. */
+        rejected: z.array(min),
+      }),
+    )
+    .optional(),
   absences: z.array(
     z.object({
       day: daySchema,
@@ -31,6 +76,7 @@ export const hrMonthSchema = z.object({
     }),
   ),
 });
+export type HrEditedDay = NonNullable<z.infer<typeof hrMonthSchema>["hr_days"]>[number];
 export type HrMonth = z.infer<typeof hrMonthSchema>;
 
 /** Neprítomnosť z HR v riadku dňa; prázdny zoznam = HR neprítomnosť z aplikácie neuznalo. */
@@ -77,13 +123,62 @@ export function applyHrAbsence(rest: DayResult, items: readonly HrDayItem[]): Da
       byCode,
       open: false,
       anomalies: [],
+      windowNote: null,
+      overtime: false,
+      overtimeOrderedMin: 0,
+      overtimeMin: 0,
     };
+  // Neprítomnosť dopĺňa fond, preto sa z nariadeného času uzná o to viac nadčasu (rovnako ako v HR).
+  const before = rest.overtimeMin ?? 0;
+  const overtimeMin = recognisedOvertime(
+    rest.totalMin + before + sum,
+    rest.expectedMin,
+    rest.overtimeOrderedMin ?? 0,
+  );
+  const more = overtimeMin - before;
+  moveOvertime(byCode, rest.overtimeCode ?? "", more);
   return {
     ...rest,
+    workMin: rest.workMin - more,
     creditMin: rest.creditMin + sum,
-    totalMin: rest.totalMin + sum,
-    balanceMin: rest.balanceMin + sum,
+    totalMin: rest.totalMin + sum - more,
+    balanceMin: rest.balanceMin + sum - more,
     byCode,
+    overtimeMin,
+  };
+}
+
+/** Deň upravený v HR: čísla sú z HR, z výpočtu aplikácie neostane nič. Rozdelenie na prácu a dopočet je podľa neprítomnosti z HR. */
+export function applyHrDay(
+  r: DayResult,
+  d: HrEditedDay,
+  items: readonly HrDayItem[],
+  overtimeCode: string,
+): DayResult {
+  const credit = Math.min(
+    d.worked_min,
+    items.reduce((a, i) => a + i.minutes, 0),
+  );
+  const byCode: Record<string, number> = {};
+  for (const i of items) if (i.minutes > 0) byCode[i.code] = (byCode[i.code] ?? 0) + i.minutes;
+  if (d.overtime_min > 0) byCode[overtimeCode] = d.overtime_min;
+  return {
+    ...r,
+    workMin: d.worked_min - credit,
+    creditMin: credit,
+    privMin: 0,
+    breakMin: 0,
+    totalMin: d.worked_min,
+    expectedMin: d.expected_min,
+    balanceMin: d.balance_min,
+    byCode,
+    open: false,
+    anomalies: [],
+    unconfirmed: null,
+    windowNote: null,
+    overtime: d.overtime_min > 0,
+    overtimeOrderedMin: d.overtime_min,
+    overtimeMin: d.overtime_min,
   };
 }
 
@@ -103,7 +198,16 @@ export function applyHrClosure<T extends MonthNumbers>(
   return {
     ...m,
     days: m.days.map((d) => {
-      const quiet = { ...d, open: false, anomalies: [], unconfirmed: null };
+      const quiet = {
+        ...d,
+        open: false,
+        anomalies: [],
+        unconfirmed: null,
+        windowNote: null,
+        overtime: false,
+        overtimeMin: 0,
+        overtimeNote: null,
+      };
       if (!byDay) return quiet;
       const x = byDay.get(d.date.getDate());
       return {
@@ -130,7 +234,7 @@ export function applyHrClosure<T extends MonthNumbers>(
 // --- prijatie súboru v Správe -------------------------------------------------------------------
 export const HR_MAX_FILE_BYTES = 20_000_000;
 
-const importSchema = z.object({
+export const hrImportSchema = z.object({
   status: z.enum(["preview", "imported"]),
   version: z.string(),
   closed: min,
@@ -148,10 +252,43 @@ const importSchema = z.object({
       total: min,
     })
     .nullable(),
+  client_punches: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      older: z.boolean(),
+      new: min,
+      removed: min,
+      total: min,
+    })
+    .nullish(),
+  overtime_orders: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      older: z.boolean(),
+      /** Novší súbor než posledný prijatý: prijatie obnoví čas údajov aj bez zmeny príkazov. */
+      fresh: z.boolean(),
+      new: min,
+      removed: min,
+      total: min,
+    })
+    .nullish(),
+  hr_days: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      older: z.boolean(),
+      new: min,
+      changed: min,
+      removed: min,
+      total: min,
+    })
+    .nullish(),
   unknown_count: min,
   unknown: z.array(z.string()),
 });
-export type HrImportResult = z.infer<typeof importSchema>;
+export type HrImportResult = z.infer<typeof hrImportSchema>;
 
 export interface HrImportClient {
   rpc(
@@ -187,7 +324,7 @@ export async function importHrData(
       throw new Error("Databáza ešte nevie prijať údaje z HR. Najprv treba spustiť migráciu 0040.");
     throw new Error(error.message);
   }
-  const parsed = importSchema.safeParse(data);
+  const parsed = hrImportSchema.safeParse(data);
   if (!parsed.success)
     throw new Error("Neočakávaná odpoveď databázy, nič sa nepovažuje za zapísané.");
   return parsed.data;

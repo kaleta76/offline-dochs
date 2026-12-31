@@ -110,6 +110,13 @@ End Function
 Public Function HM(s As String) As Long
 HM = CitajHM(s)
 End Function
+
+Public Function TSkratka(ByVal s As String) As String
+    TSkratka = SkratkaUpozornenia(s)
+End Function
+Public Function TPodZoznam(ByVal s As String) As String
+    TPodZoznam = TextPodZoznam(s)
+End Function
 """
 
 
@@ -137,6 +144,9 @@ def zdroj():
         s += cast(m24, "Sub", n)
     for n in ("CitajHM", "Prekryv", "NocneMinuty", "CeleHodiny", "PouzitelneVolno", "KonciNadcasom"):
         s += cast(m24, "Function", n)
+    m_ui = modul("mod_UI_Nadcas")
+    for n in ("SkratkaUpozornenia", "TextPodZoznam"):
+        s += cast(m_ui, "Function", n)
     s += VOLANIA
     for meno, hodnota in re.findall(r"^Public Const (\w+) As Long = (\d+)", m24, re.M):
         s = re.sub(r"\b%s\b" % meno, hodnota, s)
@@ -195,7 +205,7 @@ class Nadcas(unittest.TestCase):
 
     def den(self, razenia, fond=450, tyz=1, prikaz=1, predosly=0, obed=0, sviatok=0, den=1):
         """razenia: 'Prichod 6:30, Nadcas 13:00, Odchod 18:00'; '+' pred časom = ďalší deň"""
-        kody = {"Prichod": (1, "Z"), "Odchod": (1, "K"), "Nadcas": (3, "Z"), "NadcasKoniec": (3, "K"), "Obed": (7, "Z"), "ObedKoniec": (7, "K"), "Lekar": (2, "Z")}
+        kody = {"Prichod": (1, "Z"), "Odchod": (1, "K"), "Nadcas": (3, "Z"), "NadcasKoniec": (3, "K"), "Obed": (7, "Z"), "ObedKoniec": (7, "K"), "Lekar": (2, "Z"), "LekarKoniec": (2, "K")}
         u = []
         for x in razenia.split(", "):
             k, t = x.split(" ")
@@ -214,6 +224,12 @@ class Nadcas(unittest.TestCase):
     def test_vecerny_nadcas(self):
         self.assertEqual(self.den("Prichod 6:30, Odchod 13:00, Nadcas 18:00, Odchod 21:00"), (90, 450, [], [(1, 1170, 1260, 90, 0, 0, 0)]))
 
+    def test_druhy_prichod_po_navrate_nezmaze_cas(self):
+        # nález D1: návrat na kiosku a neskôr príchod v klientovi; predtým práca začínala až druhým príchodom a bez hlásenia
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 13:00, Odchod 15:30", prikaz=0)[1:3], (480, ["DVOJITY_PRICHOD"]))
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 12:04, Odchod 15:30", prikaz=0)[1:3], (480, ["DUPLICITA"]))
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, ObedKoniec 12:00, Prichod 12:00, Odchod 15:30", prikaz=0)[1:3], (480, []))
+
     def test_sobota(self):
         self.assertEqual(self.den("Nadcas 8:00, Odchod 13:00", fond=0, tyz=6), (300, 0, [], [(2, 480, 780, 300, 0, 300, 0)]))
 
@@ -228,8 +244,27 @@ class Nadcas(unittest.TestCase):
         for r in ("Prichod 8:00, Nadcas 8:00, Odchod 13:00", "Nadcas 8:00, Prichod 8:00, Odchod 13:00"):
             self.assertEqual(self.den(r, fond=0, tyz=6), (300, 0, [], [(2, 480, 780, 300, 0, 300, 0)]))
 
+    def test_navrat_na_nadcas_v_opacnom_poradi_v_tej_istej_minute(self):
+        # párovanie dá príchodu za nadčasom význam príchod (mod_19); predošlé prerušenie ním končí a nie je to prekryv
+        for zac, kon in (("Obed 15:00", "ObedKoniec 17:00"), ("Lekar 10:00", "LekarKoniec 17:00")):
+            spravne = self.den("Prichod 7:00, %s, %s, Nadcas 17:00, Odchod 19:00" % (zac, kon))
+            self.assertEqual(self.den("Prichod 7:00, %s, Nadcas 17:00, Prichod 17:00, Odchod 19:00" % zac), spravne)
+            self.assertEqual(spravne[2], [])
+        self.assertIn("PREKRYV_PRERUSENI", self.den("Prichod 7:00, Lekar 10:00, Nadcas 17:00, Odchod 19:00")[2])
+
     def test_odchod_z_ineho_prerusenia_sa_hlasi_ako_doteraz(self):
         self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Odchod 10:00", prikaz=0)[2], ["ODCHOD_V_PRERUSENI"])
+
+    def test_to_iste_prerusenie_dvakrat_je_chyba(self):
+        # zvyk zo starého systému: Obed aj po návrate. Čas sa nemení, deň sa ale musí hlásiť HR ako chyba (mod_09)
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, Obed 12:00, Odchod 15:30", prikaz=0)[1:3], (270, ["OPAKOVANE_PRERUSENIE", "ODCHOD_V_PRERUSENI"]))
+        self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Lekar 11:00, Prichod 12:00, Odchod 15:30", prikaz=0)[2][0], "OPAKOVANE_PRERUSENIE")
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Obed 11:30, Lekar 12:00, Odchod 15:30", prikaz=0)[2])
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Lekar 9:00, LekarKoniec 10:00, Lekar 13:00, LekarKoniec 14:00, Odchod 15:30", prikaz=0)[2])
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Nadcas 15:30, Nadcas 17:00, Odchod 18:00")[2])
+        with open(os.path.join(MODULY, "mod_09_AutoOprava.bas"), encoding="utf-8") as f:
+            blok = f.read().split('Case "OPAKOVANE_PRERUSENIE"')[1].split("Case ")[0]
+        self.assertNotIn("strZavaznost", blok)
 
     def test_dlhy_nadcas_nie_je_cely_den(self):
         self.assertEqual(self.den("Nadcas 8:00, Odchod 15:00", fond=0, tyz=7)[0], 420)
@@ -289,6 +324,24 @@ class Nadcas(unittest.TestCase):
 
     def test_volno_za_sviatok(self):
         self.assertEqual([self.volaj("Volno", *x) for x in ((0, 8), (3, 8), (8, 8), (9, 8), (-1, 8), (2, 0))], [0, 3, 8, 8, 0, 0])
+
+    def test_kratke_upozornenie(self):
+        dni = "  označený nadčas bez príkazu: 5. 5. (5:00) - platia bežné pravidlá\r\n"
+        self.assertEqual(self.volaj("TSkratka", ""), "")
+        self.assertEqual(self.volaj("TSkratka", dni), "bez príkazu: 5. 5. (5:00)")
+        self.assertEqual(self.volaj("TSkratka", dni + "  druhé\r\n  tretie\r\n"), "bez príkazu: 5. 5. (5:00) (+2)")
+        dlhe = self.volaj("TSkratka", "Príkaz na nadčas od 1. 5. 2026 nemá číslo spisu (karta 6, Príkazy na nadčas).")
+        self.assertEqual((dlhe[-3:], len(dlhe) <= 42), ("...", True))
+
+    def test_text_pod_zoznamom(self):
+        r = "  " + "x" * 100
+        koniec = " ... (celý text: Kontrola pred uzávierkou)"
+        self.assertEqual(self.volaj("TPodZoznam", ""), "")
+        self.assertEqual(self.volaj("TPodZoznam", (r + "\r\n") * 4), "\r\n".join([r] * 4))
+        for text in ((r + "\r\n") * 5, "y" * 2000, r + "\r\n" + "y" * 900):
+            v = self.volaj("TPodZoznam", text)
+            self.assertTrue(v.endswith(koniec))
+            self.assertLessEqual(sum((len(x) - 1) // 170 + 1 for x in v.split("\r\n")), 4)
 
     def test_citanie_casu(self):
         for t, v in (("22:00", 1320), ("1:30", 90), ("4", 240), ("", -1), ("1:5", -1), ("1,5", -1), ("-1:00", -1), ("a", -1), ("1:75", -1)):

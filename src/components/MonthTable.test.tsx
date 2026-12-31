@@ -74,6 +74,68 @@ describe("MonthTable: zneplatnené razenia", () => {
   });
 });
 
+describe("MonthTable: razenie z klienta", () => {
+  it("má značku a nedá sa zneplatniť", () => {
+    const withClient = {
+      ...data,
+      days: [
+        {
+          ...data.days[0],
+          punches: [punch(1, 7, false), { ...punch(2, 15, false), client: true }],
+        },
+      ],
+    } as unknown as MonthData;
+    render(<MonthTable data={withClient} onVoid={vi.fn()} />);
+    expect(screen.getByText("z klienta")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Požiadať o zneplatnenie/ })).toHaveLength(1);
+  });
+});
+
+describe("MonthTable: dvojitý príchod", () => {
+  const text = "dvojitý príchod, počíta sa prvý";
+  it("upozorní len v dni, ktorý má druhý príchod", () => {
+    const { unmount } = render(<MonthTable data={data} />);
+    expect(screen.queryByText(text)).toBeNull();
+    unmount();
+    const twice = {
+      ...data,
+      days: [{ ...data.days[0], anomalies: ["DOUBLE_ARRIVAL"] }],
+    } as unknown as MonthData;
+    render(<MonthTable data={twice} />);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
+describe("MonthTable: nadčas", () => {
+  it("pri dni s nadčasom ukáže text o príkaze", () => {
+    const { unmount } = render(<MonthTable data={data} />);
+    expect(screen.queryByText(/chýba príkaz/)).toBeNull();
+    unmount();
+    const withOvertime = {
+      ...data,
+      days: [{ ...data.days[0], overtimeNote: "chýba príkaz na nadčas" }],
+    } as unknown as MonthData;
+    render(<MonthTable data={withOvertime} />);
+    expect(screen.getByText(/chýba príkaz/)).toBeTruthy();
+  });
+});
+
+describe("MonthTable: okno práce", () => {
+  const text = "práca sa počíta od 6:30 do 17:00";
+  const withNote = (future: boolean) =>
+    ({
+      ...data,
+      days: [{ ...data.days[0], windowNote: text, future }],
+    }) as unknown as MonthData;
+  it("ukáže poznámku v dni, kde okno orezalo prácu, nie v budúcom dni", () => {
+    const { unmount } = render(<MonthTable data={withNote(false)} />);
+    expect(screen.getByText(text)).toBeTruthy();
+    unmount();
+    render(<MonthTable data={withNote(true)} />);
+    expect(screen.queryByText(text)).toBeNull();
+  });
+});
+
 describe("MonthTable: fond a názvy kódov", () => {
   const withDays = (future: boolean) =>
     ({
@@ -107,5 +169,37 @@ describe("MonthTable: fond a názvy kódov", () => {
     );
     expect(screen.queryByText(/SKOLENIE OUT/)).toBeNull();
     expect(screen.getByText(/Školenie/)).toBeTruthy();
+  });
+});
+
+describe("MonthTable: razenie z klienta a deň upravený v HR", () => {
+  const base = data.days[0]!;
+  const client = (over = {}) => ({ ...punch(-1, 7, false), client: true, clientAt: "AT", ...over });
+  const view = (punches: object[], day = {}) =>
+    ({ ...data, days: [{ ...base, ...day, punches }] }) as unknown as MonthData;
+  const button = () => screen.queryAllByRole("button", { name: /Požiadať o zneplatnenie/ });
+
+  it("žiadosť nesie čas, kód a smer; bez podpory servera alebo po schválení sa neponúkne", () => {
+    const onVoid = vi.fn();
+    const { rerender } = render(<MonthTable data={view([client()])} onVoid={onVoid} />);
+    button()[0]!.click();
+    expect(onVoid.mock.calls[0]![0].client).toEqual({ at: "AT", code: "WORK", direction: "IN" });
+    rerender(<MonthTable data={view([client({ clientAt: undefined })])} onVoid={onVoid} />);
+    expect(button()).toHaveLength(0);
+    rerender(<MonthTable data={view([client({ voidApproved: true })])} onVoid={onVoid} />);
+    expect(button()).toHaveLength(0);
+    expect(screen.getByText(/schválené, čaká na HR/)).toBeTruthy();
+  });
+
+  it("deň upravený v HR má označenie a neponúka žiadosti", () => {
+    const punches = [
+      { ...punch(-2, 8, false), hr: true, label: "Lekár" },
+      { ...punch(1, 9, false), waiting: true },
+    ];
+    render(<MonthTable data={view(punches, { hrEdited: true })} onVoid={vi.fn()} />);
+    expect(screen.getByTestId("hr-edited")).toBeTruthy();
+    expect(screen.getByText(/Lekár/)).toBeTruthy();
+    expect(screen.getByText(/HR ešte nezapočítalo/)).toBeTruthy();
+    expect(button()).toHaveLength(0);
   });
 });

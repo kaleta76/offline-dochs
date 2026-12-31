@@ -26,18 +26,19 @@ const taskText = (a: AbsenceToDecide) =>
 /** Neprítomnosti tímu, ktoré čakajú na vedúceho (migrácia 0039). Bez migrácie sa nič neukáže. O práve rozhoduje databáza. */
 export function AbsenceRequests({
   uid,
-  isAdmin,
+  withOwn,
   labelFor,
 }: {
   uid: string;
-  isAdmin: boolean;
+  /** Ukázať aj vlastné žiadosti: správca, alebo zástupca vedúceho, ktorý dochádzku neeviduje. */
+  withOwn: boolean;
   labelFor: (code: string, direction: string) => string;
 }) {
   const qc = useQueryClient();
   const list = useQuery({
-    queryKey: ["absences-to-decide", uid, isAdmin],
+    queryKey: ["absences-to-decide", uid, withOwn],
     queryFn: async () => {
-      const rows = await loadAbsencesToDecide(isAdmin ? null : uid);
+      const rows = await loadAbsencesToDecide(withOwn ? null : uid);
       const ids = [...new Set(rows.map((r) => r.userId))];
       const { data } = ids.length
         ? await supabase.from("profiles").select("id, sap_id").in("id", ids)

@@ -8,9 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 /**
  * Žiadosť o zneplatnenie razenia (napr. duplicitné razenie). Rozhodne vedúci alebo správca (Môj tím).
  * `open(target)` otvorí formulár s dôvodom, `panel` treba vykresliť nad tabuľkou mesiaca.
+ * Razenie z klienta v Accesse zneplatní až HR; žiadosť potrebuje zamestnanca (`userId`), lebo razenie v aplikácii nemá číslo.
  * Používa sa v Môj mesiac (zamestnanec) aj vo výkaze zamestnanca (vedúci, správca).
  */
-export function useVoidRequest(): { open: (t: VoidTarget) => void; panel: ReactNode } {
+export function useVoidRequest(userId?: string): { open: (t: VoidTarget) => void; panel: ReactNode } {
   const qc = useQueryClient();
   const [target, setTarget] = useState<VoidTarget | null>(null);
   const [reason, setReason] = useState("");
@@ -18,16 +19,30 @@ export function useVoidRequest(): { open: (t: VoidTarget) => void; panel: ReactN
   const request = useMutation({
     mutationFn: async () => {
       if (!target) throw new Error("Vyberte razenie.");
-      const { error } = await supabase.rpc("request_punch_void", {
-        _punch_id: target.id,
-        _reason: reason.trim(),
-      });
+      if (target.client && !userId) throw new Error("Vyberte razenie.");
+      const { error } = target.client
+        ? await supabase.rpc(
+            "request_client_punch_void" as never,
+            {
+              _user: userId,
+              _at: target.client.at,
+              _code: target.client.code,
+              _direction: target.client.direction,
+              _reason: reason.trim(),
+            } as never,
+          )
+        : await supabase.rpc("request_punch_void", {
+            _punch_id: target.id,
+            _reason: reason.trim(),
+          });
       if (error) throw error;
     },
     onSuccess: () => {
       setMsg({
         ok: true,
-        text: "Žiadosť o zneplatnenie bola odoslaná vedúcemu. Razenie sa počíta, kým ju neschváli.",
+        text: target?.client
+          ? "Žiadosť o zneplatnenie bola odoslaná vedúcemu. Razenie sa počíta, kým ho po schválení nezruší HR."
+          : "Žiadosť o zneplatnenie bola odoslaná vedúcemu. Razenie sa počíta, kým ju neschváli.",
       });
       setTarget(null);
       setReason("");

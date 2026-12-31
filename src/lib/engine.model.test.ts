@@ -269,6 +269,35 @@ describe("spôsob výpočtu prerušenia", () => {
     expect(r.byCode["DOCTOR"]).toBe(60);
     expect(r.byCode["ERRAND"]).toBeUndefined();
   });
+  it("príchod a nadčas v tej istej minúte vyjdú rovnako v oboch poradiach, ak predtým nebol v práci", () => {
+    const s: EngineSettings = {
+      ...M,
+      interruptions: new Map<string, InterruptionProps>([
+        ...DEFAULT_INTERRUPTIONS,
+        ["PRER3", { number: 3, calc: "COUNTED" }],
+      ]),
+    };
+    const OVER = (hm: string) => p("PRER3", "OUT", hm);
+    const run = (ps: PunchLike[], isWorkday = false) =>
+      computeDay(day(ps, { isWorkday, overtimeOrder: true }), s);
+    const good = run([IN("05:00"), OVER("05:00"), OUT("13:00")]);
+    expect(good).toMatchObject({ workMin: 0, overtimeMin: 480, open: false, anomalies: [] });
+    expect(run([OVER("05:00"), IN("05:00"), OUT("13:00")])).toEqual(good);
+    // aj druhý príchod dňa po odchode
+    const again = [IN("07:00"), OUT("15:00")];
+    expect(run([...again, OVER("17:00"), IN("17:00"), OUT("19:00")], true)).toEqual(
+      run([...again, IN("17:00"), OVER("17:00"), OUT("19:00")], true),
+    );
+    const doctor = [IN("07:00"), p("DOCTOR", "OUT", "10:00")];
+    expect(run([...doctor, OVER("17:00"), IN("17:00"), OUT("19:00")], true)).toEqual(
+      run([...doctor, IN("17:00"), OVER("17:00"), OUT("19:00")], true),
+    );
+    // kto už v práci je, príchodom v tej istej minúte nadčas ruší (preklep), a neskorší príchod ho končí ako doteraz
+    expect(run([IN("07:00"), OVER("15:00"), IN("15:00"), OUT("18:00")], true).overtimeMin).toBe(0);
+    expect(run([OVER("05:00"), IN("05:01"), OUT("13:00")]).overtimeMin).toBe(1);
+    // iné prerušenie sa nemení
+    expect(run([p("DOCTOR", "OUT", "08:00"), IN("08:00"), OUT("16:00")], true).workMin).toBe(450);
+  });
   it("dve prerušenia v tej istej minúte sa nepočítajú dvakrát", () => {
     const r = computeDay(
       day([
@@ -409,6 +438,23 @@ describe("duplicity a poradie razení", () => {
     const r = computeDay(day([IN("07:00"), IN("07:05"), OUT("15:30")]), M);
     expect(r.anomalies).toContain("DOUBLE_ARRIVAL");
     expect(r.workMin).toBe(510 - 30);
+  });
+  it("druhý príchod po návrate z obeda nezmaže odpracovaný čas a deň ho hlási (nález D1)", () => {
+    const rano = [IN("07:00"), OUT("11:30"), IN("12:00")];
+    const S = { ...M, duplicateWindowMin: 10 };
+    const spravne = computeDay(day([...rano, OUT("15:30")]), S);
+    const neskoro = computeDay(day([...rano, IN("13:00"), OUT("15:30")]), S);
+    expect(neskoro.workMin).toBe(spravne.workMin);
+    expect(neskoro.anomalies).toContain("DOUBLE_ARRIVAL");
+    const hned = computeDay(day([...rano, IN("12:08"), OUT("15:30")]), S);
+    expect(hned.workMin).toBe(spravne.workMin);
+    expect(hned.anomalies).toContain("DUPLICATE");
+  });
+  it("to isté po návrate od lekára", () => {
+    const rano = [IN("07:00"), p("DOCTOR", "OUT", "09:00"), IN("10:00")];
+    const r = computeDay(day([...rano, IN("10:45"), OUT("15:30")]), M);
+    expect(r.workMin).toBe(computeDay(day([...rano, OUT("15:30")]), M).workMin);
+    expect(r.anomalies).toContain("DOUBLE_ARRIVAL");
   });
   it("razenia v nezoradenom poradí sa zoradia podľa času", () => {
     const r = computeDay(day([OUT("15:30"), IN("07:00")]), M);

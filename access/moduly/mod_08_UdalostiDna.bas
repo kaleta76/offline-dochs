@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.9.0
+'@Verzia 1.10.0
 Option Compare Database
 Option Explicit
 
@@ -33,6 +33,7 @@ Option Explicit
 ' - UplatniZaokruhlenie(r)               : Zaokrúhli prvý razený príchod a posledný razený odchod dňa (ak je zapnuté).
 ' - ZaokruhliCas(cas, krok, smer)        : Zaokrúhli minúty od polnoci na násobok kroku (nahor / nadol / najbližší).
 ' - NastavNadcasDna(...)                 : Platí v počítaný deň (alebo deň predtým) príkaz na nadčas? Po výpočte vrátiť False.
+' - NariadenyNadcasDna(r)                : Minúty nariadeného nadčasu v intervaloch dňa (podľa NastavNadcasDna).
 ' - NacitajKontextMesiaca(...)           : Typ dňa a fond pre každý deň mesiaca.
 ' - NastaveniaZamestnanca(...)           : Priradený fond/šablóna/kalendár platný pre mesiac.
 ' - FondZamestnanca(...)                 : Priemerný denný fond zamestnanca v mesiaci (vrátane úväzku).
@@ -825,6 +826,16 @@ Public Sub NastavNadcasDna(ByVal bPrikaz As Boolean, ByVal bPredosly As Boolean,
     mNadcasPredosly = bPredosly
     mNadcasObed = (bPrikaz And bObed)
 End Sub
+
+' Minúty nariadeného nadčasu dňa; bez príkazu 0, vtedy sa čas nadčasu počíta ako práca.
+Public Function NariadenyNadcasDna(ByRef r As TVysledokDna) As Long
+    Dim i As Long
+    For i = 1 To r.nIv
+        If r.Iv(i).Cislo = CISLO_NADCAS And r.Iv(i).Kon > r.Iv(i).Zac Then
+            If mNadcasPrikaz Or (mNadcasPredosly And r.Iv(i).Zac = 0) Then NariadenyNadcasDna = NariadenyNadcasDna + r.Iv(i).Kon - r.Iv(i).Zac
+        End If
+    Next i
+End Function
 
 '-------------------------------------------------------------------------------
 ' Započítané trvanie intervalu: práca sa oreže oknom práce; celodenná prekážka sa započíta ako denný fond.

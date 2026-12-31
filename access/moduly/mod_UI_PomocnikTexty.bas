@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.14
+'@Verzia 1.6.15
 Option Compare Database
 Option Explicit
 
@@ -227,7 +227,7 @@ Private Sub SeedKontrola()
     Riadok "KROK", "Analyzovať mesiac", "Tlačidlo ANALYZOVAŤ MESIAC prejde dni mesiaca a vytvorí zoznam opráv. Môžete ho spustiť opakovane: ak sa doplní skutočné razenie, nepotrebná oprava sa označí ako zastaraná."
     Riadok "KROK", "Schváliť alebo zamietnuť", "Označte opravu v zozname a použite Schváliť vybranú alebo Zamietnuť vybranú, prípadne Schváliť všetky. Tlačidlo Vrátiť na návrh rozhodnutie zruší. Vo výkaze sa prejaví až po prepočte mesiaca alebo tlači výkazu (karta 6). Kde sa odchod odhadnúť nedá (príchod po konci okna práce, voľný deň), nenavrhne sa nič a deň je v zozname na ručné posúdenie. Filter Zobraziť opravy prepína zoznam podľa stavu."
     Riadok "MOZNOST", "Konsolidácia obdobia", "Tlačidlo SPUSTIŤ KONSOLIDÁCIU OBDOBIA spustí dátovú hygienu a kontrolu razení podľa pravidiel anomálií. Použite ho po importe a po väčších zmenách dát."
-    Riadok "KROK", "Na ručné posúdenie", "Dolný zoznam ukazuje dni, ktoré sa automaticky opraviť nedajú (napríklad odchod bez príchodu). Opravte ich ručne v karte 4 Editor dochádzky."
+    Riadok "KROK", "Na ručné posúdenie", "Dolný zoznam ukazuje dni, ktoré sa automaticky opraviť nedajú (napríklad odchod bez príchodu alebo pracovný deň bez razenia a bez neprítomnosti). Opravte ich ručne v karte 4 Editor dochádzky."
     Riadok "MOZNOST", "Upozornenia z pravidiel prerušení", "Riadky so značkou (!) sú upozornenia z pravidiel prerušení: napríklad obed mimo povoleného času alebo pred odpracovaním minimálneho času. Výpočet sa nemení; upozornenie je len na posúdenie. Pravidlá nastavíte na karte 2 (Pravidlá prerušení...) alebo 5."
     Riadok "TIP", "Opravy sa dajú vrátiť", "Zamietnutím opravy sa výkaz vráti do pôvodného stavu. Dni, ktoré ste už upravili ručne v editore, auto-oprava preskakuje."
     Riadok "DALEJ", "Čo potom", "Zvyšné dni opravte v karte 4 Editor dochádzky, alebo pokračujte výpočtom na karte 6."
@@ -245,6 +245,8 @@ Private Sub SeedEditor()
     Riadok "KROK", "Prečítať výsledky", "Vľavo sú súčty mesiaca (fond, odpracované, sviatky, nadčas, stav) a rozpis prerušení. V tabuľke dní značka ! znamená nezrovnalosť v razeniach a upr. ručne upravený deň."
     Riadok "KROK", "Upraviť deň", "Dvojklik na deň alebo tlačidlo Upraviť deň (prerušenia) otvorí okno dňa so zoznamom razení, upozorneniami a vypočítanými intervalmi."
     Riadok "MOZNOST", "V okne dňa", "Pridať razenie (kód a čas), Opraviť označené, Zrušiť označené, Stav platnosti (platné alebo neplatné) a Pridať prerušenie (pár od {-} do). Pri oprave najprv označte riadok v zozname."
+    Riadok "MOZNOST", "Koniec podľa fondu", "Ak pri prerušení necháte pole do prázdne, program doplní koniec tak, aby sa naplnil denný fond. Hodí sa pri skrátenom dni, keď zamestnanec dal iba Odchod."
+    Riadok "MOZNOST", "Dovolenka alebo PN na viac dní", "Otvorte prvý deň, vyberte prerušenie, zadajte od a do poľa Až do dňa posledný deň. Program zapíše len pracovné dni bez razení, ostatné vypíše. Zrušiť sa dá po dňoch tlačidlom Pôvodný deň."
     Riadok "TIP", "Klávesy v okne dňa", "Stlačením Alt sa zvýraznia písmená skratiek: Alt+písmeno stlačí príslušné tlačidlo. Klávesom Esc zavriete okno dňa."
     Riadok "MOZNOST", "Pôvodný deň a prepočet", "Pôvodný deň vráti razenia dňa do stavu pred vašimi úpravami (snímka sa uloží pri prvej úprave). Prepočítať znova vypočíta deň a mesiac."
     Riadok "MOZNOST", "Tlač zostavy", "Tlačidlo Tlač zostavy zobrazí mesačnú zostavu Záznam o dochádzke vrátane vašich ručných úprav."

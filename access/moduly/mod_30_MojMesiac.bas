@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_30_MojMesiac"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -262,7 +262,7 @@ Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, By
             If bPoleA Then strAn = CStr(Nz(rs!Anomalia, ""))
             If bPoleO Then bAuto = CBool(Nz(rs!AutoOprava, False))
             bPrazdny = (f > 0 And o = 0 And Len(raz(i)) = 0 And Len(usek(i)) = 0)
-            strP = PriznakyDna(strAn, mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, d), bAuto, bPrazdny)
+            strP = PriznakyDna(strAn, mod_05_UI_AttendanceEditor.Ed_JeDenRucneUpraveny(strOC, d), bAuto, bPrazdny)
             strT = usek(i)
             If Len(raz(i)) > 0 And (Len(strT) = 0 Or InStr(1, strP, "ODCHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "PRICHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "NAVRAT", vbBinaryCompare) > 0 Or _
                InStr(1, strP, "ZACIATOK", vbBinaryCompare) > 0 Or InStr(1, strP, "DVOJITY", vbBinaryCompare) > 0) Then strT = strT & IIf(Len(strT) > 0, " | ", "") & "razenia: " & raz(i)
@@ -345,7 +345,7 @@ Private Function Zverejni(ByVal strLen As String) As String
     Next o
     SysCmd acSysCmdClearStatus
     DoCmd.Hourglass False
-    Zverejni = "Môj mesiac v klientovi: zverejnený pre " & nOk & " zamestnancov." & vbCrLf
+    Zverejni = "Môj mesiac v klientovi: zverejnený, zamestnancov: " & nOk & "." & vbCrLf
     If nBez > 0 Then Zverejni = Zverejni & "Zatiaľ bez prehľadu: " & strBez & IIf(nBez > 5, " a ďalší (" & nBez & ")", "") & ". Sprístupní im ho správca servera (skript Nastav-Moj-Mesiac.ps1). Razenia to neovplyvňuje." & vbCrLf
     If nChyb > 0 Then Zverejni = Zverejni & "SKONTROLUJTE: " & nChyb & " prehľadov sa nepodarilo zapísať, skúsi sa to znova nabudúce." & vbCrLf
     Call mod_00_Common.ZapisLog("mod_30_MojMesiac.Zverejni", "INFO", "Prehľady: zapísané " & nOk & ", bez práv " & nBez & ", chyby " & nChyb)

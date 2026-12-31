@@ -40,7 +40,8 @@ export function serviceVisibility(input: {
 
 /**
  * Klávesová skratka na odkrytie karty Servis: Ctrl+Alt+S. Rozpoznáva sa podľa fyzického klávesu (`code`), nie podľa znaku, takže
- * nezávisí od rozloženia klávesnice (na slovenskej klávesnici je Ctrl+Alt rovnaké ako AltGr). Preto sa ignoruje v poliach na písanie,
+ * nezávisí od rozloženia klávesnice. Na slovenskej klávesnici je Ctrl+Alt rovnaké ako AltGr a AltGr+S píše znak: Chrome vo Windows
+ * vtedy namiesto ctrlKey a altKey hlási len stav AltGraph, preto platia obe podoby. Preto sa ignoruje v poliach na písanie,
  * kde by AltGr+S mohlo písať znak. Skratka nič nechráni (ochrana je v databáze): len ušetrí písanie `?servis=1` v nainštalovanej
  * aplikácii, kde nie je adresný riadok.
  */
@@ -52,6 +53,7 @@ export interface ShortcutEvent {
   repeat?: boolean;
   isComposing?: boolean;
   code: string;
+  getModifierState?: (key: string) => boolean;
   target?: EventTarget | null;
 }
 
@@ -65,8 +67,7 @@ const isTypingTarget = (target: EventTarget | null | undefined): boolean => {
 export function isServiceShortcut(event: ShortcutEvent): boolean {
   return (
     event.code === "KeyS" &&
-    event.ctrlKey &&
-    event.altKey &&
+    ((event.ctrlKey && event.altKey) || event.getModifierState?.("AltGraph") === true) &&
     !event.shiftKey &&
     !event.metaKey &&
     !event.repeat &&

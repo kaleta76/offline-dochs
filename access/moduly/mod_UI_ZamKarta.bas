@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_ZamKarta"
-'@Verzia 1.1.1
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -22,7 +22,7 @@ Option Explicit
 
 Private Const FRM_KARTA As String = "frmZamestnanec"
 Private Const FRM_PRIR As String = "frmZamPriradenie"
-Private Const VERZIA_KARTY As String = "1.2"
+Private Const VERZIA_KARTY As String = "1.3"
 Private Const VERZIA_PRIR As String = "1.1"
 Private Const KLUC_VER_KARTY As String = "ZamKartaFormVerzia"
 Private Const KLUC_VER_PRIR As String = "ZamPriradenieFormVerzia"
@@ -38,7 +38,7 @@ Private Sub VytvorKartu()
     Dim frm As Form, strTmp As String, ctl As Control, strDiag As String, strE As String
 
     Call mod_UI_Spolocne.DlgZmazFormular(FRM_KARTA)
-    Set frm = mod_UI_Spolocne.DlgNovyFormular("Karta zamestnanca", 9900, 7600, strTmp, "=Zk_PoZatvoreniUI()")
+    Set frm = mod_UI_Spolocne.DlgNovyFormular("Karta zamestnanca", 9900, 8020, strTmp, "=Zk_PoZatvoreniUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkTitul", 300, 100, 9300, 400, "Karta zamestnanca", 13, True, FARBA_NADPIS)
 
@@ -47,61 +47,68 @@ Private Sub VytvorKartu()
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 740, 1600, 300, "Číslo karty:")
     Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkKarta", 6550, 700, 1500)
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 1160, 1800, 300, "Titul:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkTitul", 2150, 1120, 1900)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 1160, 1600, 300, "Priezvisko:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkPriezvisko", 6550, 1120, 3000)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 1160, 1800, 300, "Pracuje od:")
+    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkPracujeOd", 2150, 1120, 1900)
+    ctl.ControlTipText = "Prvý deň v práci (napr. 4.1.2027). Dni pred ním sa do fondu nepočítajú. Prázdne = pracuje od začiatku evidencie."
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 1160, 1650, 300, "Prihlasovacie meno:")
+    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkLogin", 6550, 1120, 3000)
+    ctl.ControlTipText = "Účet vo Windows, bez neho sa razenia z klienta neprevezmú. Kým ho zamestnanec nemá, nechajte prázdne."
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 1580, 1800, 300, "Meno:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkMeno", 2150, 1540, 2600)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 1580, 1600, 300, "Text na displeji:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkDisplej", 6550, 1540, 3000)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 1580, 1800, 300, "Titul:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkTitul", 2150, 1540, 1900)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 1580, 1600, 300, "Priezvisko:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkPriezvisko", 6550, 1540, 3000)
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2000, 1800, 300, "Organizácia:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkOrg", 2150, 1960, 2600)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 2000, 1600, 300, "Stredisko:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkStred", 6550, 1960, 3000)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2000, 1800, 300, "Meno:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkMeno", 2150, 1960, 2600)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 2000, 1600, 300, "Text na displeji:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkDisplej", 6550, 1960, 3000)
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2420, 1800, 300, "Úväzok (%):")
-    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkUvazok", 2150, 2380, 900)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2420, 1800, 300, "Organizácia:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkOrg", 2150, 2380, 2600)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 2420, 1600, 300, "Stredisko:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkStred", 6550, 2380, 3000)
+
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 2840, 1800, 300, "Úväzok (%):")
+    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkUvazok", 2150, 2800, 900)
     ctl.ControlTipText = "100 = plný úväzok, 50 = polovičný. Denný fond zamestnanca = denný fond x úväzok. Platí od mesiaca zvoleného v časti Nastavenia dochádzky (nemení sa spätne)."
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 3150, 2420, 3350, 300, "(50 = polovičný; platí od mesiaca nižšie)", 8, False, RGB(100, 100, 100))
-    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkZkBlok", 6550, 2420)
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 6900, 2410, 2600, 300, "Karta blokovaná")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 3150, 2840, 3350, 300, "(50 = polovičný; platí od mesiaca nižšie)", 8, False, RGB(100, 100, 100))
+    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkZkBlok", 6550, 2840)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 6900, 2830, 2600, 300, "Karta blokovaná")
 
-    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkZkVyradeny", 300, 2850, "=Zk_VyradenyZmenenyUI()")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 650, 2840, 4200, 300, "Vyradený (mimo výpočtov a zostáv)")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 2840, 1600, 300, "Vyradený od:")
-    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkVyradenyOd", 6550, 2800, 1500)
+    Call mod_UI_Spolocne.DlgZaskrtavatko(strTmp, "chkZkVyradeny", 300, 3270, "=Zk_VyradenyZmenenyUI()")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 650, 3260, 4200, 300, "Vyradený (mimo výpočtov a zostáv)")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 4900, 3260, 1600, 300, "Vyradený od:")
+    Set ctl = mod_UI_Spolocne.DlgPole(strTmp, "txtZkVyradenyOd", 6550, 3220, 1500)
     ctl.ControlTipText = "Dátum, od ktorého je zamestnanec vyradený (napr. 1.12.2026)"
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3260, 1800, 300, "Poznámka:")
-    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkPozn", 2150, 3220, 7400)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3680, 1800, 300, "Poznámka:")
+    Call mod_UI_Spolocne.DlgPole(strTmp, "txtZkPozn", 2150, 3640, 7400)
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 3800, 9300, 300, "Nastavenia dochádzky zamestnanca (platné od zvoleného mesiaca): fond, pravidlá, kalendár, úväzok", 10, True, FARBA_NADPIS)
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 4220, 9300, 300, "Nastavenia dochádzky zamestnanca (platné od zvoleného mesiaca): fond, pravidlá, kalendár, úväzok", 10, True, FARBA_NADPIS)
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 4220, 1800, 300, "Platné od mesiaca:")
-    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkMesiac", 2150, 4180, 2400, mod_UI_Spolocne.ZoznamMesiacovRowSource(), "=Zk_MesiacZmenenyUI()")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 4640, 1800, 300, "Pracovný fond:")
-    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkFond", 2150, 4600, 5000, "")
-    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkFond", 7300, 4590, 2250, "Upraviť fond...", "=Zk_FondUI()")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5060, 1800, 300, "Šablóna prerušení:")
-    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkSablona", 2150, 5020, 5000, "")
-    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkPravidla", 7300, 5010, 2250, "Upraviť pravidlá...", "=Zk_PravidlaUI()")
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5480, 1800, 300, "Kalendár:")
-    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkKalendar", 2150, 5440, 5000, "")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 4640, 1800, 300, "Platné od mesiaca:")
+    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkMesiac", 2150, 4600, 2400, mod_UI_Spolocne.ZoznamMesiacovRowSource(), "=Zk_MesiacZmenenyUI()")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5060, 1800, 300, "Pracovný fond:")
+    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkFond", 2150, 5020, 5000, "")
+    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkFond", 7300, 5010, 2250, "Upraviť fond...", "=Zk_FondUI()")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5480, 1800, 300, "Šablóna prerušení:")
+    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkSablona", 2150, 5440, 5000, "")
+    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkPravidla", 7300, 5430, 2250, "Upraviť pravidlá...", "=Zk_PravidlaUI()")
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5900, 1800, 300, "Kalendár:")
+    Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkKalendar", 2150, 5860, 5000, "")
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5900, 9300, 620, _
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 6320, 9300, 620, _
         "Nastavenia (fond, pravidlá, kalendár aj úväzok) platia od zvoleného mesiaca až do ďalšej zmeny - nekopírujú sa po mesiacoch; " & _
         "staršie mesiace ostanú podľa predošlého nastavenia a mesiac uzavretý po podpise zostavy sa nezmení. Fond a pravidlá sú spoločné " & _
         "pre všetkých, ktorí ich majú priradené - pre vlastný fond alebo pravidlá len tohto zamestnanca použite Vlastný fond a pravidlá.", 8, False, RGB(90, 90, 90))
 
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkUloz", 300, 6650, 1800, "&Uložiť", "=Zk_UlozUI()", True)
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkUloz", 300, 7070, 1800, "&Uložiť", "=Zk_UlozUI()", True)
     ctl.Default = True
-    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkVlastne", 2250, 6650, 3400, "&Vlastný fond a pravidlá...", "=Zk_VlastneUI()")
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkZavri", 7750, 6650, 1800, "&Zavrieť", "=Zk_ZavriUI()")
+    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkVlastne", 2250, 7070, 3400, "&Vlastný fond a pravidlá...", "=Zk_VlastneUI()")
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkZavri", 7750, 7070, 1800, "&Zavrieť", "=Zk_ZavriUI()")
     ctl.Cancel = True
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkStav", 300, 7150, 9300, 300, "", 9, False, RGB(0, 100, 0))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkStav", 300, 7570, 9300, 300, "", 9, False, RGB(0, 100, 0))
 
     strDiag = mod_UI_Spolocne.DlgUlozFormular(frm, strTmp, FRM_KARTA)
     Call mod_00_Common.SetNastavenie(KLUC_VER_KARTY, VERZIA_KARTY, "Verzia okna karty zamestnanca (frmZamestnanec)")
@@ -163,6 +170,7 @@ Private Sub NaplnKartu(ByVal frm As Form, ByVal strOC As String, ByVal bNovy As 
         frm!txtZkTitul = Null: frm!txtZkPriezvisko = Null: frm!txtZkMeno = Null: frm!txtZkDisplej = Null
         frm!txtZkOrg = Null: frm!txtZkStred = Null: frm!txtZkPozn = Null
         frm!txtZkUvazok = 100
+        frm!txtZkPracujeOd = Format$(Date, "d.m.yyyy"): frm!txtZkLogin = Null
         frm!chkZkBlok = False: frm!chkZkVyradeny = False: frm!txtZkVyradenyOd = Null
         frm!btnZkVlastne.Enabled = False
     Else
@@ -183,6 +191,9 @@ Private Sub NaplnKartu(ByVal frm As Form, ByVal strOC As String, ByVal bNovy As 
         frm!txtZkOrg = PoleText(rs, "Organizacia")
         frm!txtZkStred = PoleText(rs, "StrediskoNazov")
         frm!txtZkPozn = PoleText(rs, "Poznamka")
+        frm!txtZkLogin = PoleText(rs, "LoginAD")
+        frm!txtZkPracujeOd = PoleText(rs, "PracujeOd")
+        If IsDate(frm!txtZkPracujeOd) Then frm!txtZkPracujeOd = Format$(CDate(frm!txtZkPracujeOd), "d.m.yyyy")
         v = 100
         On Error Resume Next
         If Not IsNull(rs.Fields("UvazokPercent").Value) Then v = rs.Fields("UvazokPercent").Value
@@ -195,6 +206,7 @@ Private Sub NaplnKartu(ByVal frm As Form, ByVal strOC As String, ByVal bNovy As 
         frm!btnZkVlastne.Enabled = True
         rs.Close
     End If
+    frm!txtZkPracujeOd.Tag = IIf(bNovy, "", CStr(Nz(frm!txtZkPracujeOd.Value, "")))
     frm!lblZkStav.Caption = ""
 
     Call mod_UI_Tab_Zamestnanci.Zam_ZvolenyMesiac(lRok, lMes)
@@ -264,7 +276,7 @@ Public Function Zk_UlozUI() As Boolean
     Dim frm As Form, d As Object, strErr As String, bNovy As Boolean, strOC As String, lRok As Long, lMes As Long
     Dim iOvRok As Integer, iOvMes As Integer, f As Long, p As Long, k As Long, y As Long
     Dim nf As Long, np As Long, nk As Long, bMa As Boolean, strInfo As String, ym As Long
-    Dim lUvNovy As Long, lUvStary As Long, bZmenaPrir As Boolean
+    Dim lUvNovy As Long, lUvStary As Long, bZmenaPrir As Boolean, v As Variant
 
     If Not mod_00_Common.FormIsOpen(FRM_KARTA) Then Exit Function
     Set frm = Forms(FRM_KARTA)
@@ -290,6 +302,16 @@ Public Function Zk_UlozUI() As Boolean
     d("VyradenyOd") = Trim$(CStr(Nz(frm!txtZkVyradenyOd.Value, "")))
     d("Uvazok") = frm!txtZkUvazok.Value
     d("Poznamka") = frm!txtZkPozn.Value
+    d("Login") = Trim$(CStr(Nz(frm!txtZkLogin.Value, "")))
+    d("PracujeOd") = Trim$(CStr(Nz(frm!txtZkPracujeOd.Value, "")))
+
+    If Len(d("PracujeOd")) > 0 And Not IsDate(d("PracujeOd")) Then
+        MsgBox "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.", vbExclamation, "Zamestnanci"
+        Exit Function
+    End If
+    If bNovy And Len(d("PracujeOd")) = 0 Then
+        If MsgBox("Bez dňa nástupu sa fond počíta za celý mesiac. Uložiť aj tak?", vbQuestion + vbYesNo + vbDefaultButton2, "Zamestnanci") <> vbYes Then Exit Function
+    End If
 
     If Not IsNull(frm!txtZkUvazok.Value) Then
         If Not IsNumeric(frm!txtZkUvazok.Value) Then
@@ -300,6 +322,16 @@ Public Function Zk_UlozUI() As Boolean
     If CBool(d("Vyradeny")) And Not IsDate(d("VyradenyOd")) Then
         MsgBox "Pri vyradení zadajte dátum v tvare 1.12.2026.", vbExclamation, "Zamestnanci"
         Exit Function
+    End If
+    ' razenia spred nástupu by z výpočtu otvorených mesiacov zmizli: preklep v dátume sa musí ukázať hneď
+    If Len(d("PracujeOd")) > 0 Then
+        If CStr(Nz(frm!txtZkPracujeOd.Tag, "")) <> d("PracujeOd") Then
+            v = DMax("Datum", "DochadzkaImport", "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum < " & mod_00_Common.SqlDatum(CDate(d("PracujeOd"))))
+            If Not IsNull(v) Then
+                If MsgBox("Zamestnanec má razenia aj pred dňom nástupu " & d("PracujeOd") & ", posledné " & Format$(v, "d.m.yyyy") & "." & vbCrLf & vbCrLf & _
+                          "Je to v poriadku len pri opätovnom nástupe. Uložiť?", vbExclamation + vbYesNo + vbDefaultButton2, "Zamestnanci") <> vbYes Then Exit Function
+            End If
+        End If
     End If
     If nf <= 0 Or np <= 0 Or nk <= 0 Then
         MsgBox "Vyberte pracovný fond, šablónu prerušení aj kalendár.", vbExclamation, "Zamestnanci"
@@ -352,11 +384,16 @@ Public Function Zk_UlozUI() As Boolean
         End If
     End If
 
+    If Len(d("Login")) = 0 And Len(mod_00_Common.GetNastavenie("KlientPriecinok", "")) > 0 Then strInfo = strInfo & " Chýba prihlasovacie meno, doplňte ho pred prvým razením."
+    If Len(d("PracujeOd")) > 0 Then
+        If mod_18_Uzavierka.JeUzavrety(strOC, Year(CDate(d("PracujeOd"))), Month(CDate(d("PracujeOd")))) Then strInfo = strInfo & " Mesiac nástupu je uzavretý, jeho fond sa nezmení."
+    End If
     Call mod_UI_Pomocnik.OznacCinnost("ZAMESTNANCI")
     Call mod_UI_Spolocne.TVSet("ZK_Novy", 0)
     frm!txtZkOC.Locked = True
     frm!lblZkTitul.Caption = "Karta zamestnanca " & strOC
     frm!btnZkVlastne.Enabled = True
+    frm!txtZkPracujeOd.Tag = d("PracujeOd")
     frm!lblZkStav.Caption = "Uložené." & strInfo
     Call mod_UI_Tab_Zamestnanci.Zam_ObnovUI
     Zk_UlozUI = True

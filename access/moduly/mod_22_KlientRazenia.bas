@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.3.0
+'@Verzia 1.4.0
 Option Compare Database
 Option Explicit
 
@@ -49,6 +49,7 @@ Option Explicit
 ' - UkazVlastnika(cesta)                     : Pomôcka: ako Windows ukazuje vlastníka súboru (na zistenie, či sedí s prihlasovacím menom).
 '===============================================================================
 
+Private Const CAKA_NA_HR As String = "ČAKÁ NA HR: "
 Private Const CISLO_NADCASU As Long = 3          ' prerušenie Nadčas v číselníku
 Private Const MAX_BAJTOV As Long = 2048
 Private Const NEDOKONCENY_SEK As Long = 300
@@ -586,6 +587,18 @@ Private Function KontrolaUctu(ByVal strLogin As String, ByVal strOsc As String) 
     KontrolaUctu = strVysl
 End Function
 
+' Čo treba doplniť, aby sa razenie dalo prevziať, alebo "". Účet, ktorý patrí niekomu inému, sa neposudzuje tu (KontrolaUctu ho odmietne).
+Private Function CakaNaEvidenciu(ByVal strLogin As String, ByVal strOsc As String) As String
+    Dim v As Variant
+    If DCount("*", "Zamestnanci", "LoginAD = " & mod_00_Common.SqlText(strLogin)) > 0 Then Exit Function
+    If DCount("*", "Zamestnanci", "OsobneCislo = " & mod_00_Common.SqlText(strOsc)) = 0 Then
+        CakaNaEvidenciu = strOsc & " nie je v zozname zamestnancov (karta 2, Nový zamestnanec), účet " & strLogin
+        Exit Function
+    End If
+    v = DLookup("LoginAD", "Zamestnanci", "OsobneCislo = " & mod_00_Common.SqlText(strOsc))
+    If Len(Trim$(CStr(Nz(v, "")))) = 0 Then CakaNaEvidenciu = strOsc & " nemá prihlasovacie meno (karta 2, Karta zamestnanca), razil účet " & strLogin
+End Function
+
 ' Zamestnanec vyradený ku dňu razenia (VyradenyOd = prvý deň, keď už nepracuje; prázdne = vyradený vždy). Vráti dôvod alebo "".
 Private Function KontrolaVyradenia(ByVal strOsc As String, ByVal dCas As Date) As String
     If Not mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "Vyradeny") Then Exit Function
@@ -655,6 +668,16 @@ Private Sub PripravSubor(ByRef r As TKlient, ByVal strPrijem As String, ByVal st
         r.Stav = "ODMIETNUTE"
         r.Poznamka = Left$("VYRADENÝ: " & strChyba, 255)
         Exit Sub
+    End If
+
+    ' HR ešte nedokončila evidenciu nového zamestnanca: razenie počká v priečinku prijem, neodmietne sa
+    If mUcty = "PRISNE" Then
+        strChyba = CakaNaEvidenciu(r.LoginWin, r.Osc)
+        If Len(strChyba) > 0 Then
+            r.Stav = "CAKA"
+            r.Poznamka = Left$(CAKA_NA_HR & strChyba, 255)
+            Exit Sub
+        End If
     End If
 
     If mUcty <> "VYPNUTE" Then
@@ -770,7 +793,7 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
     Dim r() As TKlient
     Dim cOs() As String, cKod() As String, cSmer() As String, cLok() As Date, cUtc() As String, cIx() As Long, kodR() As Long, chyb() As String
     Dim nC As Long, nNeov As Long, nOdm As Long, nCaka As Long, nNedok As Long, nDup As Long, nPrijato As Long, nSpracChyb As Long
-    Dim lID As Long, nBezPresunu As Long, nVlastnikNezist As Long, kolko As Long
+    Dim lID As Long, nBezPresunu As Long, nVlastnikNezist As Long, kolko As Long, nCakaHR As Long, strCakaHR As String
 
     Pis rep, "Príjem razení z klientov: " & Format$(Now, "yyyy\-mm\-dd hh:nn:ss") & IIf(bNanecisto, "   [NANEČISTO - nič sa nezapíše ani nepresunie]", "")
     strZaklad = ZakladPriecinok()
@@ -881,7 +904,7 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
                     If Not PresunSubor(r(i).Cesta, strZaklad & "\spracovane\duplicity", "") Then nBezPresunu = nBezPresunu + 1
                 End If
             Case "CAKA"
-                nCaka = nCaka + 1
+                If Left$(r(i).Poznamka, Len(CAKA_NA_HR)) = CAKA_NA_HR Then nCakaHR = nCakaHR + 1 Else nCaka = nCaka + 1
                 If Not bNanecisto Then
                     If DCount("*", "KlientRazenia", "Subor = " & mod_00_Common.SqlText(Left$(r(i).Subor, 120))) = 0 Then Call ZapisKlientRazenia(db, r(i), "CAKA")
                 End If
@@ -894,7 +917,18 @@ Public Function PrijmiKlientskeRazenia(Optional ByVal bNanecisto As Boolean = Fa
     If Not bNanecisto Then Call ZapisCasPrijmu
 
     Pis rep, "Výsledok: prijatých " & nPrijato & " (z toho neoverených " & nNeov & "), odmietnutých " & nOdm & ", čakajú na ďalší deň " & nCaka & _
-             ", nedopísaných " & nNedok & ", duplicít " & nDup & IIf(nSpracChyb > 0, ", chýb zápisu " & nSpracChyb, "")
+             IIf(nCakaHR > 0, ", čakajú na HR " & nCakaHR, "") & ", nedopísaných " & nNedok & ", duplicít " & nDup & IIf(nSpracChyb > 0, ", chýb zápisu " & nSpracChyb, "")
+    If nCakaHR > 0 Then
+        Pis rep, "ČAKAJÚ NA HR (súbory ostali v priečinku prijem, po doplnení sa prevezmú samy; overte, že účet patrí tomuto zamestnancovi):"
+        For i = 0 To nSub - 1
+            If r(i).Stav = "CAKA" And Left$(r(i).Poznamka, Len(CAKA_NA_HR)) = CAKA_NA_HR Then
+                If InStr(1, strCakaHR, r(i).Poznamka & vbLf, vbBinaryCompare) = 0 Then
+                    strCakaHR = strCakaHR & r(i).Poznamka & vbLf
+                    Pis rep, "  " & Mid$(r(i).Poznamka, Len(CAKA_NA_HR) + 1)
+                End If
+            End If
+        Next i
+    End If
     If nBezPresunu > 0 Then Pis rep, "UPOZORNENIE: " & nBezPresunu & " súborov sa nepodarilo presunúť (práva na priečinky spracovane a chybne?). Pri ďalšom behu sa rozpoznajú ako duplicity."
     If nVlastnikNezist > 0 Then Pis rep, "UPOZORNENIE: vlastníka sa nepodarilo zistiť pri " & nVlastnikNezist & " súboroch (pozri UkazVlastnika). Ak sa to opakuje, nastavte KlientKontrolaVlastnika = VYPNUTE."
     If nNeov > 0 Then

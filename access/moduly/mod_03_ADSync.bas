@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_03_ADSync"
-'@Verzia 2.6.0
+'@Verzia 2.6.1
 Option Compare Database
 Option Explicit
 
@@ -381,6 +381,7 @@ Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False,
     strRep = "Účtov v AD: " & nAD & vbCrLf & "Aktualizovaných zamestnancov: " & nNajdenych & vbCrLf & _
              "Nenájdených v AD (označení neaktívni): " & nNenajdenych
     If bPridatNovych Then strRep = strRep & vbCrLf & "Pridaných nových zamestnancov: " & nNovych
+    If nNovych > 0 Then strRep = strRep & vbCrLf & "Kto nastúpil počas mesiaca, tomu na karte zamestnanca (karta 2) doplňte Pracuje od."
     If Len(strDup) > 0 Then strRep = strRep & vbCrLf & "Upozornenie - osobné číslo je v AD viackrát: " & Left$(strDup, Len(strDup) - 2)
     If dicOC.Count = 0 Then strRep = strRep & vbCrLf & "Upozornenie: v AD sa nenašlo žiadne osobné číslo v atribúte '" & _
                                       mod_00_Common.GetNastavenie("ADAtributOC", "employeeID") & "'."

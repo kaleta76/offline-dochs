@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.5.0
+'@Verzia 1.6.0
 Option Compare Database
 Option Explicit
 
@@ -77,13 +77,24 @@ Private Function PrijmiVsetko(ByVal strPriecinok As String, ByVal strSubory As S
             If strStav <> "POTVRDENIA" Then bPotv = True
         ElseIf strStav = "NEPOUZITA" Then
             ' poškodený súbor sa už nikdy neprijme; pri chýbajúcom kľúči alebo zamknutom súbore ostáva na mieste
-            If mod_28_Davky.DovodPrijmu() = "UNUSABLE" Then Call OdlozSubor(strPriecinok, CStr(v))
+            If mod_28_Davky.DovodPrijmu() = "UNUSABLE" Then
+                Call OdlozSubor(strPriecinok, CStr(v))
+            ElseIf mod_28_Davky.DovodPrijmu() = "INY_KLUC" Then
+                If ChceOdlozit(CStr(v)) Then Call OdlozSubor(strPriecinok, CStr(v))
+            End If
         Else
             ' človek nechal rozhodnutie na neskôr
             Exit For
         End If
     Next v
     PrijmiVsetko = bPotv
+End Function
+
+' Dávka pre iný kľúč sa tu neotvorí nikdy, správca musí stiahnuť novú. Bez odloženia by sa na ňu Access pýtal pri každom otvorení.
+Private Function ChceOdlozit(ByVal strMeno As String) As Boolean
+    ChceOdlozit = (MsgBox("Súbor " & strMeno & " je zašifrovaný pre iný kľúč, tu sa otvoriť nedá." & vbCrLf & vbCrLf & "Správca má v aplikácii pridať váš kľúč a stiahnuť novú dávku. Údaje sa tým nestratia." & vbCrLf & vbCrLf & _
+                          "Odložiť tento súbor, aby sa naň Access už nepýtal?", vbQuestion + vbYesNo, NADPIS) = vbYes)
+    If ChceOdlozit Then mSuhrn = mSuhrn & "Súbor pre iný kľúč je odložený v priečinku nepouzite." & vbCrLf
 End Function
 
 ' Potvrdenie nesie aj každá dávka; samostatný súbor treba, len keď žiadna neodíde
@@ -153,15 +164,92 @@ Private Function PonukniUI(ByVal bAjNepotvrdene As Boolean, Optional ByRef bCaka
 End Function
 
 Private Sub UkazSuhrn(ByVal strUvod As String)
+    Dim strCely As String
     If Len(mSuhrn) = 0 Then Exit Sub
-    MsgBox strUvod & vbCrLf & vbCrLf & IIf(Len(mSuhrn) > 850, Left$(mSuhrn, 850) & "..." & vbCrLf & "Zvyšok je v súbore davka_report.txt vedľa databázy.", mSuhrn), _
+    mSuhrn = ZoradSuhrn(mSuhrn)
+    ' celý súhrn je aj v súbore, okno ho pri dlhom texte skráti
+    strCely = strUvod & vbCrLf & mSuhrn & IIf(Len(mReport) > 0, vbCrLf & String$(60, "=") & vbCrLf & mReport, "")
+    Call mod_00_Common.UlozUTF8Sustor(CurrentProject.Path & "\davka_report.txt", strCely)
+    mReport = ""
+    MsgBox strUvod & vbCrLf & vbCrLf & SkratSuhrn(mSuhrn, 850), _
            IIf(InStr(1, mSuhrn, "SKONTROLUJTE", vbBinaryCompare) > 0 Or InStr(1, mSuhrn, "POZOR", vbBinaryCompare) > 0, vbExclamation, vbInformation), NADPIS
     mSuhrn = ""
 End Sub
 
+' Najprv to, čo má HR urobiť, potom upozornenia a nakoniec ostatné. Riadky odsadené medzerou patria k riadku nad nimi.
+Private Function ZoradSuhrn(ByVal strS As String) As String
+    Dim v As Variant, r As String, lK As Long, s(1 To 4) As String
+    lK = 4
+    For Each v In Split(strS, vbCrLf)
+        r = CStr(v)
+        If Len(r) > 0 Then
+            If Left$(r, 1) <> " " Then
+                If Left$(r, 12) = "Prepočítajte" Or Left$(r, 14) = "Pre aplikáciu:" Then
+                    lK = 1
+                ElseIf Left$(r, 6) = "POZOR:" Or Left$(r, 10) = "ČAKAJÚ NA " Then
+                    lK = 2
+                ElseIf Left$(r, 12) = "SKONTROLUJTE" Then
+                    lK = 3
+                Else
+                    lK = 4
+                End If
+            End If
+            ' rovnaký pokyn z viacerých dávok stačí raz
+            If lK > 1 Or InStr(1, s(1), r & vbCrLf, vbBinaryCompare) = 0 Then s(lK) = s(lK) & r & vbCrLf
+        End If
+    Next v
+    ZoradSuhrn = s(1) & s(2) & s(3) & s(4)
+End Function
+
+' Skráti text na celé riadky
+Private Function SkratSuhrn(ByVal strS As String, ByVal lMax As Long) As String
+    Dim l As Long
+    SkratSuhrn = strS
+    If Len(strS) <= lMax Then Exit Function
+    l = InStrRev(Left$(strS, lMax), vbCrLf)
+    If l < 2 Then l = lMax
+    SkratSuhrn = Left$(strS, l - 1) & vbCrLf & "Pokračovanie je v súbore davka_report.txt vedľa databázy."
+End Function
+
+Private Function KlientVeta(ByVal strR As String) As String
+    KlientVeta = Replace(BezNul(strR), "Výsledok: ", "")
+    If Len(KlientVeta) = 0 Then KlientVeta = "nič nové"
+End Function
+
+' Z "a 2, b 0, c 1" vynechá nulové časti
+Private Function BezNul(ByVal strR As String) As String
+    Dim v As Variant, s As String
+    For Each v In Split(Replace(strR, " (z toho neoverených 0)", ""), ", ")
+        If Right$(CStr(v), 2) <> " 0" Then s = s & IIf(Len(s) > 0, ", ", "") & CStr(v)
+    Next v
+    BezNul = s
+End Function
+
+' Záznamy na kontrolu, ktoré HR videla už pri minulej dávke, v okne neopakuje; ukáže len prírastok. Celý stav je v reporte a v kontrole pred uzávierkou.
+' strStare = počty z minula "a;b;c", strNove = počty z tejto dávky (dopĺňa sa). Vráti riadok na zobrazenie alebo "".
+Private Function LenPrirastok(ByVal strR As String, ByVal strStare As String, ByRef strNove As String) As String
+    Dim a() As String, b() As String, i As Long, n As Long, strKto As String
+    LenPrirastok = strR
+    a = Split(strStare & ";;;", ";")
+    b = Split(strNove & ";;;", ";")
+    If InStr(1, strR, " prijatých záznamov, ktoré sa nedostali", vbBinaryCompare) > 0 Then
+        i = 0: strKto = "prijatých záznamov sa nedostalo do dochádzky, najčastejšie pre neznáme osobné číslo."
+    ElseIf InStr(1, strR, " záznamov, ktoré sa neprijali vôbec", vbBinaryCompare) > 0 Then
+        i = 1: strKto = "záznamov sa neprijalo, napríklad pre neznáme tlačidlo. Zoznam je v súbore davka_report.txt."
+    ElseIf InStr(1, strR, " razení, ktoré už boli prijaté", vbBinaryCompare) > 0 Then
+        i = 2: strKto = "prijatých razení v dochádzke chýba. Vypíše ich kontrola pred uzávierkou."
+    Else
+        Exit Function
+    End If
+    n = CLng(Val(Mid$(strR, 14)))
+    If n > CLng(Val(a(i))) Then LenPrirastok = "SKONTROLUJTE nové (" & (n - CLng(Val(a(i)))) & ", spolu " & n & "): " & strKto Else LenPrirastok = ""
+    b(i) = CStr(n)
+    strNove = b(0) & ";" & b(1) & ";" & b(2)
+End Function
+
 ' Z reportu jednej dávky to, čo má HR vidieť: výsledok, počty a všetko, čo treba skontrolovať (aj s dňami pod ním)
 Private Function VyberZReportu(ByVal strRep As String, ByVal strStav As String) As String
-    Dim v As Variant, s As String, r As String, bDni As Boolean, n As Long, strK As String
+    Dim v As Variant, s As String, r As String, bDni As Boolean, n As Long, strK As String, strPoc As String, strNove As String, x As String, bStare As Boolean
     If strStav = "NEPOUZITA" Then
         s = "POZOR: " & Trim$(Replace(strRep, vbCrLf, " ")) & vbCrLf
         If mod_28_Davky.DovodPrijmu() = "UNUSABLE" Then
@@ -172,10 +260,12 @@ Private Function VyberZReportu(ByVal strRep As String, ByVal strStav As String) 
         VyberZReportu = s
         Exit Function
     End If
+    strPoc = mod_00_Common.GetNastavenie("DavkyStareChyby", "")
     For Each v In Split(strRep, vbCrLf)
         r = CStr(v)
         If InStr(1, r, "SKONTROLUJTE", vbBinaryCompare) > 0 Then
-            strK = strK & Trim$(r) & vbCrLf
+            x = LenPrirastok(Trim$(r), strPoc, strNove)
+            If Len(x) > 0 Then strK = strK & x & vbCrLf Else bStare = True
             bDni = (Right$(r, 1) = ":")
             n = 0
         ElseIf bDni And Left$(r, 2) = "  " Then
@@ -184,9 +274,18 @@ Private Function VyberZReportu(ByVal strRep As String, ByVal strStav As String) 
             If n = 6 Then strK = strK & "  ďalšie sú v davka_report.txt" & vbCrLf
         Else
             bDni = False
-            If Left$(r, 13) = "Nové záznamy:" Or Left$(r, 12) = "Prepočítajte" Or Left$(r, 7) = "Server " Then s = s & r & vbCrLf
+            If Left$(r, 13) = "Nové záznamy:" Then
+                ' už známe a staré chybné HR riešiť nemusí
+                x = Mid$(r, 15, InStr(1, r & ",", ",", vbBinaryCompare) - 15)
+                If x <> "0" Then s = s & "Nové záznamy z aplikácie: " & x & vbCrLf
+            ElseIf Left$(r, 26) = "Server potvrdil našu dávku" And InStr(1, r, ": spracovaná", vbBinaryCompare) > 0 Then
+                s = s & "Aplikácia prijala našu dávku" & Mid$(r, 27, InStr(1, r, ":", vbBinaryCompare) - 27) & "." & vbCrLf
+            ElseIf Left$(r, 12) = "Prepočítajte" Or Left$(r, 7) = "Server " Then
+                s = s & r & vbCrLf
+            End If
         End If
     Next v
+    If strStav = "PROCESSED" Then Call mod_00_Common.SetNastavenie("DavkyStareChyby", strNove, "Prenos dávkami: počty záznamov na kontrolu, ktoré HR už videla")
     If strStav = "REJECTED" Then
         s = "POZOR: " & RiadokReportu(strRep, "Dávka zo servera") & " sa nedala použiť. " & RiadokReportu(strRep, "Výsledok:") & vbCrLf & _
             IIf(mod_28_Davky.DovodPrijmu() = "INTERNAL", "Zápis sa nedokončil. Súbor ostáva, spustite prenos znova.", "Súbor je odložený v priečinku nepouzite. Vytvorte v aplikácii novú dávku.") & vbCrLf
@@ -195,6 +294,7 @@ Private Function VyberZReportu(ByVal strRep As String, ByVal strStav As String) 
     ElseIf Len(s) = 0 Then
         s = "Nič nové." & vbCrLf
     End If
+    If bStare Then s = s & "Staršie záznamy na kontrolu sú bez zmeny, vypíše ich kontrola pred uzávierkou." & vbCrLf
     ' čo treba skontrolovať, je pred počtami, aby sa pri dlhom texte nestratilo
     VyberZReportu = strK & s
 End Function
@@ -207,6 +307,21 @@ Private Function JeSuborKlienta() As Boolean
     If Right$(s, 1) <> "\" Then s = s & "\"
     s = Dir$(s & "prijem\*.rzn")
     If Err.Number = 0 Then JeSuborKlienta = (Len(s) > 0)
+End Function
+
+' Noví zamestnanci, ktorých razenia čakajú na doplnenie karty (najviac päť)
+Private Function CakajuNaHR(ByVal strRep As String) As String
+    Dim v As Variant, b As Boolean, n As Long
+    For Each v In Split(strRep, vbCrLf)
+        If Left$(CStr(v), 13) = "ČAKAJÚ NA HR " Then
+            b = True
+            CakajuNaHR = "ČAKAJÚ NA VÁS razenia nových zamestnancov. Doplňte kartu a overte, že účet patrí im:" & vbCrLf
+        ElseIf b Then
+            If Left$(CStr(v), 2) <> "  " Then Exit Function
+            n = n + 1
+            If n <= 5 Then CakajuNaHR = CakajuNaHR & CStr(v) & vbCrLf
+        End If
+    Next v
 End Function
 
 ' Riadok reportu, ktorý sa začína daným textom
@@ -228,7 +343,15 @@ Private Function DennyPrenos() As Boolean
     bApka = (mod_00_Common.GetNastavenie("DavkyZapnute", "") = "A" And Len(strP) > 0 And Len(Podpriecinok("odoslat")) > 0)
     If bApka Then
         strS = CakajuceSubory(strP)
-        If Not bKlient And Len(strS) = 0 And Len(mod_28_Davky.CoPoslat()) = 0 Then Exit Function
+        If Not bKlient And Len(strS) = 0 And Len(mod_28_Davky.CoPoslat()) = 0 Then
+            ' nič na prenos: raz za deň aspoň upozorní na dávku, ktorú aplikácia dlho nepotvrdila
+            If mod_28_Davky.TrebaPoslatZnova() Then
+                DennyPrenos = True
+                Call mod_00_Common.SetNastavenie("DavkyDennyBeh", strDnes, "Prenos dávkami: deň posledného denného prenosu")
+                Call PonukniUI(True)
+            End If
+            Exit Function
+        End If
     ElseIf Not bKlient Then
         Exit Function
     End If
@@ -236,14 +359,14 @@ Private Function DennyPrenos() As Boolean
     ' aj po Nie sa dnes už nepýta, ostáva tlačidlo na karte 7
     Call mod_00_Common.SetNastavenie("DavkyDennyBeh", strDnes, "Prenos dávkami: deň posledného denného prenosu")
     If MsgBox("Dnešný prenos: " & IIf(bApka, "prevziať razenia z klientov a vymeniť údaje s aplikáciou?", "prevziať razenia z klientov?"), vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
-    mTicho = True: mSuhrn = ""
+    mTicho = True: mSuhrn = "": mReport = ""
     If bKlient Then
         DoCmd.Hourglass True
         strR = mod_22_KlientRazenia.PrijmiKlientskeRazenia(False)
         DoCmd.Hourglass False
         Call mod_00_Common.UlozUTF8Sustor(CurrentProject.Path & "\klient_prijem_report.txt", strR)
-        mSuhrn = mSuhrn & "Razenia z klientov. " & RiadokReportu(strR, "Výsledok:") & vbCrLf
-        If InStr(1, strR, "CHYBA", vbBinaryCompare) > 0 Or InStr(1, strR, "ODMIETNUTÉ", vbBinaryCompare) > 0 Or InStr(1, strR, "UPOZORNENIE", vbBinaryCompare) > 0 Or InStr(1, strR, "NEOVERENÉ", vbBinaryCompare) > 0 Then mSuhrn = mSuhrn & "SKONTROLUJTE ich v súbore klient_prijem_report.txt vedľa databázy." & vbCrLf
+        mSuhrn = mSuhrn & "Razenia z klientov: " & KlientVeta(RiadokReportu(strR, "Výsledok:")) & vbCrLf & CakajuNaHR(strR)
+        If InStr(1, strR, "CHYBA", vbBinaryCompare) > 0 Or InStr(1, strR, "ODMIETNUTÉ", vbBinaryCompare) > 0 Or InStr(1, strR, "UPOZORNENIE", vbBinaryCompare) > 0 Or InStr(1, strR, "NEOVERENÉ", vbBinaryCompare) > 0 Then mSuhrn = mSuhrn & "SKONTROLUJTE razenia z klientov v súbore klient_prijem_report.txt vedľa databázy." & vbCrLf
     End If
     If Len(strS) > 0 Then bPotv = PrijmiVsetko(strP, strS)
     If bApka Then

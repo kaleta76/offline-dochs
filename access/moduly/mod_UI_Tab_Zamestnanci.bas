@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Zamestnanci"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -195,7 +195,7 @@ Public Function Zam_ObnovUI() As Boolean
     Call mod_15_Zamestnanci.Zam_NastavMesiac(CInt(lRok), CInt(lMes))
 
     strW = " WHERE Z.OsobneCislo Is Not Null"
-    If Not CBool(Nz(frm!chkZamVyradeni.Value, False)) Then strW = strW & " AND " & mod_15_Zamestnanci.SqlAktivny("Z", DateSerial(lRok, lMes, 1))
+    If Not CBool(Nz(frm!chkZamVyradeni.Value, False)) Then strW = strW & " AND Not " & mod_15_Zamestnanci.SqlNeaktivny("Z", DateSerial(lRok, lMes, 1))   ' aj ten, kto ešte len nastúpi
     strHl = Trim$(CStr(Nz(frm!txtZamHladaj.Value, "")))
     If Len(strHl) > 0 Then
         strPat = mod_00_Common.SqlText("*" & strHl & "*")
@@ -207,7 +207,7 @@ Public Function Zam_ObnovUI() As Boolean
              "Zam_UvazokText(Z.OsobneCislo) AS Uvazok, " & _
              "Zam_FondText(Z.OsobneCislo) AS PracFond, " & _
              "Zam_PrerText(Z.OsobneCislo) AS Sablona, " & _
-             "IIf(Nz(Z.Vyradeny, False), 'vyradený od ' & Format(Z.VyradenyOd, 'd.m.yyyy'), 'aktívny') AS Stav " & _
+             "IIf(Nz(Z.Vyradeny, False), 'vyradený od ' & Format(Z.VyradenyOd, 'd.m.yyyy'), IIf(Nz(Z.PracujeOd, 0) > Date(), 'nastúpi ' & Format(Z.PracujeOd, 'd.m.yyyy'), 'aktívny')) AS Stav " & _
              "FROM Zamestnanci AS Z" & strW & " ORDER BY Z.Priezvisko, Z.Meno, Z.OsobneCislo;"
     frm!lstZamestnanci.RowSource = strSql
     frm!lstZamestnanci.Requery
@@ -218,6 +218,10 @@ Public Function Zam_ObnovUI() As Boolean
     nVyr = CLng(Nz(DCount("*", "Zamestnanci", "Nz(Vyradeny, False) = True"), 0))
     frm!lblZamStav.Caption = "V zozname: " & n & " zamestnancov; vyradených v databáze: " & nVyr & ". Fond a pravidlá sú zobrazené pre " & _
                              mod_UI_Spolocne.NazovMesiaca(CLng(lMes)) & " " & lRok & "."
+    If Len(mod_00_Common.GetNastavenie("KlientPriecinok", "")) > 0 Then
+        n = CLng(Nz(DCount("*", "Zamestnanci", "OsobneCislo Is Not Null AND Nz(LoginAD, '') = '' AND Not " & mod_15_Zamestnanci.SqlNeaktivny("", Date)), 0))
+        If n > 0 Then frm!lblZamStav.Caption = frm!lblZamStav.Caption & " Bez prihlasovacieho mena: " & n & "."
+    End If
     Zam_ObnovUI = True
     Exit Function
 Chyba:
@@ -285,7 +289,7 @@ Public Function Zam_VyradUI() As Boolean
     End If
     dNavrh = DateSerial(Year(Date), Month(Date) + 1, 1)
     strVstup = InputBox("Označených zamestnancov: " & (UBound(a) - LBound(a) + 1) & vbCrLf & vbCrLf & _
-                        "Zadajte deň, od ktorého sa vyradia (napr. 1.12.2026)." & vbCrLf & _
+                        "Zadajte prvý deň, keď už nepracujú (napr. 1.12.2026). Fond sa počíta do dňa pred ním." & vbCrLf & _
                         "Mesiace, ktoré začínajú v tento deň alebo neskôr, sa už vo výpočtoch a zostavách nezobrazia;" & vbCrLf & _
                         "staršie mesiace aj razenia ostanú.", "Vyradenie zamestnancov", Format$(dNavrh, "d.m.yyyy"))
     If Len(Trim$(strVstup)) = 0 Then Exit Function

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.11.0
+'@Verzia 1.11.1
 Option Compare Database
 Option Explicit
 
@@ -861,7 +861,7 @@ Public Function PreparujDni(ByRef db As DAO.Database, ByRef dicDni As Object) As
         Call mod_00_Common.ZapisLog("mod_19_TerminalImport.PreparujDni", "INFO", "zmenené dni " & nZmDni & ", razenia " & nZmRaz)
     End If
     If nRucne > 0 Then
-        PreparujDni = PreparujDni & "SKONTROLUJTE v editore dňa: " & nRucne & " dní je ručne upravených alebo má razenia z iného zdroja, význam nových razení sa v nich neprispôsobil:" & vbCrLf & strRucne
+        PreparujDni = PreparujDni & "SKONTROLUJTE v editore dňa dni, ktoré ste ručne upravili alebo majú razenia z viacerých zdrojov (" & nRucne & "). Pribudli do nich nové razenia:" & vbCrLf & strRucne
         If nRucne > 20 Then PreparujDni = PreparujDni & "  ... ďalších " & (nRucne - 20) & " dní" & vbCrLf
     End If
     If nNeda > 0 Then

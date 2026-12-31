@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_28_Davky"
-'@Verzia 1.6.0
+'@Verzia 1.6.1
 Option Compare Database
 Option Explicit
 
@@ -25,7 +25,7 @@ Option Explicit
 ' ------------------------------------------------------------------------------
 ' - PrijmiDavku(cesta, bZapnut, bNovaGen, stav, kod) : Overí a spracuje súbor zo servera; vráti report.
 ' - TrebaPoslatZnova()                        : True = dávka dlho nemá potvrdenie a novšia náhrada ešte neodišla.
-' - DovodPrijmu()                             : Kód dôvodu z posledného príjmu (INTERNAL = zápis sa prerušil, súbor treba načítať znova; UNUSABLE = súbor sa nedá použiť ani neskôr).
+' - DovodPrijmu()                             : Kód dôvodu z posledného príjmu (INTERNAL = zápis sa prerušil, súbor treba načítať znova; UNUSABLE = súbor sa nedá použiť ani neskôr; INY_KLUC = zašifrovaný pre iný kľúč).
 ' - VytvorDavku(priecinok, rok, mes, bKonfig)  : Dávka pre server od zvoleného mesiaca; vráti cestu ("" = chyba, dôvod v SpravaDavky).
 ' - VytvorPotvrdenie(priecinok)                : Samostatný súbor len s potvrdeniami.
 ' - PotvrdKodom(kod)                           : Potvrdenie odoslanej dávky kódom zo servera.
@@ -779,6 +779,7 @@ Public Function PrijmiDavku(ByVal strCesta As String, ByVal bZapnut As Boolean, 
     If bObal Then
         If Not mod_29_Sifrovanie.OtvorObal(b, lN, strChyba) Then
             If mod_29_Sifrovanie.ObalJeVadny() Then mDovod = "UNUSABLE"
+            If mod_29_Sifrovanie.ObalPreInyKluc() Then mDovod = "INY_KLUC"
             PrijmiDavku = strChyba
             Exit Function
         End If

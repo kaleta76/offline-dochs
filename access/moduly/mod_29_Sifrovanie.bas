@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_29_Sifrovanie"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Binary
 Option Explicit
 
@@ -79,6 +79,7 @@ Private Declare PtrSafe Function BCryptDestroyHash Lib "bcrypt" (ByVal hHash As 
 
 Private mSprava As String
 Private mVadny As Boolean
+Private mInyKluc As Boolean
 
 Public Function SpravaSifry() As String
     SpravaSifry = mSprava
@@ -692,12 +693,17 @@ Public Function ObalJeVadny() As Boolean
     ObalJeVadny = mVadny
 End Function
 
+' True = posledný obal je v poriadku, ale zašifrovaný pre iný kľúč HR
+Public Function ObalPreInyKluc() As Boolean
+    ObalPreInyKluc = mInyKluc
+End Function
+
 ' Overí a otvorí obal zo servera. True: v b je dávka .dochs a v lN jej dĺžka. False: dôvod v strChyba, b sa nesmie použiť.
 Public Function OtvorObal(ByRef b() As Byte, ByRef lN As Long, ByRef strChyba As String) As Boolean
     Dim strH As String, podp() As Byte, lT As Long, strP As String, strS As String, strO As String, h() As Byte, s() As Byte, hE As LongPtr, e() As Byte
     Dim q As Long, strMoj As String, ck() As Byte, kl() As Byte, cek() As Byte, nonce() As Byte, telo() As Byte, aad() As Byte, ox As TOaep, strA As String, n As Long, st As Long
     On Error GoTo Chyba
-    mVadny = True
+    mVadny = True: mInyKluc = False
     Rozdel b, lN, strH, podp, lT
     strChyba = ChybaObalu(strH)
     If Len(strChyba) > 0 Then mVadny = (strChyba = POSKODENY): Exit Function
@@ -721,6 +727,7 @@ Public Function OtvorObal(ByRef b() As Byte, ByRef lN As Long, ByRef strChyba As
     q = InStr(1, strH, strMoj, vbBinaryCompare)
     If q = 0 Then
         Call NCryptFreeObject(hE)
+        mInyKluc = True
         strChyba = "Dávka nie je zašifrovaná pre váš kľúč. Správca ho má v aplikácii pridať a dávku stiahnuť znova.": Exit Function
     End If
     ck = ZB64(Mid$(strH, q + Len(strMoj), 512))

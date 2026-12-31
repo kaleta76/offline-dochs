@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.8.2
+'@Verzia 1.9.0
 Option Compare Database
 Option Explicit
 
@@ -1131,7 +1131,51 @@ Public Sub NacitajKontextMesiaca(ByRef db As DAO.Database, ByVal strOC As String
             If k.Fond(i) > 0 Then k.Fond(i) = CLng(k.Fond(i) * lUvazok / 100)
         Next i
     End If
+    Call FondLenPocasZamestnania(db, strOC, iRok, iMesiac, k)
     Exit Sub
 Chyba:
     Call mod_00_Common.ZapisLog("mod_08_UdalostiDna.NacitajKontextMesiaca", "ERROR", Err.Description, "OC=" & strOC)
 End Sub
+
+'-------------------------------------------------------------------------------
+' Dni pred nástupom (Zamestnanci.PracujeOd) a od dňa vyradenia nemajú fond. Uzavretý mesiac ostáva tak, ako bol podpísaný: dni bez fondu sa
+' berú z uloženého výpočtu, takže neskoršia zmena nástupu alebo vyradenia ho nezmení.
+'-------------------------------------------------------------------------------
+Private Sub FondLenPocasZamestnania(ByRef db As DAO.Database, ByVal strOC As String, ByVal iRok As Integer, ByVal iMesiac As Integer, ByRef k As TKontextMesiaca)
+    Dim rs As DAO.Recordset, i As Long, vOd As Variant, vDo As Variant, bVyr As Boolean
+    If mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMesiac) Then
+        If Not mod_00_Common.TabulkaExistujeDB(db, "DochadzkaDni") Then Exit Sub
+        Set rs = db.OpenRecordset("SELECT Datum FROM DochadzkaDni WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum >= " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac, 1)) & _
+                                  " AND Datum < " & mod_00_Common.SqlDatum(DateSerial(iRok, iMesiac + 1, 1)) & " AND DennyFondMin = 0;", dbOpenSnapshot)
+        Do While Not rs.EOF
+            k.Fond(Day(CDate(rs!Datum))) = 0
+            rs.MoveNext
+        Loop
+        rs.Close
+        Exit Sub
+    End If
+    If Not mod_00_Common.PoleExistujeDB(db, "Zamestnanci", "PracujeOd") Then Exit Sub
+    Set rs = db.OpenRecordset("SELECT PracujeOd, Vyradeny, VyradenyOd FROM Zamestnanci WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & ";", dbOpenSnapshot)
+    vOd = Null: vDo = Null
+    If Not rs.EOF Then
+        vOd = rs!PracujeOd
+        bVyr = CBool(Nz(rs!Vyradeny, False))
+        If bVyr Then vDo = rs!VyradenyOd
+    End If
+    rs.Close
+    If IsNull(vOd) And IsNull(vDo) Then Exit Sub
+    For i = 1 To k.PocetDni
+        If Not JeDenZamestnania(DateSerial(iRok, iMesiac, i), vOd, vDo) Then k.Fond(i) = 0
+    Next i
+End Sub
+
+' Pracuje zamestnanec v daný deň? vOd = deň nástupu, vDo = prvý deň, keď už nepracuje; Null = bez obmedzenia
+Public Function JeDenZamestnania(ByVal d As Date, ByVal vOd As Variant, ByVal vDo As Variant) As Boolean
+    JeDenZamestnania = True
+    If Not IsNull(vOd) Then
+        If d < CDate(vOd) Then JeDenZamestnania = False
+    End If
+    If Not IsNull(vDo) Then
+        If d >= CDate(vDo) Then JeDenZamestnania = False
+    End If
+End Function

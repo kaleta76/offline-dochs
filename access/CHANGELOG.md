@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.37.0
+**Nový zamestnanec sa zakladá ručne a hneď, nástup a odchod počas mesiaca má správny fond.**
+- **Karta zamestnanca** má polia „Pracuje od“ a „Prihlasovacie meno“. Na Active Directory netreba čakať, je len doplnkové.
+- **Fond len za dni zamestnania:** dni pred nástupom a od dňa vyradenia nemajú fond, takže nevznikne mínus. Kto nastúpi až neskôr, vo výpočte starších mesiacov nie je. Prázdne „Pracuje od“ = výpočet ako doteraz. Uzavreté mesiace sa nezmenia ani po neskoršej zmene dátumov.
+- **Opätovný nástup:** vrátiť do evidencie a zadať nový deň nástupu ide aj pri uzavretom mesiaci odchodu.
+- **Razenia z klienta** od človeka, ktorého HR ešte nemá založeného alebo nemá prihlasovacie meno, sa neodmietnu. Počkajú a po doplnení karty sa prevezmú samy.
+- **Súhrn prenosu** (nálezy z 2.35.1): najprv čo treba urobiť, staré upozornenia sa neopakujú, celý súhrn je aj v `davka_report.txt`, zrozumiteľnejšie texty. Dávku pre iný kľúč možno odložiť. Na dlho nepotvrdenú dávku Access raz denne upozorní, aj keď nie je čo preniesť.
+- Obsah dávky ani klient sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.36.0
 **Automatická záloha databázy a prehľad Môj mesiac pre zamestnancov s klientom v Accesse.**
 - **Záloha** (nový `mod_31_Zaloha`, karta 8, Záloha databázy): kópia pri prvom otvorení v daný deň a pred uzávierkou. Kópia sa otvorí a porovná s databázou, až potom platí. Ostávajú kópie za 30 dní a posledná z každého mesiaca za 13 mesiacov. Kým nie je nastavená, Access to raz za týždeň pripomenie. Kópia nie je zašifrovaná: priečinok smie čítať len HR, OneDrive Access odmietne.

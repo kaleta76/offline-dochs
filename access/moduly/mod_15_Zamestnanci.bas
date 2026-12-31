@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_15_Zamestnanci"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -10,6 +10,7 @@ Option Explicit
 '        - osobné nastavenia zamestnanca: pracovný fond, šablóna prerušení, kalendár (tabuľka ZamestnanciFondy,
 '          platné od zvoleného mesiaca - rovnako ako v pôvodnej aplikácii Ordata),
 '        - úväzok v % (denný fond zamestnanca = denný fond x úväzok),
+'        - deň nástupu (PracujeOd) a prihlasovacie meno zadané ručne; mesiace pred nástupom sa vynechajú,
 '        - vyradenie zamestnanca zo zoznamov, výpočtov a zostáv (Vyradeny, VyradenyOd),
 '        - hromadné priradenie nastavení vybraným zamestnancom a vytvorenie novej skupiny
 '          (vlastná kópia pracovného fondu a šablóny pravidiel prerušení).
@@ -60,6 +61,7 @@ Public Sub ZabezpecModel(ByRef db As DAO.Database)
     If mod_00_Common.TabulkaExistujeDB(db, "Zamestnanci") Then
         Call PridajStlpec(db, "Zamestnanci", "Vyradeny", "YESNO")
         Call PridajStlpec(db, "Zamestnanci", "VyradenyOd", "DATETIME")
+        Call PridajStlpec(db, "Zamestnanci", "PracujeOd", "DATETIME")
         Call PridajStlpec(db, "Zamestnanci", "UvazokPercent", "LONG")
         Call PridajStlpec(db, "Zamestnanci", "TextDisplej", "TEXT(50)")
         Call PridajStlpec(db, "Zamestnanci", "Poznamka", "TEXT(255)")
@@ -111,8 +113,25 @@ Public Function SqlAktivny(ByVal strAlias As String, ByVal dObdobiaOd As Date) A
     On Error Resume Next
     SqlAktivny = "(1 = 1)"
     If mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "Vyradeny") Then
-        SqlAktivny = "(Not " & SqlNeaktivny(strAlias, dObdobiaOd) & ")"
+        SqlAktivny = "(Not " & SqlNeaktivny(strAlias, dObdobiaOd) & SqlPredNastupom(strAlias, dObdobiaOd) & ")"
     End If
+End Function
+
+'-------------------------------------------------------------------------------
+' " AND Not (nastúpi až po mesiaci, v ktorom je dObdobiaOd)" alebo "". Uzavretý mesiac sa nevynechá (opätovný nástup).
+'-------------------------------------------------------------------------------
+Private Function SqlPredNastupom(ByVal strAlias As String, ByVal dObdobiaOd As Date) As String
+    If Not mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "PracujeOd") Then Exit Function
+    SqlPredNastupom = " AND Not " & PodmienkaPredNastupom(strAlias, dObdobiaOd)
+End Function
+
+Private Function PodmienkaPredNastupom(ByVal strAlias As String, ByVal dObdobiaOd As Date) As String
+    Dim p As String
+    If Len(strAlias) > 0 Then p = strAlias & "."
+    PodmienkaPredNastupom = "(" & p & "PracujeOd Is Not Null AND " & p & "PracujeOd >= " & mod_00_Common.SqlDatum(DateSerial(Year(dObdobiaOd), Month(dObdobiaOd) + 1, 1))
+    If mod_18_Uzavierka.ExistujeUzavrety() Then PodmienkaPredNastupom = PodmienkaPredNastupom & " AND " & p & "OsobneCislo NOT IN (SELECT U.OsobneCislo FROM DochadzkaUzavierka AS U WHERE U.Stav = '" & _
+        mod_18_Uzavierka.UZ_UZAVRETY & "' AND U.Rok = " & Year(dObdobiaOd) & " AND U.Mesiac = " & Month(dObdobiaOd) & " AND U.OsobneCislo Is Not Null)"
+    PodmienkaPredNastupom = PodmienkaPredNastupom & ")"
 End Function
 
 '-------------------------------------------------------------------------------
@@ -121,8 +140,8 @@ End Function
 Public Function SqlVynechVyradenych(ByVal strPoleOC As String, ByVal dObdobiaOd As Date) As String
     On Error Resume Next
     If mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "Vyradeny") Then
-        SqlVynechVyradenych = " AND " & strPoleOC & " NOT IN (SELECT Z2.OsobneCislo FROM Zamestnanci AS Z2 WHERE " & _
-                              SqlNeaktivny("Z2", dObdobiaOd) & " AND Z2.OsobneCislo Is Not Null)"
+        SqlVynechVyradenych = " AND " & strPoleOC & " NOT IN (SELECT Z2.OsobneCislo FROM Zamestnanci AS Z2 WHERE (" & _
+                              SqlNeaktivny("Z2", dObdobiaOd) & IIf(mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "PracujeOd"), " OR " & PodmienkaPredNastupom("Z2", dObdobiaOd), "") & ") AND Z2.OsobneCislo Is Not Null)"
     End If
 End Function
 
@@ -310,6 +329,28 @@ Private Function Skrat(ByVal v As Variant, ByVal lMax As Long) As Variant
     End If
 End Function
 
+' Prihlasovacie meno bez domény ("FIRMA\jan.novak" aj "jan.novak@firma.sk")
+Public Function CistyLogin(ByVal s As String) As String
+    Dim i As Long
+    s = Trim$(s)
+    i = InStrRev(s, "\")
+    If i > 0 Then s = Mid$(s, i + 1)
+    i = InStr(1, s, "@", vbBinaryCompare)
+    If i > 0 Then s = Left$(s, i - 1)
+    CistyLogin = Trim$(s)
+End Function
+
+' Rovnaké znaky, aké smie mať účet v súbore razenia (docs/KLIENT-ACCESS.md)
+Public Function JePlatnyLogin(ByVal s As String) As Boolean
+    Dim i As Long, c As String
+    If Len(s) < 1 Or Len(s) > 64 Then Exit Function
+    For i = 1 To Len(s)
+        c = Mid$(s, i, 1)
+        If InStr(1, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._-", c, vbBinaryCompare) = 0 Then Exit Function
+    Next i
+    JePlatnyLogin = True
+End Function
+
 Private Sub NP(ByRef rs As DAO.Recordset, ByVal strPole As String, ByVal v As Variant)
     On Error Resume Next
     rs.Fields(strPole).Value = v
@@ -333,11 +374,8 @@ Private Function ZmenaDotykaUzavretehoMesiaca(ByRef rs As DAO.Recordset, ByVal d
         If IsDate(d("VyradenyOd")) Then dNew = CDate(d("VyradenyOd")) Else dNew = DateSerial(1900, 1, 1)
     End If
     If bOld <> bNew Or (bOld And bNew And dOld <> dNew) Then
-        If bOld Then dZm = dOld: bMaDatum = True
-        If bNew Then
-            If Not bMaDatum Or dNew < dZm Then dZm = dNew
-            bMaDatum = True
-        End If
+        ' zrušenie vyradenia uzavretý mesiac nemení (mod_08, FondLenPocasZamestnania), rozhoduje len nový dátum
+        If bNew Then dZm = dNew: bMaDatum = True
         If bMaDatum Then ZmenaDotykaUzavretehoMesiaca = mod_18_Uzavierka.DotknutyVyradenim(strOC, dZm)
         If Len(ZmenaDotykaUzavretehoMesiaca) > 0 Then Exit Function
     End If
@@ -356,11 +394,11 @@ End Function
 
 '-------------------------------------------------------------------------------
 ' Uloží údaje zamestnanca zo slovníka d (kľúče: OC, Titul, Meno, Priezvisko, Karta, Org, Stred, Displej,
-' Blok, Vyradeny, VyradenyOd, Uvazok, Poznamka). Vráti text chyby alebo "".
+' Blok, Vyradeny, VyradenyOd, Uvazok, Poznamka, Login, PracujeOd). Vráti text chyby alebo "".
 '-------------------------------------------------------------------------------
 Public Function UlozZamestnanca(ByVal d As Object, ByVal bNovy As Boolean) As String
     On Error GoTo Chyba
-    Dim rs As DAO.Recordset, strOC As String, lU As Long, strMeno As String, strPr As String, strZ As String
+    Dim rs As DAO.Recordset, strOC As String, lU As Long, strMeno As String, strPr As String, strZ As String, strLogin As String, v As Variant
 
     strOC = Trim$(CStr(Nz(d("OC"), "")))
     If Len(strOC) = 0 Then UlozZamestnanca = "Zadajte osobné číslo.": Exit Function
@@ -370,6 +408,19 @@ Public Function UlozZamestnanca(ByVal d As Object, ByVal bNovy As Boolean) As St
     If CBool(d("Vyradeny")) Then
         If Not IsDate(d("VyradenyOd")) Then UlozZamestnanca = "Pri vyradení zadajte dátum, od ktorého je zamestnanec vyradený.": Exit Function
     End If
+    If Len(d("PracujeOd")) > 0 Then
+        If Not IsDate(d("PracujeOd")) Then UlozZamestnanca = "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.": Exit Function
+        If CBool(d("Vyradeny")) Then
+            If CDate(d("VyradenyOd")) <= CDate(d("PracujeOd")) Then UlozZamestnanca = "Deň nástupu musí byť pred vyradením. Pri opätovnom nástupe zrušte zaškrtnutie Vyradený.": Exit Function
+        End If
+    End If
+    strLogin = CistyLogin(CStr(d("Login")))
+    If Len(strLogin) > 0 Then
+        If Not JePlatnyLogin(strLogin) Then UlozZamestnanca = "Prihlasovacie meno zadajte tak, ako sa ním zamestnanec prihlasuje do Windows, napríklad jan.novak.": Exit Function
+        v = DLookup("OsobneCislo", "Zamestnanci", "LoginAD = " & mod_00_Common.SqlText(strLogin) & " AND OsobneCislo <> " & mod_00_Common.SqlText(strOC))
+        If Not IsNull(v) Then UlozZamestnanca = "Prihlasovacie meno " & strLogin & " už má zamestnanec " & v & ".": Exit Function
+    End If
+    If Not mod_00_Common.PoleExistujeDB(CurrentDb, "Zamestnanci", "PracujeOd") Then Call ZabezpecModel(CurrentDb)
 
     Set rs = CurrentDb.OpenRecordset("SELECT * FROM Zamestnanci WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & ";", dbOpenDynaset)
     If bNovy Then
@@ -415,6 +466,8 @@ Public Function UlozZamestnanca(ByVal d As Object, ByVal bNovy As Boolean) As St
     Else
         Call NP(rs, "VyradenyOd", Null)
     End If
+    If Len(d("PracujeOd")) > 0 Then rs!PracujeOd = CDate(d("PracujeOd")) Else rs!PracujeOd = Null
+    If Len(strLogin) > 0 Then rs!LoginAD = strLogin Else rs!LoginAD = Null
     Call NP(rs, "UvazokPercent", lU)
     Call NP(rs, "Poznamka", Skrat(d("Poznamka"), 255))
     rs.Update
@@ -434,20 +487,10 @@ Public Function NastavVyradenie(ByVal strOcSql As String, ByVal bVyradit As Bool
     Dim db As DAO.Database, rs As DAO.Recordset, strZ As String
     If Len(strOcSql) = 0 Then Exit Function
     Set db = CurrentDb
-    If mod_18_Uzavierka.ExistujeUzavrety() Then
+    If bVyradit And mod_18_Uzavierka.ExistujeUzavrety() Then
         Set rs = db.OpenRecordset("SELECT OsobneCislo, Vyradeny, VyradenyOd FROM Zamestnanci WHERE OsobneCislo IN (" & strOcSql & ");", dbOpenSnapshot)
         Do While Not rs.EOF
-            strZ = ""
-            If bVyradit Then
-                strZ = mod_18_Uzavierka.DotknutyVyradenim(CStr(rs!OsobneCislo), dOd)
-            ElseIf CBool(Nz(rs!Vyradeny, False)) Then
-                ' vrátenie zasiahne mesiace od pôvodného dátumu vyradenia
-                If IsNull(rs!VyradenyOd) Then
-                    strZ = mod_18_Uzavierka.DotknutyVyradenim(CStr(rs!OsobneCislo), DateSerial(1900, 1, 1))
-                Else
-                    strZ = mod_18_Uzavierka.DotknutyVyradenim(CStr(rs!OsobneCislo), CDate(rs!VyradenyOd))
-                End If
-            End If
+            strZ = mod_18_Uzavierka.DotknutyVyradenim(CStr(rs!OsobneCislo), dOd)
             If Len(strZ) > 0 Then
                 rs.Close
                 MsgBox mod_18_Uzavierka.TextBlokovanejZmeny(strZ), vbExclamation, "Uzavretý mesiac"

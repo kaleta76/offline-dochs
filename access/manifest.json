@@ -1,6 +1,6 @@
 {
   "balik": "2.36.0",
-  "vytvorene": "2026-12-31 08:56:37",
+  "vytvorene": "2026-12-31 09:15:29",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -63,15 +63,15 @@
     },
     "mod_08_UdalostiDna": {
       "subor": "moduly/mod_08_UdalostiDna.bas",
-      "verzia": "1.8.1",
-      "sha256": "d3b83b27820573b8fe1abb9bd75163e25a37b441a9616ef447afb1ddde83d7ed",
-      "obsah_sha256": "9ec31bf9ac2c72c06a147e99136bf2a33044b9e300d4a37d86cf30c767b5780d"
+      "verzia": "1.8.2",
+      "sha256": "1c27a4af4e6b1621e422466324581ff898cd18ff393c55b0d494ef389c5f015c",
+      "obsah_sha256": "165dbda0f88b2619562129b0c08e56fb1cbfb96876395b5803eea362947ad688"
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
-      "verzia": "1.7.0",
-      "sha256": "baac40e729b6c937f4e6da738fc461909370965ae0d2beea7f021fe0e06bb1ba",
-      "obsah_sha256": "4db3119438825ea15bcde9a6e5f06a21b375f3f321af64cf5153a848abc15c11"
+      "verzia": "1.7.1",
+      "sha256": "0e08c49203f3637fa9c008d22bc67bce4277109f199590c96b8fbc38206e8ad6",
+      "obsah_sha256": "96c384d7c927a9261e0b69ddbed4d7e6f723b384604c95256318c102b59b7251"
     },
     "mod_10_Konfiguracia": {
       "subor": "moduly/mod_10_Konfiguracia.bas",
@@ -196,8 +196,8 @@
     "mod_30_MojMesiac": {
       "subor": "moduly/mod_30_MojMesiac.bas",
       "verzia": "1.0.0",
-      "sha256": "58164f3617e6311471983dd4802d9f06e7685bf23e19c02447da07f5cc51104b",
-      "obsah_sha256": "f7b3433dab149befb66e47cb96078709aa6d78448f7dda055ba3348683c67858"
+      "sha256": "476b758340621d9d2984a9d2807b2654865a250835273f005f34243d284e99b3",
+      "obsah_sha256": "ab04fc154322da439b6892917515a0ad91d998c00cc45b3761767c77c87d42e9"
     },
     "mod_31_Zaloha": {
       "subor": "moduly/mod_31_Zaloha.bas",

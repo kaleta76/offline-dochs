@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_05_Razenie"
-'@Verzia 1.1.0
+'@Verzia 1.2.0
 Option Compare Database
 Option Explicit
 
@@ -23,7 +23,7 @@ Option Explicit
 ' - StavDna(razenia)                          : ČISTÁ: ZIADNE | PRACA;hh:mm | MIMO;hh:mm | PRERUSENIE;KOD;hh:mm.
 ' - PopisStavu(stav, nazovPrerusenia, nadcas) : ČISTÁ: text stavu pre okno.
 ' - JePrerusenie(stav, kodNadcasu)            : ČISTÁ: stav je prerušenie (nadčas je práca, nie prerušenie).
-' - OtazkaPredRazenim(razenia, kod, smer, utcTeraz) : ČISTÁ: "" | OPAKOVANE | BEZ_PRICHODU.
+' - OtazkaPredRazenim(razenia, kod, smer, utcTeraz, kodNadcasu) : ČISTÁ: "" | OPAKOVANE | BEZ_PRICHODU | NAVRAT (to isté prerušenie druhýkrát).
 ' - PlatnyPosun(minuty), PovoleneRazenie(kod, smer), NazovRazenia(kod, smer, nazovKodu) : ČISTÉ.
 ' - KoniecBlokovania(blokovaneDo, teraz)     : ČISTÁ: koniec ochrany pred dvojklikom; 0, ak sa hodiny posunuli dozadu (ochrana neplatí).
 ' - RazeniaNaText(r, n)                       : ČISTÁ: razenia dňa ako text pre funkcie vyššie.
@@ -42,6 +42,7 @@ Public Const STAV_MIMO As String = "MIMO"
 Public Const STAV_PRERUSENIE As String = "PRERUSENIE"
 Public Const OTAZKA_OPAKOVANE As String = "OPAKOVANE"
 Public Const OTAZKA_BEZ_PRICHODU As String = "BEZ_PRICHODU"
+Public Const OTAZKA_NAVRAT As String = "NAVRAT"
 Public Const OPAKOVANE_SEK As Long = 120
 Public Const BLOKOVANIE_SEK As Long = 5
 Public Const CHYBA_PASMO As String = "Hodiny počítača nie sú v časovom pásme Bratislava, razenie sa nezapísalo."
@@ -122,11 +123,17 @@ Public Function JePrerusenie(ByVal strStav As String, ByVal strKodNadcasu As Str
     JePrerusenie = (Len(strKodNadcasu) = 0 Or StrComp(p(1), strKodNadcasu, vbBinaryCompare) <> 0)
 End Function
 
-Public Function OtazkaPredRazenim(ByVal strRazenia As String, ByVal strKod As String, ByVal strSmer As String, ByVal strUtcTeraz As String) As String
+Public Function OtazkaPredRazenim(ByVal strRazenia As String, ByVal strKod As String, ByVal strSmer As String, ByVal strUtcTeraz As String, _
+                                  Optional ByVal strKodNadcasu As String = "") As String
     Dim strUtc As String, strCas As String, strKodP As String, strSmerP As String, bPrichod As Boolean, bMam As Boolean, dTeraz As Date, dPosl As Date
     bMam = PosledneRazenie(strRazenia, strUtc, strCas, strKodP, strSmerP, bPrichod)
     If bMam Then
         If StrComp(strKodP, strKod, vbBinaryCompare) = 0 And StrComp(strSmerP, strSmer, vbBinaryCompare) = 0 Then
+            ' tlačidlo prerušenia, v ktorom zamestnanec práve je, sa druhýkrát nezapíše: v starom systéme sa ním prerušenie aj končilo
+            If StrComp(strSmer, "OUT", vbBinaryCompare) = 0 And StrComp(strKod, "WORK", vbBinaryCompare) <> 0 And StrComp(strKod, strKodNadcasu, vbBinaryCompare) <> 0 Then
+                OtazkaPredRazenim = OTAZKA_NAVRAT
+                Exit Function
+            End If
             If kl_02_Protokol.CasZTextu(strUtcTeraz, dTeraz) And kl_02_Protokol.CasZTextu(strUtc, dPosl) Then
                 If Abs(DateDiff("s", dPosl, dTeraz)) < OPAKOVANE_SEK Then
                     OtazkaPredRazenim = OTAZKA_OPAKOVANE
@@ -301,8 +308,13 @@ Public Function ZapisRazenie(ByVal strKod As String, ByVal strSmer As String, By
 
     If Not bBezOtazok Then
         strDnes = DnesneRazeniaText(DateValue(dtCas))
-        strOtazka = OtazkaPredRazenim(strDnes, strKod, strSmer, kl_02_Protokol.CasNaText(dtUtc))
-        If strOtazka = OTAZKA_OPAKOVANE Then
+        strOtazka = OtazkaPredRazenim(strDnes, strKod, strSmer, kl_02_Protokol.CasNaText(dtUtc), kl_04_Konfig.KodNadcasu())
+        If strOtazka = OTAZKA_NAVRAT Then
+            If MsgBox(PopisStavu(StavDna(strDnes), kl_04_Konfig.NazovKodu(strKod)) & "." & vbCrLf & vbCrLf & "Vrátili ste sa do práce?" & vbCrLf & vbCrLf & _
+                      "Áno = zapíše sa návrat do práce s časom teraz." & vbCrLf & "Nie = nezapíše sa nič, prerušenie pokračuje.", vbQuestion + vbYesNo, "Dochádzka") <> vbYes Then GoTo Koniec
+            strKod = "WORK"
+            strSmer = "IN"
+        ElseIf strOtazka = OTAZKA_OPAKOVANE Then
             If MsgBox("Rovnaké razenie ste zapísali pred chvíľou. Zapísať ho znova?", vbQuestion + vbYesNo + vbDefaultButton2, "Dochádzka") <> vbYes Then GoTo Koniec
         ElseIf strOtazka = OTAZKA_BEZ_PRICHODU Then
             If MsgBox("V tomto klientovi dnes nemáte zapísaný príchod (razenia z kiosku tu nevidno). Zapísať odchod?", vbQuestion + vbYesNo + vbDefaultButton2, "Dochádzka") <> vbYes Then GoTo Koniec

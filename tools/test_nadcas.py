@@ -255,6 +255,17 @@ class Nadcas(unittest.TestCase):
     def test_odchod_z_ineho_prerusenia_sa_hlasi_ako_doteraz(self):
         self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Odchod 10:00", prikaz=0)[2], ["ODCHOD_V_PRERUSENI"])
 
+    def test_to_iste_prerusenie_dvakrat_je_chyba(self):
+        # zvyk zo starého systému: Obed aj po návrate. Čas sa nemení, deň sa ale musí hlásiť HR ako chyba (mod_09)
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, Obed 12:00, Odchod 15:30", prikaz=0)[1:3], (270, ["OPAKOVANE_PRERUSENIE", "ODCHOD_V_PRERUSENI"]))
+        self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Lekar 11:00, Prichod 12:00, Odchod 15:30", prikaz=0)[2][0], "OPAKOVANE_PRERUSENIE")
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Obed 11:30, Lekar 12:00, Odchod 15:30", prikaz=0)[2])
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Lekar 9:00, LekarKoniec 10:00, Lekar 13:00, LekarKoniec 14:00, Odchod 15:30", prikaz=0)[2])
+        self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Nadcas 15:30, Nadcas 17:00, Odchod 18:00")[2])
+        with open(os.path.join(MODULY, "mod_09_AutoOprava.bas"), encoding="utf-8") as f:
+            blok = f.read().split('Case "OPAKOVANE_PRERUSENIE"')[1].split("Case ")[0]
+        self.assertNotIn("strZavaznost", blok)
+
     def test_dlhy_nadcas_nie_je_cely_den(self):
         self.assertEqual(self.den("Nadcas 8:00, Odchod 15:00", fond=0, tyz=7)[0], 420)
 

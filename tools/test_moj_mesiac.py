@@ -99,6 +99,8 @@ class MojMesiac(unittest.TestCase):
         s = self.volaj("TUsek", s, 2, "Lekár; vyšetrenie", 600, 665, 0)
         self.assertEqual(self.volaj("TUsek", s, 8, "Dovolenka", 0, 1439, 1), "7:00-10:00, Lekár, vyšetrenie 10:00-11:05, Dovolenka")
         self.assertEqual(self.volaj("TPriz", "NEUKONCENA_PRACA,ODCHOD_V_PRERUSENI", 1, 0, 0), "ODCHOD,HR")
+        self.assertEqual(self.volaj("TPriz", "OPAKOVANE_PRERUSENIE,ODCHOD_V_PRERUSENI", 0, 0, 0), "NAVRAT")
+        self.assertEqual(self.volaj("TPriz", "OPAKOVANE_PRERUSENIE,NEUKONCENE_PRERUSENIE", 0, 0, 0), "NAVRAT")
         self.assertEqual(self.volaj("TPriz", "", 0, 1, 1), "PRAZDNY,AUTO")
 
     def subor(self):

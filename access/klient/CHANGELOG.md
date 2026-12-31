@@ -4,7 +4,8 @@
 
 - **Môj mesiac** (nový `kl_09_Mesiac`, tlačidlo nad zoznamom Dnes): aktuálny a predošlý mesiac po dňoch, odpracované, saldo, koľko zostáva odpracovať a dni, ktoré treba doriešiť s HR. Klient nič nepočíta, ukazuje prehľad, ktorý pripravila HR (od HR 2.36.0). Okno píše, po ktorý deň údaje sú. Pri nedostupnom serveri ukáže poslednú uloženú kópiu.
 - Každý číta len svoj priečinok na serveri, práva nastaví `tools/fileserver/Nastav-Moj-Mesiac.ps1`. Klient navyše neukáže súbor s iným osobným číslom.
-- Razenie, súbor razenia ani konfigurácia sa nemenia. So starším HR tlačidlo len oznámi, že prehľad ešte nie je.
+- **Opakované tlačidlo prerušenia** (`kl_05_Razenie` 1.2.0): kto je na obede a klikne znova na Obed, dostane otázku, či sa vrátil do práce. Áno zapíše návrat, Nie nezapíše nič. Platí pre všetky prerušenia okrem nadčasu.
+- Súbor razenia ani konfigurácia sa nemenia. So starším HR tlačidlo len oznámi, že prehľad ešte nie je.
 - **Neoverené v Accesse.**
 
 ## Balík 1.0.9

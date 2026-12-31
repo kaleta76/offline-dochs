@@ -1,7 +1,7 @@
 -- Kontrola PRED migráciou 0032 (len čítanie, nič nemení): vie migrácia upraviť všetky funkcie, ktoré upravuje?
 -- Migrácia mení šesť funkcií náhradou presného textu v ich AKTUÁLNEJ definícii. Ak by niektorá mala inú podobu (napr. po súkromnom balíku), migrácia skončí chybou
 -- a nič nezmení. Táto kontrola to ukáže vopred. Očakávané: v stĺpci „stav“ je všade „ok“ (hľadaný text je v definícii raz) alebo „už upravené“ (po 0032).
--- Spustenie (srv1): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0032_kontrola_pred.sql
+-- Spustenie (vlastný server): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0032_kontrola_pred.sql
 WITH f(nazov, def, hladany, upraveny) AS (VALUES
   ('can_see',                  pg_get_functiondef('public.can_see(uuid)'::regprocedure),                  'public.is_manager_of(_emp)', 'is_deputy_of'),
   ('decide_correction',        pg_get_functiondef('public.decide_correction(uuid,boolean)'::regprocedure), 'IF NOT(public.same_organization(c.user_id) AND (public.is_manager_of(c.user_id) OR public.has_role(auth.uid(),''admin''))) THEN', 'can_approve_for'),

@@ -1,7 +1,7 @@
 # Kanál na prenos dávok
 
 `Kanal.ps1` prenáša dávky medzi aplikáciou a HR Accessom, ručne alebo z Plánovača úloh. Má dve cesty:
-- **`sftp`** cez dev-linux: trvalý kanál pre agenta a skúšky, **len s vymyslenými údajmi**. Na srv1 sa skript odmietne spustiť.
+- **`sftp`** cez dev-linux: trvalý kanál pre agenta a skúšky, **len s vymyslenými údajmi**. Na vlastnom serveri sa skript odmietne spustiť.
 - **`priecinok`** cez spoločný priečinok, napríklad OneDrive synchronizovaný do Windows. Prepustí len zašifrované dávky `.dochsx`.
 
 Plán prenáša len súbory. Prijatie dávky v Accesse a v aplikácii ostáva na človeku.

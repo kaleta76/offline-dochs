@@ -1,5 +1,5 @@
 -- Kontrola PRED migráciou 0034 (len čítanie, nič nemení): aký je stav spúšťača a číselníkov a čo by sa pri najbližšom Prijať založilo.
--- Spustenie (srv1): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0034_kontrola_pred.sql
+-- Spustenie (vlastný server): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0034_kontrola_pred.sql
 -- Spustenie (dev-linux): docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -f - < docs/migracie/0034_kontrola_pred.sql
 -- Lovable Cloud: obsah vložte do SQL editora (len SELECT).
 -- 1. Spúšťače na settings_versions: očakávané pred migráciou len settings_versions_immutable (po nej aj settings_versions_access_codes).

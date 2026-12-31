@@ -1,5 +1,5 @@
 -- Kontrola PRED migráciou 0033 (len čítanie, nič nemení): aké sú kódy LUNCH a ERRAND v tejto databáze a čo by migrácia urobila.
--- Spustenie (srv1): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0033_kontrola_pred.sql
+-- Spustenie (vlastný server): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0033_kontrola_pred.sql
 -- Spustenie (dev-linux): docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -f - < docs/migracie/0033_kontrola_pred.sql
 -- Lovable Cloud: obsah vložte do SQL editora (len SELECT).
 -- 1. Kódy v spoločnom číselníku: ktoré z dvoch kódov tam sú a s akými hodnotami (migrácia existujúci riadok neprepíše).

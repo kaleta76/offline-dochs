@@ -78,3 +78,4 @@ Terminál odovzdáva razenia lokálnemu dochádzkovému systému. Rozhranie je d
 9. História sa neprepisuje (žiadny force-push, žiadny rebase publikovaných commitov).
 10. Rob len to, čo úloha žiada. Každý zásah do nesúvisiacich súborov stojí vlastníka kredity.
 11. Priečinok `access/` je dochádzkový systém v Accesse (VBA a inštalátor), vyvíja ho Claude mimo Lovable. Lovable agent ho nemení; súbory v ňom sa nesmú prekonvertovať (inštalátor overuje SHA-256 po bajtoch).
+- Repozitár je verejný a Lovable je len prototyp: jediný odkaz na bežiacu aplikáciu je `offline-dochs.lovable.app`. Názov, doména, hardvér ani umiestnenie vlastného servera sa do kódu, dokumentov, správ commitov ani popisov PR nepíšu; návody používajú `example.com` a „vlastný server“.

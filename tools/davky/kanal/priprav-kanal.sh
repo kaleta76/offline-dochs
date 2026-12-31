@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Náhradný kanál na skúšky prenosu dávok: uzavretý SFTP účet na dev-linuxe. Len vymyslené údaje, nikdy nie na srv1.
+# Náhradný kanál na skúšky prenosu dávok: uzavretý SFTP účet na dev-linuxe. Len vymyslené údaje, nikdy nie na vlastnom serveri.
 #
 #   sudo bash priprav-kanal.sh zaloz 'ssh-ed25519 AAAA...'   založí účet a priečinky, vypíše riadok s kľúčom servera
 #   sudo bash priprav-kanal.sh platnost 202612301500         prístup skončí v tomto čase (miestny čas servera)
@@ -17,10 +17,9 @@ SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 
 chyba() { echo "CHYBA: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || chyba "spustite cez sudo"
-# srv1 poznáme podľa mena aj podľa kontajnera vlastného Supabase
-[ "$(hostname -s)" != srv1 ] || chyba "toto je srv1, kanál je len na skúšky"
+# vlastný server poznáme podľa kontajnera Supabase
 if command -v docker >/dev/null && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx supabase-db; then
-  chyba "beží tu databáza srv1 (supabase-db), kanál je len na skúšky"
+  chyba "beží tu databáza vlastného servera (supabase-db), kanál je len na skúšky"
 fi
 
 mkdir -p /run/sshd         # Ubuntu ho vytvára až so službou, sshd -t ho potrebuje

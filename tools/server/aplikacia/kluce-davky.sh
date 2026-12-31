@@ -3,7 +3,7 @@
 #
 # Co robi: vytvori dva pary RSA 3072 (podpis, sifrovanie) a ich sukromnu cast pripise do suboru s nastavenim servera ako riadky
 #   HR_SIGN_PRIVATE_KEY=...  a  HR_ENC_PRIVATE_KEY=...
-# Predvolene ~/aplikacia.env (srv1). Na dev-linuxe: sh tools/server/aplikacia/kluce-davky.sh ~/offline-dochs/.env.local
+# Predvolene ~/aplikacia.env (vlastný server). Na dev-linuxe: sh tools/server/aplikacia/kluce-davky.sh ~/offline-dochs/.env.local
 # Existujuce kluce neprepise. S --nove ich nahradi: vsetci ludia v HR si potom musia znova nacitat kluc aplikacie.
 # Kluce sa nikdy nevypisuju, neposielaj ich do chatu, Gitu ani projektu. Zalohovat ich netreba, po strate sa vytvoria nove.
 # Po spusteni treba restartovat aplikaciu. Odtlacok na porovnanie ukaze aplikacia (Sprava, Prenos s HR, Sifrovanie).

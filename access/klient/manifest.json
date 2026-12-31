@@ -1,6 +1,6 @@
 {
   "balik": "1.1.0",
-  "vytvorene": "2026-12-31 08:57:29",
+  "vytvorene": "2026-12-31 08:57:53",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [],
   "moduly": {
@@ -61,8 +61,8 @@
     "kl_09_Mesiac": {
       "subor": "moduly/kl_09_Mesiac.bas",
       "verzia": "1.0.0",
-      "sha256": "20f852b9166fce275422e7144ce16126a080a49a8a0ecb9c44d8d16fbf546b7f",
-      "obsah_sha256": "ea5720ab4674113718fcc856d3034928c5bee6bc06bf9e6a6af3daf39b8bc2a3"
+      "sha256": "fdf2c3031fa3577f53bdd5e7234d62415ebddde9a530bccaefd00feec24e4dc0",
+      "obsah_sha256": "924adf99833b95405d83a03a660a617f2d8d4e291dd315a6f656a52a3e7058ad"
     }
   }
 }

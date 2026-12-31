@@ -62,7 +62,7 @@ def zdroj():
     s += "".join(tn.cast(m30, "Function", n) for n in ("LoginZPrav", "CasHM", "CistyText", "PridajUsek", "PriznakyDna", "RiadokDna", "RiadokMesiaca"))
     s += "".join(tn.cast(m31, "Function", n) for n in ("BezLomky", "ChybaPriecinkaZalohy", "DenKopie", "NaZmazanie"))
     s += tn.cast(k0, "Function", "RozdelRiadky").replace("As String()", "As Variant")
-    s += "".join(tn.cast(k9, "Function", n) for n in ("HM", "HMZ", "JeDatum", "JeCeleCislo", "DenText", "NazovMesiaca", "TextPriznakov", "JeProblem", "Hodnota", "PocetMesiacov", "Cislo", "MesiacPreOkno"))
+    s += "".join(tn.cast(k9, "Function", n) for n in ("HM", "HMZ", "JeCislica", "JeDatum", "JeCeleCislo", "DenText", "NazovMesiaca", "TextPriznakov", "JeProblem", "Hodnota", "PocetMesiacov", "Cislo", "MesiacPreOkno"))
     # LibreOffice nevie priradiť výsledok funkcie do poľa a() As String
     s = re.sub(r"\ba = (?:kl_00_Spolocne\.)?RozdelRiadky\(strText\)", "a = Split(Replace(Replace(strText, vbCr & vbLf, vbLf), vbCr, vbLf), vbLf)", s)
     return s + VOLANIA

@@ -39,13 +39,17 @@ Public Function HMZ(ByVal l As Long) As String
     HMZ = IIf(l > 0, "+", "") & HM(l)
 End Function
 
+Private Function JeCislica(ByVal c As String) As Boolean
+    JeCislica = (AscW(c) >= 48 And AscW(c) <= 57)
+End Function
+
 Private Function JeDatum(ByVal s As String) As Boolean
     Dim i As Long
     If Len(s) <> 10 Then Exit Function
     For i = 1 To 10
         If i = 5 Or i = 8 Then
             If Mid$(s, i, 1) <> "-" Then Exit Function
-        ElseIf InStr(1, "0123456789", Mid$(s, i, 1), vbBinaryCompare) = 0 Then
+        ElseIf Not JeCislica(Mid$(s, i, 1)) Then
             Exit Function
         End If
     Next i
@@ -58,7 +62,7 @@ Private Function JeCeleCislo(ByVal s As String) As Boolean
     If Left$(s, 1) = "-" Then s = Mid$(s, 2)
     If Len(s) < 1 Or Len(s) > 7 Then Exit Function
     For i = 1 To Len(s)
-        If InStr(1, "0123456789", Mid$(s, i, 1), vbBinaryCompare) = 0 Then Exit Function
+        If Not JeCislica(Mid$(s, i, 1)) Then Exit Function
     Next i
     JeCeleCislo = True
 End Function

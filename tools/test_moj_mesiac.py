@@ -21,6 +21,9 @@ End Function
 Public Function TUsek(t As String, c As Long, n As String, z As Long, k As Long, d As Long) As String
 TUsek = PridajUsek(t, c, n, z, k, d = 1)
 End Function
+Public Function TObed(a As String, h As Long, f As Long, o As Long) As String
+TObed = BezVybavenehoObeda(a, h = 1, f, o)
+End Function
 Public Function TPriz(a As String, h As Long, u As Long, p As Long) As String
 TPriz = PriznakyDna(a, h = 1, u = 1, p = 1)
 End Function
@@ -59,7 +62,7 @@ def zdroj():
     with open(os.path.join(klient, "kl_00_Spolocne.bas"), encoding="utf-8") as f:
         k0 = f.read()
     s = "Option VBASupport 1\n" + konstanty(m30) + konstanty(m31) + konstanty(k9)
-    s += "".join(tn.cast(m30, "Function", n) for n in ("LoginZPrav", "CasHM", "CistyText", "PridajUsek", "PriznakyDna", "RiadokDna", "RiadokMesiaca"))
+    s += "".join(tn.cast(m30, "Function", n) for n in ("LoginZPrav", "CasHM", "CistyText", "PridajUsek", "PriznakyDna", "BezVybavenehoObeda", "RiadokDna", "RiadokMesiaca"))
     s += "".join(tn.cast(m31, "Function", n) for n in ("BezLomky", "ChybaPriecinkaZalohy", "DenKopie", "NaZmazanie"))
     s += tn.cast(k0, "Function", "RozdelRiadky").replace("As String()", "As Variant")
     s += "".join(tn.cast(k9, "Function", n) for n in ("HM", "HMZ", "JeCislica", "JeDatum", "JeCeleCislo", "DenText", "NazovMesiaca", "TextPriznakov", "JeProblem", "ZalomText", "JePoslednyDen", "Hodnota", "PocetMesiacov", "Cislo", "MesiacPreOkno"))
@@ -112,6 +115,16 @@ class MojMesiac(unittest.TestCase):
              self.volaj("TMes", "2026-12", 1, "2026-12-31", 9450, 9450, 9480, 30, -30, 270, 60),
              self.volaj("TDen", "2026-12-08", 450, 450, 0, 270, "", "7:00-19:00"), "#END", "", ""]
         return "\r\n".join(r)
+
+    def test_vybaveny_obed_bez_navratu(self):
+        k = "ODCHOD_Z_OBEDU"
+        self.assertEqual(self.volaj("TObed", k, 0, 450, 270), k)                 # nevybavené, chýba fond
+        self.assertEqual(self.volaj("TObed", k, 1, 450, 270), "")                # HR potvrdila
+        self.assertEqual(self.volaj("TObed", k, 0, 450, 450), "")                # plný deň
+        self.assertEqual(self.volaj("TObed", k, 0, 0, 120), k)                   # voľný deň ostáva na kontrolu
+        self.assertEqual(self.volaj("TObed", "DVOJITY_PRICHOD," + k + ",NEUKONCENA_PRACA", 1, 450, 270), "DVOJITY_PRICHOD,NEUKONCENA_PRACA")
+        self.assertEqual(self.volaj("TObed", "NEUKONCENA_PRACA", 1, 450, 270), "NEUKONCENA_PRACA")   # iná chyba po HR sa neskryje
+        self.assertEqual(self.volaj("TObed", "", 1, 450, 270), "")
 
     def test_klient_cita_subor_z_hr(self):
         t = self.subor()

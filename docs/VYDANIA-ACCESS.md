@@ -39,7 +39,7 @@ Robte to len ak ju niekto naozaj potrebuje (napr. počítač, na ktorom sa nedá
 2. Stiahnite si **zverejnené vydanie** (nie váš súkromný balík) a rozbaľte ho. Vo verejnom ZIP-e nie je modul snímača SKE a databáza nesmie vzniknúť zo súkromnej verzie, inak by ho obsahovala.
 3. Rozbalený priečinok nesmie obsahovať žiadnu inú databázu `.accdb` (inštalátor by ju ponúkol ako zdroj údajov). Spustite v ňom v PowerShelli `.\Instaluj-Dochadzku.ps1 -Tiho -NeOtvarat`
    (alebo dvojklikom `Instaluj.cmd`, ak nie je v priečinku žiadna iná databáza) **bez** parametra `-ZdrojovaDatabaza`: nesmú sa importovať žiadne údaje zo starej databázy.
-   Vznikne prázdna databáza `dochadzka-X.Y.Z.accdb`. Parameter `-NeOtvarat` zabráni, aby sa po inštalácii otvorila a zapísala vaše prihlásenie.
+   Vznikne prázdna databáza `dochadzka-X.Y.Z.accdb`. Od balíka 2.39.5 sa po inštalácii neotvára sama; neotvárajte ju, zapísala by vaše prihlásenie.
 4. Otvorte vytvorenú databázu a vyčistite údaje, ktoré vznikli pri inštalácii:
 
    | Kde | Čo urobiť |

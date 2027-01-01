@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.4.0
+'@Verzia 1.5.0
 Option Compare Database
 Option Explicit
 
@@ -43,6 +43,8 @@ Option Explicit
 ' - NastavPredvolby()                        : Doplní chýbajúce nastavenia klienta (predvolené hodnoty).
 ' - PripravPriecinky()                       : Vytvorí podpriečinky v KlientPriecinok; vráti text s odporúčanými právami.
 ' - PrijmiKlientskeRazenia(nanecisto)        : Skontroluje a prevezme súbory z prijem; vráti textový report.
+' - PotvrdMiestoPrijmu()                     : Otázka pred príjmom, keď databáza nie je tam, kde naposledy prijímala (možná kópia).
+' - JeIneMiesto(doteraz, teraz)              : ČISTÁ: líši sa miesto databázy od posledného príjmu?
 ' - GenerujKonfiguraciuKlienta()             : Zapíše konfiguracia\klient_konfig.txt (tlačidlá podľa číselníka prerušení).
 ' - PocetCakajucichSuborov(rok, mesiac)       : Koľko súborov z daného mesiaca čaká v prijem (kontrola pred uzávierkou).
 ' - PocetOdmietnutych(db, rok, mesiac, oc)   : Odmietnuté súbory mesiaca, ktoré sa neprijali ani neskôr (kontrola pred uzávierkou).
@@ -139,7 +141,46 @@ End Function
 
 Private Sub ZapisCasPrijmu()
     Call mod_00_Common.SetNastavenie("KlientPoslednyPrijem", Format$(mTeraz, "yyyy\-mm\-dd hh\:nn\:ss"), "Klient: čas posledného príjmu razení (súbor so starším razením, ktorý vtedy chýbal, je neoverený)")
+    Call mod_00_Common.SetNastavenie("KlientMiestoPrijmu", MiestoDatabazy(), "Klient: priečinok databázy pri poslednom príjme razení (z iného sa program pred príjmom opýta)")
 End Sub
+
+' Priečinok databázy. Miestny disk má vpredu meno počítača, pripojený sieťový disk sa prevedie na \\server\zdieľanie (každý ho môže mať
+' pod iným písmenom).
+Private Function MiestoDatabazy() As String
+    Dim fso As Object, dr As Object, s As String
+    s = CurrentProject.Path
+    MiestoDatabazy = s
+    If Left$(s, 2) = "\\" Then Exit Function
+    On Error GoTo Koniec
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set dr = fso.GetDrive(Left$(s, 2))
+    If dr.DriveType = 3 Then
+        MiestoDatabazy = dr.ShareName & Mid$(s, 3)
+        Exit Function
+    End If
+Koniec:
+    MiestoDatabazy = Environ$("COMPUTERNAME") & " " & s
+End Function
+
+' Iné miesto než pri poslednom príjme? Veľkosť písmen ani lomítko na konci nerozhoduje; prázdne doterajšie miesto = ešte sa neprijímalo.
+Public Function JeIneMiesto(ByVal strDoteraz As String, ByVal strTeraz As String) As Boolean
+    If Len(strDoteraz) = 0 Then Exit Function
+    If Right$(strDoteraz, 1) = "\" Then strDoteraz = Left$(strDoteraz, Len(strDoteraz) - 1)
+    If Right$(strTeraz, 1) = "\" Then strTeraz = Left$(strTeraz, Len(strTeraz) - 1)
+    JeIneMiesto = (LCase$(strDoteraz) <> LCase$(strTeraz))
+End Function
+
+' Otázka pred príjmom, keď databáza nie je tam, kde naposledy prijímala (skúška obnovy zo zálohy, kópia). Kópia by súbory presunula a
+' pravá databáza by ich nedostala. True = prijať. Nové miesto sa zapíše až pri príjme (ZapisCasPrijmu).
+Public Function PotvrdMiestoPrijmu() As Boolean
+    Dim strDoteraz As String
+    strDoteraz = mod_00_Common.GetNastavenie("KlientMiestoPrijmu", "")
+    PotvrdMiestoPrijmu = True
+    If Not JeIneMiesto(strDoteraz, MiestoDatabazy()) Then Exit Function
+    PotvrdMiestoPrijmu = (MsgBox("POZOR, toto môže byť KÓPIA databázy." & vbCrLf & vbCrLf & "Naposledy sa razenia prijímali v:" & vbCrLf & strDoteraz & vbCrLf & _
+        "Teraz je databáza v:" & vbCrLf & MiestoDatabazy() & vbCrLf & vbCrLf & "Kópia by razenia odobrala pravej databáze." & vbCrLf & vbCrLf & _
+        "Je toto pravá databáza a majú sa razenia prijať sem?", vbExclamation + vbYesNo + vbDefaultButton2, "Príjem razení z klientov") = vbYes)
+End Function
 
 ' Základný priečinok bez záverečného lomítka; prázdny reťazec, ak nie je nastavený.
 Private Function ZakladPriecinok() As String

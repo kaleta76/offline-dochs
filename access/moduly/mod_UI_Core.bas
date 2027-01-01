@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Core"
-'@Verzia 2.9.6
+'@Verzia 2.9.7
 Option Compare Database
 Option Explicit
 
@@ -41,11 +41,12 @@ Option Explicit
 ' - UI_SkryMenuPriStarte()         : Skryje pás kariet aj panel objektov pri štarte (podľa nastavenia).
 ' - UI_PrepniSkryvanieMenuUI()     : Prepne nastavenie "skrývať menu pri štarte".
 ' - UI_ZneplatniKonzolu()          : Vynúti nové vygenerovanie konzoly pri najbližšom otvorení.
-' - UI_ZnovuVytvorKonzoluUI()      : Znovu vytvorí konzolu (po potvrdení).
+' - UI_ZnovuVytvorKonzoluUI()      : Konzola sa vytvorí nanovo pri ďalšom otvorení databázy.
+' - UI_KonzolaPriOtvoreni(uvod, nadpis) : To isté s vlastným úvodom; ponúkne zatvorenie databázy.
 ' - UI_DiagnostikaText()           : Stručná diagnostika rozloženia (pre protokol inštalátora).
 '===============================================================================
 
-Public Const VERZIA_UI As String = "2.10.5"
+Public Const VERZIA_UI As String = "2.10.6"
 
 Private Const FRM_KONZOLA As String = "frmHlavnaKonzola"
 Private Const TAB_KONZOLA As String = "tabMainKonzola"
@@ -674,13 +675,21 @@ Public Function UI_PrepniSkryvanieMenuUI() As Boolean
 End Function
 
 '-------------------------------------------------------------------------------
-' Znovu vytvorí konzolu (po potvrdení) - použite, ak sa niektoré okno zobrazuje chybne.
+' Konzola sa nedá prestavať, kým beží jej vlastné tlačidlo (okno sa nedá zmazať), preto sa vytvorí až pri ďalšom otvorení
+' databázy. Ponúkne jej zatvorenie.
+'-------------------------------------------------------------------------------
+Public Sub UI_KonzolaPriOtvoreni(ByVal strUvod As String, ByVal strNadpis As String)
+    Call UI_ZneplatniKonzolu
+    If MsgBox(strUvod & "Konzola sa vytvorí nanovo pri ďalšom otvorení databázy. Údaje sa nemenia." & vbCrLf & vbCrLf & _
+              "Zatvoriť databázu teraz? Potom ju znova otvorte.", vbQuestion + vbYesNo, strNadpis) = vbYes Then Application.Quit acQuitSaveNone
+End Sub
+
+'-------------------------------------------------------------------------------
+' Znovu vytvorí konzolu - použite, ak sa niektoré okno zobrazuje chybne.
 '-------------------------------------------------------------------------------
 Public Function UI_ZnovuVytvorKonzoluUI() As Boolean
     On Error GoTo Chyba
-    If MsgBox("Konzola sa znovu vygeneruje a okno sa na chvíľu zavrie. Pokračovať?", vbQuestion + vbYesNo, "Konzola") <> vbYes Then Exit Function
-    Call UI_ZneplatniKonzolu
-    Call RekonstruujHlavnuKonzolu
+    Call UI_KonzolaPriOtvoreni("", "Konzola")
     UI_ZnovuVytvorKonzoluUI = True
     Exit Function
 Chyba:

@@ -2,6 +2,7 @@
 // tu sa dávka zostaví z doterajších exportov a rozloží sa dávka z HR. Všetko beží pod prihlásením správcu.
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { checkAccessConfig, parseImportResult } from "./access-config";
 import {
   batchFileName,
   batchJson,
@@ -366,4 +367,40 @@ export async function openIncoming(
   )
     throw new Error("Obsah nepatrí k obalu. Súbor sa nepoužil.");
   return batch;
+}
+
+/** Otvorí súbor z HR a odmietne dávku opačného smeru. */
+export async function readIncoming(
+  file: File,
+  stream: Pick<TransferStream, "encrypted" | "keys">,
+  organizationId: string | undefined,
+): Promise<ParsedBatch> {
+  const b = await openIncoming(new Uint8Array(await file.arrayBuffer()), stream, organizationId);
+  if (b.head.direction !== "HR_SRV")
+    throw new Error("Toto je dávka pre HR. Prijíma sa v HR Accesse, nie tu.");
+  return b;
+}
+export function checkBatchConfig(b: ParsedBatch) {
+  const config = batchJson(b.files, "dochs_config.json");
+  const problems = config ? checkAccessConfig(config).errors : [];
+  if (problems.length)
+    throw new Error(`Nastavenia v dávke majú chyby (${problems.length}): ${problems[0]}`);
+}
+/** Dávka mení nastavenia výpočtu: správca musí vybrať, od ktorého mesiaca platia. */
+export const configNeedsConsent = (r: AcceptResult) =>
+  r.status === "preview" && parseImportResult(r.config)?.status === "preview";
+
+/** Prijme súbor bez otázok; keď by sa bolo treba opýtať, nič nezapíše a vráti `decide`. */
+export async function acceptFile(
+  file: File,
+  stream: Pick<TransferStream, "encrypted" | "keys">,
+  organizationId: string,
+  configFrom: string,
+  client = db,
+): Promise<AcceptResult | "decide"> {
+  const b = await readIncoming(file, stream, organizationId);
+  checkBatchConfig(b);
+  const r = await acceptBatch(b, { dryRun: true, configFrom }, client);
+  if (r.status === "generation" || configNeedsConsent(r)) return "decide";
+  return acceptBatch(b, { dryRun: false, configFrom }, client);
 }

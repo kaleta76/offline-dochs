@@ -152,7 +152,7 @@ def zdroj():
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
-    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\n", 1)
+    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\nDim mEdUkon As Long\n", 1)
     dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
     dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
     dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
@@ -262,8 +262,9 @@ class Nepritomnosti(unittest.TestCase):
         self.assertEqual(n("420:1:Z,780:18:Z,1075:18:K,1080:3:Z,1260:1:K").split("/")[0::3], ["", "1"])
         # koniec o 15:00 aj odchod o 15:00 sú v poriadku
         self.assertEqual(n("420:1:Z,780:18:Z,900:1:K,1080:3:Z,1260:1:K"), "/630/180/0")
-        # lekár nemá príznak do konca smeny, voľno do 14:00 fond neprekročí
-        self.assertEqual(n("420:1:Z,780:2:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "0"])
+        # lekár nemá príznak do konca smeny: neskráti sa, ale hlási; voľno do 14:00 fond neprekročí
+        self.assertEqual(n("420:1:Z,780:2:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "1"])
+        self.assertEqual(n("420:1:Z,690:7:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "0"])
         self.assertEqual(n("420:1:Z,780:18:Z,840:3:Z,1020:1:K").split("/")[0::3], ["", "0"])
         # voľný deň sa neposudzuje
         self.assertEqual(self.volaj("PredN", "420:18:Z,780:3:Z,900:1:K", 0, 1, 1).split("/")[0::3], ["", "0"])
@@ -301,6 +302,13 @@ class Nepritomnosti(unittest.TestCase):
             self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z" % zac, 480), dvakrat + "; chýba koniec prerušenia")
         self.assertEqual(self.volaj("EdDen", "540:3:Z,540:1:Z,720:1:K", 180), "")
         self.assertEqual(self.volaj("EdDen", "420:1:Z,600:2:Z,1020:4:Z,1020:1:Z,1140:1:K", 480).split(";")[0], dvakrat)
+
+    def test_editor_odchod_ukonci_prerusenie(self):
+        # opravený deň zo skúšky A6: voľno 13:00, Odchod 15:00, Nadčas 18:00
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,1080:3:Z,1260:1:K", 480), "")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,900:18:K", 450), "")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,905:18:K", 450), "koniec prerušenia bez začiatku")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,690:7:Z,858:1:K", 270), "chýba koniec prerušenia")  # Odchod namiesto návratu z obeda
 
     def test_editor_stale_upozorni(self):
         chyba = "chýba koniec prerušenia"

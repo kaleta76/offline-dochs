@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_30_MojMesiac"
-'@Verzia 1.0.0
+'@Verzia 1.0.4
 Option Compare Database
 Option Explicit
 
@@ -16,8 +16,9 @@ Option Explicit
 '          DOCHSMESIAC;1
 '          oc=9000001
 '          vytvorene=2027-01-05T07:31:10
-'          mesiac=2027-01;OTVORENY;2027-01-04;9450;900;960;60;8490;0
-'                 mesiac;stav;údaje po deň (- = zatiaľ žiadne);fond mesiaca;fond, odpracované a saldo po tento deň;zostáva;nadčas s príkazom
+'          mesiac=2027-01;OTVORENY;2027-01-04;9450;900;960;60;8490;0;0
+'                 mesiac;stav;údaje po deň (- = zatiaľ žiadne);fond mesiaca;fond, odpracované a saldo po tento deň;zostáva;nadčas s príkazom;z neho na chýbajúci fond
+'                 (posledné pole od HR 2.38.0 len pri skončenom alebo uzavretom mesiaci; saldo ho už obsahuje, tak ako výkaz)
 '          den=2027-01-04;450;480;30;0;HR,ODCHOD;7:00-15:30, Lekár 10:00-11:00
 '                 deň;fond;odpracované;saldo;nadčas;príznaky;text      (dni patria k poslednému riadku mesiac)
 '          #END
@@ -98,7 +99,7 @@ End Function
 ' strAn = kódy z DochadzkaDni.Anomalia
 Public Function PriznakyDna(ByVal strAn As String, ByVal bHR As Boolean, ByVal bAuto As Boolean, ByVal bPrazdny As Boolean) As String
     Dim v As Variant, p() As String, s As String
-    For Each v In Array("NEUKONCENA_PRACA=ODCHOD", "ODCHOD_BEZ_PRICHODU=PRICHOD", "NEUKONCENE_PRERUSENIE=NAVRAT", "OPAKOVANE_PRERUSENIE=NAVRAT", "KONIEC_BEZ_ZACIATKU=ZACIATOK", "DVOJITY_PRICHOD=DVOJITY")
+    For Each v In Array("NEUKONCENA_PRACA=ODCHOD", "ODCHOD_BEZ_PRICHODU=PRICHOD", "NEUKONCENE_PRERUSENIE=NAVRAT", "OPAKOVANE_PRERUSENIE=NAVRAT", "ODCHOD_Z_OBEDU=NAVRAT", "KONIEC_BEZ_ZACIATKU=ZACIATOK", "DVOJITY_PRICHOD=DVOJITY")
         p = Split(CStr(v), "=")
         If InStr(1, "," & strAn & ",", "," & p(0) & ",", vbBinaryCompare) > 0 And InStr(1, "," & s & ",", "," & p(1) & ",", vbBinaryCompare) = 0 Then s = s & IIf(Len(s) > 0, ",", "") & p(1)
     Next v
@@ -108,14 +109,23 @@ Public Function PriznakyDna(ByVal strAn As String, ByVal bHR As Boolean, ByVal b
     PriznakyDna = s
 End Function
 
+' Odchod bez návratu z obeda nie je chyba v plnom dni ani v dni, ktorý už HR upravila (rovnako ako na karte 3).
+Public Function BezVybavenehoObeda(ByVal strAn As String, ByVal bHR As Boolean, ByVal lFond As Long, ByVal lOdpr As Long) As String
+    Dim s As String
+    BezVybavenehoObeda = strAn
+    If Not (bHR Or (lFond > 0 And lOdpr >= lFond)) Then Exit Function
+    s = Replace("," & strAn & ",", ",ODCHOD_Z_OBEDU,", ",")
+    If Len(s) > 2 Then BezVybavenehoObeda = Mid$(s, 2, Len(s) - 2) Else BezVybavenehoObeda = ""
+End Function
+
 Public Function RiadokDna(ByVal strDen As String, ByVal lFond As Long, ByVal lOdpr As Long, ByVal lSaldo As Long, ByVal lNadcas As Long, ByVal strPriznaky As String, ByVal strText As String) As String
     RiadokDna = "den=" & strDen & ";" & lFond & ";" & lOdpr & ";" & lSaldo & ";" & lNadcas & ";" & strPriznaky & ";" & CistyText(strText)
 End Function
 
 Public Function RiadokMesiaca(ByVal strMes As String, ByVal bUzavrety As Boolean, ByVal strDo As String, ByVal lFond As Long, ByVal lFondDo As Long, ByVal lOdprDo As Long, _
-                              ByVal lSaldoDo As Long, ByVal lZostava As Long, ByVal lNadcas As Long) As String
+                              ByVal lSaldoDo As Long, ByVal lZostava As Long, ByVal lNadcas As Long, ByVal lNaFond As Long) As String
     RiadokMesiaca = "mesiac=" & strMes & ";" & IIf(bUzavrety, "UZAVRETY", "OTVORENY") & ";" & strDo & ";" & lFond & ";" & lFondDo & ";" & lOdprDo & ";" & lSaldoDo & ";" & _
-                    IIf(lZostava > 0, lZostava, 0) & ";" & lNadcas
+                    IIf(lZostava > 0, lZostava, 0) & ";" & lNadcas & ";" & lNaFond
 End Function
 
 '===============================================================================
@@ -218,7 +228,7 @@ End Function
 Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, ByVal lRok As Long, ByVal lMes As Long, ByVal dPosl As Date, ByVal strCele As String) As String
     Dim rs As DAO.Recordset, strKrit As String, strDni As String, usek(1 To 31) As String, raz(1 To 31) As String, cely(1 To 31) As Boolean, bC As Boolean, bUz As Boolean, d As Date, dDo As Date, i As Long
     Dim lFond As Long, lFondDo As Long, lOdprDo As Long, lSaldoDo As Long, lSaldo As Long, lNad As Long, f As Long, o As Long, b As Long, nd As Long, strP As String, strT As String
-    Dim bPrazdny As Boolean, bAuto As Boolean, bPoleA As Boolean, bPoleO As Boolean, strAn As String, dZac As Date, dKon As Date
+    Dim bPrazdny As Boolean, bAuto As Boolean, bHR As Boolean, bPoleA As Boolean, bPoleO As Boolean, strAn As String, dZac As Date, dKon As Date, lNaFond As Long
 
     bUz = mod_18_Uzavierka.JeUzavrety(strOC, lRok, lMes)
     If Not bUz Then Call modMesaatnaDochadzka.PrepocitajMesiac(db, strOC, CInt(lRok), CInt(lMes))
@@ -261,7 +271,8 @@ Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, By
             If bPoleA Then strAn = CStr(Nz(rs!Anomalia, ""))
             If bPoleO Then bAuto = CBool(Nz(rs!AutoOprava, False))
             bPrazdny = (f > 0 And o = 0 And Len(raz(i)) = 0 And Len(usek(i)) = 0)
-            strP = PriznakyDna(strAn, mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, d), bAuto, bPrazdny)
+            bHR = mod_05_UI_AttendanceEditor.Ed_JeDenRucneUpraveny(strOC, d)
+            strP = PriznakyDna(BezVybavenehoObeda(strAn, bHR, f, o), bHR, bAuto, bPrazdny)
             strT = usek(i)
             If Len(raz(i)) > 0 And (Len(strT) = 0 Or InStr(1, strP, "ODCHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "PRICHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "NAVRAT", vbBinaryCompare) > 0 Or _
                InStr(1, strP, "ZACIATOK", vbBinaryCompare) > 0 Or InStr(1, strP, "DVOJITY", vbBinaryCompare) > 0) Then strT = strT & IIf(Len(strT) > 0, " | ", "") & "razenia: " & raz(i)
@@ -270,7 +281,9 @@ Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, By
         rs.MoveNext
     Loop
     rs.Close
-    CastMesiaca = RiadokMesiaca(Format$(dZac, "yyyy\-mm"), bUz, IIf(dDo < dZac, "-", Format$(dDo, "yyyy\-mm\-dd")), lFond, lFondDo, lOdprDo, lSaldoDo, -lSaldo, lNad) & vbCrLf & strDni
+    ' nariadený nadčas, ktorým sa po konci mesiaca kryje chýbajúci fond: bez neho by saldo nesedelo s výkazom
+    If dDo = dKon Then lNaFond = mod_24_Nadcas.NadcasNaFond(strOC, lRok, lMes)
+    CastMesiaca = RiadokMesiaca(Format$(dZac, "yyyy\-mm"), bUz, IIf(dDo < dZac, "-", Format$(dDo, "yyyy\-mm\-dd")), lFond, lFondDo, lOdprDo, lSaldoDo + lNaFond, -(lSaldo + lNaFond), lNad, lNaFond) & vbCrLf & strDni
 End Function
 
 Private Function TextZamestnanca(ByRef db As DAO.Database, ByVal strOC As String, ByVal dPosl As Date, ByVal strCele As String) As String
@@ -294,7 +307,7 @@ End Sub
 ' strLen = "" všetci, inak osobné čísla v tvare "|9000001|9000002|"
 Private Function Zverejni(ByVal strLen As String) As String
     Dim db As DAO.Database, rs As DAO.Recordset, strZ As String, strOC As String, strLogin As String, strPrava As String, strZoznam As String, strPlatni As String, strPr As String
-    Dim nOk As Long, nBez As Long, nChyb As Long, dPosl As Date, strCele As String, fso As Object, o As Object, dicLogin As Object
+    Dim nOk As Long, nBez As Long, strBez As String, nChyb As Long, dPosl As Date, strCele As String, fso As Object, o As Object, dicLogin As Object
     On Error GoTo Chyba
     strZ = Zaklad()
     If Not JePriecinok(strZ) Then Exit Function
@@ -328,6 +341,7 @@ Private Function Zverejni(ByVal strLen As String) As String
                 End If
             Else
                 nBez = nBez + 1
+                If nBez <= 5 Then strBez = strBez & IIf(nBez > 1, ", ", "") & strOC
             End If
         End If
         rs.MoveNext
@@ -341,8 +355,8 @@ Private Function Zverejni(ByVal strLen As String) As String
     Next o
     SysCmd acSysCmdClearStatus
     DoCmd.Hourglass False
-    Zverejni = "Môj mesiac v klientovi: zverejnený pre " & nOk & " zamestnancov." & vbCrLf
-    If nBez > 0 Then Zverejni = Zverejni & "SKONTROLUJTE: " & nBez & " zamestnancov nemá priečinok s právami. Správca servera má spustiť Nastav-Moj-Mesiac.ps1." & vbCrLf
+    Zverejni = "Môj mesiac v klientovi: zverejnený, zamestnancov: " & nOk & "." & vbCrLf
+    If nBez > 0 Then Zverejni = Zverejni & "Zatiaľ bez prehľadu: " & strBez & IIf(nBez > 5, " a ďalší (" & nBez & ")", "") & ". Sprístupní im ho správca servera (skript Nastav-Moj-Mesiac.ps1). Razenia to neovplyvňuje." & vbCrLf
     If nChyb > 0 Then Zverejni = Zverejni & "SKONTROLUJTE: " & nChyb & " prehľadov sa nepodarilo zapísať, skúsi sa to znova nabudúce." & vbCrLf
     Call mod_00_Common.ZapisLog("mod_30_MojMesiac.Zverejni", "INFO", "Prehľady: zapísané " & nOk & ", bez práv " & nBez & ", chyby " & nChyb)
     Exit Function

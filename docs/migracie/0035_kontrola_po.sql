@@ -1,5 +1,5 @@
 -- Kontrola PO migrácii 0035 (len čítanie, nič nemení): funkcia je založená s očakávanými právami a nič iné sa nezmenilo.
--- Spustenie (srv1): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_po.sql
+-- Spustenie (vlastný server): docker exec -i supabase-db psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_po.sql
 -- Spustenie (dev-linux): docker exec -i supabase_db_nbvsvkwizywoflbhvfzl psql -U supabase_admin -d postgres -X -f - < docs/migracie/0035_kontrola_po.sql
 -- Lovable Cloud: obsah vložte do SQL editora (len SELECT).
 -- 1. Funkcia: očakávané SECURITY DEFINER = ano, prázdny search_path = ano, anon a authenticated môžu spustiť, PUBLIC nie.

@@ -1,5 +1,23 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.2.2
+
+- **Vypnutie počítača s otvoreným klientom** (`kl_06_Okno`): keď pri nedostupnom serveri čakali razenia, klient pri vypínaní skúšal odosielať a ukázal správu, a Windows hlásil, že bráni reštartu (skúška 1. 1. 2027). Pri takom zatvorení sa už na nič nečaká. Razenia ostávajú na disku a odošlú sa pri ďalšom spustení. Tlačidlo Koniec sa nemení, na čakajúce razenia upozorní.
+- Súbor razenia, konfigurácia ani Môj mesiac sa nemenia.
+- **Neoverené v Accesse.**
+
+## Balík 1.2.1
+
+- **Odchod z nadčasu** (`kl_05_Razenie`): kto prišiel len na nadčas (napríklad v sobotu), nedostane pri odchode otázku, že nemá zapísaný príchod. Otázka po inom prerušení bez príchodu ostáva.
+- Súbor razenia, konfigurácia ani Môj mesiac sa nemenia.
+- **Neoverené v Accesse.**
+
+## Balík 1.2.0
+
+- **Môj mesiac** (`kl_09_Mesiac`): text po otvorení nie je označený, dlhý deň pokračuje odsadene pod stĺpcom Priebeh dňa. Pri skončenom mesiaci už nepíše „do konca mesiaca zostáva“, ale koľko chýba. Ukáže aj nadčas použitý na chýbajúci fond (od HR 2.38.0).
+- Číta aj prehľady zo staršieho HR. Razenie, súbor razenia ani konfigurácia sa nemenia.
+- **Neoverené v Accesse.**
+
 ## Balík 1.1.0
 
 - **Môj mesiac** (nový `kl_09_Mesiac`, tlačidlo nad zoznamom Dnes): aktuálny a predošlý mesiac po dňoch, odpracované, saldo, koľko zostáva odpracovať a dni, ktoré treba doriešiť s HR. Klient nič nepočíta, ukazuje prehľad, ktorý pripravila HR (od HR 2.36.0). Okno píše, po ktorý deň údaje sú. Pri nedostupnom serveri ukáže poslednú uloženú kópiu.

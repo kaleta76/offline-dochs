@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_05_Razenie"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -142,6 +142,8 @@ Public Function OtazkaPredRazenim(ByVal strRazenia As String, ByVal strKod As St
             End If
         End If
     End If
+    ' odchod z nadčasu: kto prišiel len na nadčas, príchod nemá a je to v poriadku
+    If bMam And Len(strKodNadcasu) > 0 And StrComp(strKodP, strKodNadcasu, vbBinaryCompare) = 0 And StrComp(strSmerP, "OUT", vbBinaryCompare) = 0 Then Exit Function
     If StrComp(strKod, "WORK", vbBinaryCompare) = 0 And StrComp(strSmer, "OUT", vbBinaryCompare) = 0 And Not bPrichod Then OtazkaPredRazenim = OTAZKA_BEZ_PRICHODU
 End Function
 

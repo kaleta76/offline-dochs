@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_06_Okno"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -533,16 +533,20 @@ Public Function KlientKoniec() As Boolean
 End Function
 
 ' Zatvorenie okna inak než tlačidlom Koniec (napr. Ctrl+F4) ukončí klienta, aby neostal bežať bez okna so zámkom inštancie.
-' Rovnako ako pri tlačidle Koniec: posledný pokus o odoslanie a upozornenie na čakajúce razenia.
+' Takto okno zatvára aj Windows pri odhlásení, vypnutí a reštarte, preto sa na nič nečaká: pri nedostupnom serveri sa odoslanie
+' neskúša a správa sa neukáže, inak by klient vypnutie počítača zdržal. Čakajúce razenia sú na disku a odošlú sa pri ďalšom spustení.
 Public Function KlientZatvorene() As Boolean
     Dim lPocet As Long
     If Not mAktivne Or mKoncim Then Exit Function
     mAktivne = False
     Call kl_00_Spolocne.ZapisLog("WARN", "Okno bolo zatvorené inak než tlačidlom Koniec, klient sa ukončuje.")
     On Error Resume Next
-    If Len(kl_03_Fronta.CestaPrijmu()) > 0 Then Call kl_03_Fronta.OdosliCakajuce(True)
     lPocet = kl_03_Fronta.PocetVoFronte()
-    If lPocet > 0 Then MsgBox TextPriKonci(lPocet), vbInformation, "Dochádzka"
+    If lPocet > 0 And Len(kl_03_Fronta.CestaPrijmu()) > 0 And Not kl_03_Fronta.ServerNedostupny() Then
+        Call kl_03_Fronta.OdosliCakajuce(True)
+        lPocet = kl_03_Fronta.PocetVoFronte()
+    End If
+    If lPocet > 0 Then Call kl_00_Spolocne.ZapisLog("INFO", TextPriKonci(lPocet))
     Err.Clear
     On Error GoTo 0
     Call kl_07_Spustenie.Ukonci

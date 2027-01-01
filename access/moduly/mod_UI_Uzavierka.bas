@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Uzavierka"
-'@Verzia 1.3.0
+'@Verzia 1.3.2
 Option Compare Database
 Option Explicit
 
@@ -253,11 +253,18 @@ End Function
 ' UZAVRETIE, OTVORENIE, KONTROLA
 '===============================================================================
 
+' Text pod tlačidlami; Repaint ho ukáže hneď, bez spracovania ďalších stlačení (DoEvents by dovolil druhé Uzavrieť)
+Private Sub Uz_Priebeh(ByVal frm As Form, ByVal strText As String)
+    On Error Resume Next
+    frm!lblUzStav.Caption = strText
+    frm.Repaint
+End Sub
+
 Public Function Uz_UzavriUI() As Boolean
     On Error GoTo Chyba
     Dim frm As Form, lRok As Long, lMes As Long, vOC As Variant, v As Variant, strPotv As String, strPozn As String
     Dim nOk As Long, nChyb As Long, strChyby As String, strE As String, nAno As Long, nNav As Long, strUpoz As String, n As Long
-    Dim strKontrola As String, nKontrola As Long, strSubor As String, strBezDavky As String
+    Dim strKontrola As String, nKontrola As Long, strSubor As String, strBezDavky As String, strDni As String, l As Long, lCh As Long
 
     Set frm = Forms(FRM_UZ)
     If Not ZvolenyMesiac(frm, lRok, lMes) Then Exit Function
@@ -281,9 +288,14 @@ Public Function Uz_UzavriUI() As Boolean
         Exit Function
     End If
     strPozn = Trim$(CStr(Nz(frm!txtUzDovod.Value, "")))
+    n = UBound(vOC) - LBound(vOC) + 1
+
+    ' pri veľa ľuďoch trvá kontrola aj minútu: okno musí hovoriť, že sa pracuje
+    Call Uz_Priebeh(frm, "Kontrolujem razenia pred uzávierkou, čakajte...")
 
     ' neoverené a odložené razenia, razenia mimo dochádzky, dni s dvomi zdrojmi: HR ich pred uzavretím potvrdí
     strKontrola = mod_12_TerminalPriprava.KontrolaPredUzavierkou(lRok, lMes, vOC, nKontrola)
+    Call Uz_Priebeh(frm, "")
     If nKontrola > 0 Then
         strSubor = CurrentProject.Path & "\kontrola_pred_uzavierkou_" & Format$(lRok, "0000") & Format$(lMes, "00") & ".txt"
         Call mod_00_Common.UlozUTF8Sustor(strSubor, "Kontrola pred uzávierkou " & lMes & "/" & lRok & ", " & Format$(Now, "yyyy\-mm\-dd hh:nn") & vbCrLf & vbCrLf & strKontrola)
@@ -300,16 +312,24 @@ Public Function Uz_UzavriUI() As Boolean
         Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "WARN", "Uzávierka " & lMes & "/" & lRok & " bez záverečnej dávky, dôvod: " & strBezDavky & ", " & mod_00_Common.Uzivatel())
     End If
 
+    ' zoznam chýb môže byť starší než posledná úprava dňa
+    DoCmd.Hourglass True
     For Each v In vOC
-        nAno = nAno + mod_09_AutoOprava.PocetAnomalii(CInt(lRok), CInt(lMes), CStr(v), "CHYBA")
+        l = l + 1
+        Call Uz_Priebeh(frm, "Kontrolujem dni zamestnancov: " & l & " z " & n & ", čakajte...")
+        If Not mod_18_Uzavierka.JeUzavrety(CStr(v), lRok, lMes) Then Call mod_09_AutoOprava.AnalyzujMesiacZamestnanca(CurrentDb, CStr(v), CInt(lRok), CInt(lMes))
+        lCh = mod_09_AutoOprava.PocetAnomalii(CInt(lRok), CInt(lMes), CStr(v), "CHYBA")
+        If lCh > 0 And Len(strDni) < 300 Then strDni = strDni & mod_09_AutoOprava.TextAnomalii(CInt(lRok), CInt(lMes), CStr(v), 3)
+        nAno = nAno + lCh
         nNav = nNav + mod_09_AutoOprava.PocetNavrhov(CInt(lRok), CInt(lMes), "NAVRH", CStr(v))
     Next v
-    n = UBound(vOC) - LBound(vOC) + 1
+    DoCmd.Hourglass False
+    Call Uz_Priebeh(frm, "")
     If nAno > 0 Or nNav > 0 Then
         strUpoz = vbCrLf & vbCrLf & "POZOR: u označených zamestnancov zostali nevyriešené nezrovnalosti (chyby: " & nAno & _
-                  ", návrhy opráv na schválenie: " & nNav & "). Po uzavretí ich už nebude možné opraviť bez opätovného otvorenia mesiaca."
+                  ", návrhy opráv na schválenie: " & nNav & "):" & vbCrLf & Left$(strDni, 380) & IIf(Len(strDni) > 380, "..." & vbCrLf, "") & "Po uzavretí ich už nebude možné opraviť bez opätovného otvorenia mesiaca."
     End If
-    If MsgBox("Uzavrieť mesiac " & lMes & "/" & lRok & " pre " & n & " zamestnancov (potvrdil: " & strPotv & ")?" & vbCrLf & vbCrLf & _
+    If MsgBox("Uzavrieť mesiac " & lMes & "/" & lRok & "? Zamestnancov: " & n & ", potvrdil: " & strPotv & "." & vbCrLf & vbCrLf & _
               "Po uzavretí sa nebudú dať meniť razenia, výpočet, fond ani pravidlá prerušení platné pre tento mesiac. " & _
               "Otvoriť ho možno len s uvedením dôvodu a zostavu bude treba vytlačiť a podpísať znova." & strUpoz, _
               vbQuestion + vbYesNo + vbDefaultButton2, NADPIS_MSG) <> vbYes Then Exit Function
@@ -318,6 +338,7 @@ Public Function Uz_UzavriUI() As Boolean
     DoCmd.Hourglass True
     For Each v In vOC
         SysCmd acSysCmdSetStatus, "Uzávierka " & lMes & "/" & lRok & ": " & CStr(v)
+        Call Uz_Priebeh(frm, "Uzatváram: " & (nOk + nChyb + 1) & " z " & n & ", čakajte...")
         strE = mod_18_Uzavierka.Uzavri(CStr(v), lRok, lMes, strPotv, strPozn)
         If Len(strE) = 0 Then
             nOk = nOk + 1
@@ -334,7 +355,7 @@ Public Function Uz_UzavriUI() As Boolean
     frm!lblUzStav.Caption = "Uzavretých: " & nOk & IIf(nChyb > 0, ", neuzavretých: " & nChyb, "") & "."
     frm!chkUzPodpisane = False
     If nChyb = 0 Then
-        MsgBox "Mesiac " & lMes & "/" & lRok & " bol uzavretý pre " & nOk & " zamestnancov.", vbInformation, NADPIS_MSG
+        MsgBox "Mesiac " & lMes & "/" & lRok & " bol uzavretý. Zamestnancov: " & nOk & ".", vbInformation, NADPIS_MSG
     Else
         MsgBox "Uzavretých: " & nOk & vbCrLf & "Neuzavretých: " & nChyb & vbCrLf & vbCrLf & strChyby, vbExclamation, NADPIS_MSG
     End If
@@ -348,6 +369,7 @@ Chyba:
     On Error Resume Next
     DoCmd.Hourglass False
     SysCmd acSysCmdClearStatus
+    Call Uz_Priebeh(frm, "")
     Call mod_00_Common.ZapisLog("mod_UI_Uzavierka.Uz_UzavriUI", "ERROR", strE)
     MsgBox "Uzavretie sa nepodarilo: " & strE, vbExclamation, NADPIS_MSG
 End Function
@@ -371,7 +393,7 @@ Public Function Uz_OtvorMesiacUI() As Boolean
         Exit Function
     End If
     n = UBound(vOC) - LBound(vOC) + 1
-    If MsgBox("Znova otvoriť mesiac " & lMes & "/" & lRok & " pre " & n & " zamestnancov?" & vbCrLf & vbCrLf & "Dôvod: " & strDovod & vbCrLf & vbCrLf & _
+    If MsgBox("Znova otvoriť mesiac " & lMes & "/" & lRok & "? Zamestnancov: " & n & "." & vbCrLf & vbCrLf & "Dôvod: " & strDovod & vbCrLf & vbCrLf & _
               "Podpísaná zostava tým prestáva platiť - po úprave bude treba zostavu vytlačiť, podpísať a mesiac uzavrieť znova. " & _
               "Otvorenie sa zaznamená (kto, kedy, dôvod).", vbQuestion + vbYesNo + vbDefaultButton2, NADPIS_MSG) <> vbYes Then Exit Function
 
@@ -391,7 +413,7 @@ Public Function Uz_OtvorMesiacUI() As Boolean
     Call Uz_ObnovUI
     frm!lblUzStav.Caption = "Otvorených: " & nOk & IIf(nChyb > 0, ", nezmenených: " & nChyb, "") & "."
     If nChyb = 0 Then
-        MsgBox "Mesiac " & lMes & "/" & lRok & " bol znova otvorený pre " & nOk & " zamestnancov.", vbInformation, NADPIS_MSG
+        MsgBox "Mesiac " & lMes & "/" & lRok & " bol znova otvorený. Zamestnancov: " & nOk & ".", vbInformation, NADPIS_MSG
     Else
         MsgBox "Otvorených: " & nOk & vbCrLf & "Nezmenených: " & nChyb & vbCrLf & vbCrLf & strChyby, vbExclamation, NADPIS_MSG
     End If

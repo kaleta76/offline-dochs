@@ -54,7 +54,7 @@ BEGIN
   IF to_regprocedure('extensions.gen_random_bytes(integer)') IS NULL OR to_regprocedure('extensions.crypt(text, text)') IS NULL THEN
     RAISE EXCEPTION '0024: chýba rozšírenie pgcrypto v schéme extensions. Nič sa nezmenilo.';
   END IF;
-  -- punches_chain musí byť v tej podobe, v akej sme ho videli na srv1 (migrácia 0003), alebo už z tejto migrácie; inú podobu neprepisujeme naslepo.
+  -- punches_chain musí byť v tej podobe, v akej sme ho videli na vlastnom serveri (migrácia 0003), alebo už z tejto migrácie; inú podobu neprepisujeme naslepo.
   SELECT p.prosrc INTO src FROM pg_proc p WHERE p.oid = 'public.punches_chain()'::regprocedure;
   IF src NOT LIKE '%dochs.kiosk_id%' AND md5(regexp_replace(src, '\s+', ' ', 'g')) <> 'ac11bc5a810fa9cec71e5e26abce9f82' THEN
     RAISE EXCEPTION '0024: punches_chain v tejto databáze nie je v očakávanej podobe (migrácia 0003). Nič sa nezmenilo; pošlite výpis pg_get_functiondef(''public.punches_chain''::regproc).';

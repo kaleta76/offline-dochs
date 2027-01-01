@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_29_Sifrovanie"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Binary
 Option Explicit
 
@@ -756,6 +756,11 @@ Public Function PatriKObalu(ByVal strHlavaDavky As String) As Boolean
 End Function
 
 ' Zašifruje a podpíše hotový súbor .dochs pre aplikáciu. Vráti cestu k prenos_*.dochsx, "" = chyba v strChyba
+' Náhodné bajty zo systému Windows (Rnd sa dá zo známych hodnôt dopočítať)
+Public Sub NahodneBajty(ByRef b() As Byte)
+    Over BCryptGenRandom(0, VarPtr(b(LBound(b))), UBound(b) - LBound(b) + 1, 2), "GenRandom"
+End Sub
+
 Public Function ZabalSubor(ByVal strCesta As String, ByVal strPriecinok As String, ByRef strChyba As String) As String
     Dim o() As Byte, lN As Long, strP As String, strS As String, strO As String, strH As String, strId As String, cek() As Byte, nonce() As Byte, ck() As Byte, sE() As Byte, sS() As Byte
     Dim hK As LongPtr, hS As LongPtr, ox As TOaep, strA As String, n As Long, st As Long, aad() As Byte, telo() As Byte, h() As Byte, p() As Byte, k() As Byte, v() As Byte, z() As Byte, strC As String

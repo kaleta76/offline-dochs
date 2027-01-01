@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_00_Common"
-'@Verzia 2.7.0
+'@Verzia 2.7.1
 Option Compare Database
 Option Explicit
 
@@ -151,35 +151,50 @@ End Function
 '-------------------------------------------------------------------------------
 Public Function ZiskajSQLZoznamZamestnancov(Optional ByVal dtOd As Variant = Null, Optional ByVal dtDo As Variant = Null) As String
     On Error Resume Next
-    Dim strSQL As String, strSQLFiltered As String
-    Dim db As DAO.Database, rsCheck As DAO.Recordset
+    Dim db As DAO.Database, strMeno As String, strKde As String, strEvid As String, bObdobie As Boolean, rs As DAO.Recordset, lN As Long
 
     Set db = CurrentDb
-
-    If IsDate(dtOd) And IsDate(dtDo) And TabulkaExistujeDB(db, "DochadzkaImport") Then
-        strSQLFiltered = "SELECT DISTINCT Z.OsobneCislo, Z.OsobneCislo & ' - ' & Nz(Z.Priezvisko & ' ' & Z.Meno, Nz(Z.CeleMeno, 'Zamestnanec ' & Z.OsobneCislo)) AS CeleMeno " & _
-                         "FROM Zamestnanci AS Z INNER JOIN DochadzkaImport AS I ON CStr(Z.OsobneCislo) = CStr(I.OsobneCislo) " & _
-                         "WHERE I.Datum >= #" & Format$(CDate(dtOd), "yyyy\-mm\-dd") & "# AND I.Datum <= #" & Format$(CDate(dtDo), "yyyy\-mm\-dd") & "# " & _
-                         "AND " & mod_15_Zamestnanci.SqlAktivny("Z", CDate(dtOd)) & " " & _
-                         "ORDER BY Z.OsobneCislo;"
-
-        Set rsCheck = db.OpenRecordset(strSQLFiltered, dbOpenSnapshot)
-        If Not rsCheck Is Nothing Then
-            If Not rsCheck.EOF Then
-                ZiskajSQLZoznamZamestnancov = strSQLFiltered
-                rsCheck.Close: Set rsCheck = Nothing: Set db = Nothing
-                Exit Function
-            End If
-            rsCheck.Close: Set rsCheck = Nothing
-        End If
+    strMeno = "Z.OsobneCislo & ' - ' & Nz(Z.Priezvisko & ' ' & Z.Meno, Nz(Z.CeleMeno, 'Zamestnanec ' & Z.OsobneCislo)) AS CeleMeno "
+    strKde = "Z.OsobneCislo IS NOT NULL AND " & mod_15_Zamestnanci.SqlAktivny("Z", IIf(IsDate(dtOd), CDate(Nz(dtOd, Date)), Date))
+    bObdobie = IsDate(dtOd) And IsDate(dtDo) And TabulkaExistujeDB(db, "DochadzkaImport")
+    If bObdobie Then
+        ' kto celý mesiac nerazil (PN od prvého dňa), musí byť v zozname tiež, inak mu HR nemá kde zadať neprítomnosť;
+        ' zo starého systému sa bez razení ukazujú len ľudia s účtom alebo dňom nástupu
+        strEvid = "Z.OsobneCislo IN (SELECT I.OsobneCislo FROM DochadzkaImport AS I WHERE I.Datum >= " & SqlDatum(CDate(dtOd)) & " AND I.Datum < " & SqlDatum(CDate(dtDo) + 1) & ")" & _
+                  " OR Len(Z.LoginAD & '') > 0" & IIf(PoleExistujeDB(db, "Zamestnanci", "PracujeOd"), " OR Z.PracujeOd Is Not Null", "")
+        Set rs = db.OpenRecordset("SELECT COUNT(*) AS N FROM Zamestnanci AS Z WHERE " & strKde & " AND (" & strEvid & ");", dbOpenSnapshot)
+        If Not rs Is Nothing Then lN = CLng(Nz(rs!N, 0)): rs.Close
+        If lN = 0 Then strEvid = ""
     End If
+    ZiskajSQLZoznamZamestnancov = "SELECT Z.OsobneCislo, " & strMeno & "FROM Zamestnanci AS Z WHERE " & strKde & IIf(Len(strEvid) > 0, " AND (" & strEvid & ")", "") & " ORDER BY Z.OsobneCislo;"
+End Function
 
-    strSQL = "SELECT OsobneCislo, OsobneCislo & ' - ' & Nz(Priezvisko & ' ' & Meno, Nz(CeleMeno, 'Zamestnanec ' & OsobneCislo)) AS CeleMeno " & _
-             "FROM Zamestnanci WHERE OsobneCislo IS NOT NULL AND " & mod_15_Zamestnanci.SqlAktivny("", IIf(IsDate(dtOd), CDate(dtOd), Date)) & _
-             " ORDER BY OsobneCislo;"
-
-    Set db = Nothing
-    ZiskajSQLZoznamZamestnancov = strSQL
+' Dátum, ktorý napísal človek: 4.1.2027, 4. 1. 2027, 4/1/2027 alebo 2027-01-04. IsDate a CDate tu nestačia, lebo závisia od nastavenia Windows
+' (slovenský formát s medzerami odmietne 4.1.2027).
+Public Function DatumZTextu(ByVal v As Variant, ByRef d As Date) As Boolean
+    Dim s As String, a() As String, i As Long, j As Long, lD As Long, lM As Long, lR As Long, iD As Long, iR As Long, dV As Date
+    If IsNull(v) Or IsEmpty(v) Then Exit Function
+    If VarType(v) = vbDate Then d = v: DatumZTextu = True: Exit Function
+    s = Replace(Replace(Trim$(CStr(v)), " ", ""), ChrW$(160), "")
+    If InStr(1, s, "-", vbBinaryCompare) > 0 Then
+        a = Split(s, "-"): iR = 0: iD = 2
+    Else
+        a = Split(Replace(s, "/", "."), "."): iR = 2: iD = 0
+    End If
+    If UBound(a) <> 2 Then Exit Function
+    If Len(a(iR)) <> 4 Then Exit Function
+    For i = 0 To 2
+        If Len(a(i)) < 1 Or Len(a(i)) > 4 Then Exit Function
+        For j = 1 To Len(a(i))
+            If InStr(1, "0123456789", Mid$(a(i), j, 1), vbBinaryCompare) = 0 Then Exit Function
+        Next j
+    Next i
+    lD = CLng(a(iD)): lM = CLng(a(1)): lR = CLng(a(iR))
+    If lR < 1900 Or lR > 2100 Or lM < 1 Or lM > 12 Or lD < 1 Or lD > 31 Then Exit Function
+    dV = DateSerial(lR, lM, lD)
+    If Day(dV) <> lD Then Exit Function
+    d = dV
+    DatumZTextu = True
 End Function
 
 '-------------------------------------------------------------------------------

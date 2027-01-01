@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Zamestnanci"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -293,11 +293,10 @@ Public Function Zam_VyradUI() As Boolean
                         "Mesiace, ktoré začínajú v tento deň alebo neskôr, sa už vo výpočtoch a zostavách nezobrazia;" & vbCrLf & _
                         "staršie mesiace aj razenia ostanú.", "Vyradenie zamestnancov", Format$(dNavrh, "d.m.yyyy"))
     If Len(Trim$(strVstup)) = 0 Then Exit Function
-    If Not IsDate(strVstup) Then
+    If Not mod_00_Common.DatumZTextu(strVstup, dOd) Then
         MsgBox "Dátum sa nepodarilo rozpoznať. Zadajte ho v tvare 1.12.2026.", vbExclamation, "Vyradenie zamestnancov"
         Exit Function
     End If
-    dOd = CDate(strVstup)
     n = mod_15_Zamestnanci.NastavVyradenie(OcDoSql(a), True, dOd)
     If n = -2 Then Exit Function
     If n < 0 Then

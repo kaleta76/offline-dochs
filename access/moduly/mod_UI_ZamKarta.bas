@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_ZamKarta"
-'@Verzia 1.2.0
+'@Verzia 1.2.2
 Option Compare Database
 Option Explicit
 
@@ -22,7 +22,7 @@ Option Explicit
 
 Private Const FRM_KARTA As String = "frmZamestnanec"
 Private Const FRM_PRIR As String = "frmZamPriradenie"
-Private Const VERZIA_KARTY As String = "1.3"
+Private Const VERZIA_KARTY As String = "1.4"
 Private Const VERZIA_PRIR As String = "1.1"
 Private Const KLUC_VER_KARTY As String = "ZamKartaFormVerzia"
 Private Const KLUC_VER_PRIR As String = "ZamPriradenieFormVerzia"
@@ -38,7 +38,7 @@ Private Sub VytvorKartu()
     Dim frm As Form, strTmp As String, ctl As Control, strDiag As String, strE As String
 
     Call mod_UI_Spolocne.DlgZmazFormular(FRM_KARTA)
-    Set frm = mod_UI_Spolocne.DlgNovyFormular("Karta zamestnanca", 9900, 8020, strTmp, "=Zk_PoZatvoreniUI()")
+    Set frm = mod_UI_Spolocne.DlgNovyFormular("Karta zamestnanca", 9900, 8230, strTmp, "=Zk_PoZatvoreniUI()")
 
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkTitul", 300, 100, 9300, 400, "Karta zamestnanca", 13, True, FARBA_NADPIS)
 
@@ -98,17 +98,17 @@ Private Sub VytvorKartu()
     Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 5900, 1800, 300, "Kalendár:")
     Call mod_UI_Spolocne.DlgVyber(strTmp, "cboZkKalendar", 2150, 5860, 5000, "")
 
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 6320, 9300, 620, _
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "", 300, 6320, 9300, 860, _
         "Nastavenia (fond, pravidlá, kalendár aj úväzok) platia od zvoleného mesiaca až do ďalšej zmeny - nekopírujú sa po mesiacoch; " & _
         "staršie mesiace ostanú podľa predošlého nastavenia a mesiac uzavretý po podpise zostavy sa nezmení. Fond a pravidlá sú spoločné " & _
         "pre všetkých, ktorí ich majú priradené - pre vlastný fond alebo pravidlá len tohto zamestnanca použite Vlastný fond a pravidlá.", 8, False, RGB(90, 90, 90))
 
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkUloz", 300, 7070, 1800, "&Uložiť", "=Zk_UlozUI()", True)
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkUloz", 300, 7280, 1800, "&Uložiť", "=Zk_UlozUI()", True)
     ctl.Default = True
-    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkVlastne", 2250, 7070, 3400, "&Vlastný fond a pravidlá...", "=Zk_VlastneUI()")
-    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkZavri", 7750, 7070, 1800, "&Zavrieť", "=Zk_ZavriUI()")
+    Call mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkVlastne", 2250, 7280, 3400, "&Vlastný fond a pravidlá...", "=Zk_VlastneUI()")
+    Set ctl = mod_UI_Spolocne.DlgTlacidlo(strTmp, "btnZkZavri", 7750, 7280, 1800, "&Zavrieť", "=Zk_ZavriUI()")
     ctl.Cancel = True
-    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkStav", 300, 7570, 9300, 300, "", 9, False, RGB(0, 100, 0))
+    Call mod_UI_Spolocne.DlgPopisok(strTmp, "lblZkStav", 300, 7780, 9300, 300, "", 9, False, RGB(0, 100, 0))
 
     strDiag = mod_UI_Spolocne.DlgUlozFormular(frm, strTmp, FRM_KARTA)
     Call mod_00_Common.SetNastavenie(KLUC_VER_KARTY, VERZIA_KARTY, "Verzia okna karty zamestnanca (frmZamestnanec)")
@@ -133,6 +133,7 @@ End Function
 Public Function OtvorKartuZamestnanca(ByVal strOC As String, ByVal bNovy As Boolean) As Boolean
     On Error GoTo Chyba
     Dim frm As Form
+    If bNovy Then Call mod_17_FondyPravidla.DoplnPredvoleneVNovejDatabaze
     If Not KartaAktualna() Then Call VytvorKartu
     If mod_00_Common.FormIsOpen(FRM_KARTA) Then DoCmd.Close acForm, FRM_KARTA, acSaveNo
     Call mod_UI_Spolocne.TVSet("ZK_Novy", IIf(bNovy, 1, 0))
@@ -192,13 +193,13 @@ Private Sub NaplnKartu(ByVal frm As Form, ByVal strOC As String, ByVal bNovy As 
         frm!txtZkStred = PoleText(rs, "StrediskoNazov")
         frm!txtZkPozn = PoleText(rs, "Poznamka")
         frm!txtZkLogin = PoleText(rs, "LoginAD")
-        frm!txtZkPracujeOd = PoleText(rs, "PracujeOd")
-        If IsDate(frm!txtZkPracujeOd) Then frm!txtZkPracujeOd = Format$(CDate(frm!txtZkPracujeOd), "d.m.yyyy")
         v = 100
         On Error Resume Next
         If Not IsNull(rs.Fields("UvazokPercent").Value) Then v = rs.Fields("UvazokPercent").Value
         frm!chkZkBlok = CBool(Nz(rs.Fields("BlokovanyStary").Value, False))
         frm!chkZkVyradeny = CBool(Nz(rs.Fields("Vyradeny").Value, False))
+        frm!txtZkPracujeOd = Null
+        If Not IsNull(rs.Fields("PracujeOd").Value) Then frm!txtZkPracujeOd = Format$(rs.Fields("PracujeOd").Value, "d.m.yyyy")
         If IsNull(rs.Fields("VyradenyOd").Value) Then frm!txtZkVyradenyOd = Null Else frm!txtZkVyradenyOd = Format$(rs.Fields("VyradenyOd").Value, "d.m.yyyy")
         Err.Clear
         On Error GoTo Chyba
@@ -276,7 +277,7 @@ Public Function Zk_UlozUI() As Boolean
     Dim frm As Form, d As Object, strErr As String, bNovy As Boolean, strOC As String, lRok As Long, lMes As Long
     Dim iOvRok As Integer, iOvMes As Integer, f As Long, p As Long, k As Long, y As Long
     Dim nf As Long, np As Long, nk As Long, bMa As Boolean, strInfo As String, ym As Long
-    Dim lUvNovy As Long, lUvStary As Long, bZmenaPrir As Boolean, v As Variant
+    Dim lUvNovy As Long, lUvStary As Long, bZmenaPrir As Boolean, v As Variant, dD As Date, strNastup As String
 
     If Not mod_00_Common.FormIsOpen(FRM_KARTA) Then Exit Function
     Set frm = Forms(FRM_KARTA)
@@ -305,9 +306,13 @@ Public Function Zk_UlozUI() As Boolean
     d("Login") = Trim$(CStr(Nz(frm!txtZkLogin.Value, "")))
     d("PracujeOd") = Trim$(CStr(Nz(frm!txtZkPracujeOd.Value, "")))
 
-    If Len(d("PracujeOd")) > 0 And Not IsDate(d("PracujeOd")) Then
-        MsgBox "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.", vbExclamation, "Zamestnanci"
-        Exit Function
+    If Len(d("PracujeOd")) > 0 Then
+        If Not mod_00_Common.DatumZTextu(d("PracujeOd"), dD) Then
+            MsgBox "Deň nástupu (Pracuje od) zadajte v tvare 4.1.2027.", vbExclamation, "Zamestnanci"
+            Exit Function
+        End If
+        d("PracujeOd") = dD
+        strNastup = Format$(dD, "d.m.yyyy")
     End If
     If bNovy And Len(d("PracujeOd")) = 0 Then
         If MsgBox("Bez dňa nástupu sa fond počíta za celý mesiac. Uložiť aj tak?", vbQuestion + vbYesNo + vbDefaultButton2, "Zamestnanci") <> vbYes Then Exit Function
@@ -319,16 +324,19 @@ Public Function Zk_UlozUI() As Boolean
             Exit Function
         End If
     End If
-    If CBool(d("Vyradeny")) And Not IsDate(d("VyradenyOd")) Then
-        MsgBox "Pri vyradení zadajte dátum v tvare 1.12.2026.", vbExclamation, "Zamestnanci"
-        Exit Function
+    If CBool(d("Vyradeny")) Then
+        If Not mod_00_Common.DatumZTextu(d("VyradenyOd"), dD) Then
+            MsgBox "Pri vyradení zadajte dátum v tvare 1.12.2026.", vbExclamation, "Zamestnanci"
+            Exit Function
+        End If
+        d("VyradenyOd") = dD
     End If
     ' razenia spred nástupu by z výpočtu otvorených mesiacov zmizli: preklep v dátume sa musí ukázať hneď
     If Len(d("PracujeOd")) > 0 Then
-        If CStr(Nz(frm!txtZkPracujeOd.Tag, "")) <> d("PracujeOd") Then
+        If CStr(Nz(frm!txtZkPracujeOd.Tag, "")) <> strNastup Then
             v = DMax("Datum", "DochadzkaImport", "OsobneCislo = " & mod_00_Common.SqlText(strOC) & " AND Datum < " & mod_00_Common.SqlDatum(CDate(d("PracujeOd"))))
             If Not IsNull(v) Then
-                If MsgBox("Zamestnanec má razenia aj pred dňom nástupu " & d("PracujeOd") & ", posledné " & Format$(v, "d.m.yyyy") & "." & vbCrLf & vbCrLf & _
+                If MsgBox("Zamestnanec má razenia aj pred dňom nástupu " & strNastup & ", posledné " & Format$(v, "d.m.yyyy") & "." & vbCrLf & vbCrLf & _
                           "Je to v poriadku len pri opätovnom nástupe. Uložiť?", vbExclamation + vbYesNo + vbDefaultButton2, "Zamestnanci") <> vbYes Then Exit Function
             End If
         End If
@@ -393,7 +401,7 @@ Public Function Zk_UlozUI() As Boolean
     frm!txtZkOC.Locked = True
     frm!lblZkTitul.Caption = "Karta zamestnanca " & strOC
     frm!btnZkVlastne.Enabled = True
-    frm!txtZkPracujeOd.Tag = d("PracujeOd")
+    frm!txtZkPracujeOd.Tag = strNastup
     frm!lblZkStav.Caption = "Uložené." & strInfo
     Call mod_UI_Tab_Zamestnanci.Zam_ObnovUI
     Zk_UlozUI = True

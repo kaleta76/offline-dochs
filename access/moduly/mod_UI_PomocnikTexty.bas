@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.13
+'@Verzia 1.6.16
 Option Compare Database
 Option Explicit
 
@@ -227,7 +227,7 @@ Private Sub SeedKontrola()
     Riadok "KROK", "Analyzovať mesiac", "Tlačidlo ANALYZOVAŤ MESIAC prejde dni mesiaca a vytvorí zoznam opráv. Môžete ho spustiť opakovane: ak sa doplní skutočné razenie, nepotrebná oprava sa označí ako zastaraná."
     Riadok "KROK", "Schváliť alebo zamietnuť", "Označte opravu v zozname a použite Schváliť vybranú alebo Zamietnuť vybranú, prípadne Schváliť všetky. Tlačidlo Vrátiť na návrh rozhodnutie zruší. Vo výkaze sa prejaví až po prepočte mesiaca alebo tlači výkazu (karta 6). Kde sa odchod odhadnúť nedá (príchod po konci okna práce, voľný deň), nenavrhne sa nič a deň je v zozname na ručné posúdenie. Filter Zobraziť opravy prepína zoznam podľa stavu."
     Riadok "MOZNOST", "Konsolidácia obdobia", "Tlačidlo SPUSTIŤ KONSOLIDÁCIU OBDOBIA spustí dátovú hygienu a kontrolu razení podľa pravidiel anomálií. Použite ho po importe a po väčších zmenách dát."
-    Riadok "KROK", "Na ručné posúdenie", "Dolný zoznam ukazuje dni, ktoré sa automaticky opraviť nedajú (napríklad odchod bez príchodu). Opravte ich ručne v karte 4 Editor dochádzky."
+    Riadok "KROK", "Na ručné posúdenie", "Dolný zoznam ukazuje dni, ktoré sa automaticky opraviť nedajú (napríklad odchod bez príchodu alebo pracovný deň bez razenia a bez neprítomnosti). Opravte ich ručne v karte 4 Editor dochádzky."
     Riadok "MOZNOST", "Upozornenia z pravidiel prerušení", "Riadky so značkou (!) sú upozornenia z pravidiel prerušení: napríklad obed mimo povoleného času alebo pred odpracovaním minimálneho času. Výpočet sa nemení; upozornenie je len na posúdenie. Pravidlá nastavíte na karte 2 (Pravidlá prerušení...) alebo 5."
     Riadok "TIP", "Opravy sa dajú vrátiť", "Zamietnutím opravy sa výkaz vráti do pôvodného stavu. Dni, ktoré ste už upravili ručne v editore, auto-oprava preskakuje."
     Riadok "DALEJ", "Čo potom", "Zvyšné dni opravte v karte 4 Editor dochádzky, alebo pokračujte výpočtom na karte 6."
@@ -245,6 +245,8 @@ Private Sub SeedEditor()
     Riadok "KROK", "Prečítať výsledky", "Vľavo sú súčty mesiaca (fond, odpracované, sviatky, nadčas, stav) a rozpis prerušení. V tabuľke dní značka ! znamená nezrovnalosť v razeniach a upr. ručne upravený deň."
     Riadok "KROK", "Upraviť deň", "Dvojklik na deň alebo tlačidlo Upraviť deň (prerušenia) otvorí okno dňa so zoznamom razení, upozorneniami a vypočítanými intervalmi."
     Riadok "MOZNOST", "V okne dňa", "Pridať razenie (kód a čas), Opraviť označené, Zrušiť označené, Stav platnosti (platné alebo neplatné) a Pridať prerušenie (pár od {-} do). Pri oprave najprv označte riadok v zozname."
+    Riadok "MOZNOST", "Koniec podľa fondu", "Ak pri prerušení necháte pole do prázdne, program doplní koniec tak, aby sa naplnil denný fond. Hodí sa pri skrátenom dni, keď zamestnanec dal iba Odchod."
+    Riadok "MOZNOST", "Dovolenka alebo PN na viac dní", "Otvorte prvý deň, vyberte prerušenie, zadajte od a do poľa Až do dňa posledný deň. Program zapíše len pracovné dni bez razení, ostatné vypíše. Zrušiť sa dá po dňoch tlačidlom Pôvodný deň."
     Riadok "TIP", "Klávesy v okne dňa", "Stlačením Alt sa zvýraznia písmená skratiek: Alt+písmeno stlačí príslušné tlačidlo. Klávesom Esc zavriete okno dňa."
     Riadok "MOZNOST", "Pôvodný deň a prepočet", "Pôvodný deň vráti razenia dňa do stavu pred vašimi úpravami (snímka sa uloží pri prvej úprave). Prepočítať znova vypočíta deň a mesiac."
     Riadok "MOZNOST", "Tlač zostavy", "Tlačidlo Tlač zostavy zobrazí mesačnú zostavu Záznam o dochádzke vrátane vašich ručných úprav."
@@ -314,11 +316,12 @@ Private Sub SeedExport()
     Riadok "MOZNOST", "Prijaté pípnutia", "Tlačidlo Spracovať prijaté pípnutia z terminálu prevedie záznamy z fronty TerminalInbox do dochádzky. Potom ich skontrolujte a prepočítajte (karty 3 až 6)."
     Riadok "MOZNOST", "Klient na razenie v Accesse", "Zamestnanci razia z Accessu na svojom počítači; každé razenie je malý súbor v zdieľanom priečinku prijem. Tlačidlo Klient na razenie v Accesse: nastaviť priečinok vytvorí podpriečinky a zapíše konfiguráciu tlačidiel (rovnaké ako v termináli). Práva na priečinky nastaví správca siete (zamestnanci v prijem len vytvárajú súbory)."
     Riadok "MOZNOST", "Zdroje razení", "Tlačidlo Zdroje razení určí, odkiaľ sa od zvoleného mesiaca razí: kiosk alebo aplikácia, klient v Accesse, alebo oboje. Kontrola pred uzávierkou potom nepýta súbor z terminálu, keď sa v ňom nerazí, a upozorní na razenia zo zdroja, ktorý má byť vypnutý. Kiosk ani klienta tým nezapnete ani nevypnete."
-    Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca."
+    Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca. Keď program pri otvorení spozná kópiu databázy, opýta sa; po odpovedi Nie ju odpojí od priečinkov, aby pravej databáze razenia neodobrala."
     Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR, razenia z klienta v Accesse a dni s príkazom na nadčas, aby ich zamestnanci videli v Môj mesiac."
     Riadok "POZOR", "Súbor údajov", "Po zadaní alebo zrušení príkazu na nadčas vytvorte súbor znova. Nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
-    Riadok "MOZNOST", "Prenos dávkami", "Tlačidlo Prenos dávkami prijme jeden súbor z aplikácie so všetkými razeniami a vytvorí jeden súbor pre ňu. Každá strana potvrdí, čo prevzala, a upozorní na dávku bez potvrdenia. Po konci mesiaca príde záverečná dávka; bez nej si uzávierka vyžiada dôvod. Zapne sa prijatím prvej dávky. Súbory obsahujú osobné čísla a dni PN, po prenose ich zmažte."
+    Riadok "MOZNOST", "Prenos dávkami", "Tlačidlo Prenos dávkami prijme jeden súbor z aplikácie so všetkými razeniami a vytvorí jeden súbor pre ňu. Každá strana potvrdí, čo prevzala, a upozorní na dávku bez potvrdenia. Po konci mesiaca príde záverečná dávka; bez nej si uzávierka vyžiada dôvod. Zapne sa prijatím prvej dávky. Súbory obsahujú čísla zamestnancov a dni PN, po prenose ich zmažte."
     Riadok "MOZNOST", "Prenos bez hľadania súborov", "Prenos dávkami, voľba 7: vyberte raz priečinok na prenos. Pri prvom otvorení v daný deň sa Access spýta raz a preberie razenia z klientov aj údaje z aplikácie, svoje jej pošle. Po uzávierke ponúkne poslať ju. Vybavené súbory zmaže. Nepoužiteľnú dávku odloží do podpriečinka nepouzite."
+    Riadok "MOZNOST", "Čísla pre aplikáciu", "Tlačidlo Čísla pre aplikáciu pridelí zamestnancom náhradné čísla, ktorými sa v aplikácii prihlasujú. Skutočné osobné čísla potom z databázy neodídu, prevod ostane len tu. Číslo, ktoré už aplikácia používa, zadajte ručne. Vytlačený zoznam s menami je dôverný. Nového zamestnanca bez čísla Access do aplikácie nepošle."
     Riadok "MOZNOST", "Šifrovanie dávok", "Prenos dávkami, voľba 6. Zašifrovanú dávku otvorí len druhá strana, preto smie ísť aj cez OneDrive. Najprv načítajte kľúč aplikácie, potom uložte svoj kľúč pre správcu; odtlačky porovnajte osobne alebo telefónom. Kľúč máte vo svojom účte Windows na tomto počítači. Na inom počítači si vytvorte nový."
     Riadok "POZOR", "Komunikácia s terminálom", "Priama komunikácia s terminálom zatiaľ nie je zapnutá. Pripravený je prenos súborom a front TerminalInbox. Karty 1 až 6 fungujú aj bez terminálu."
     Riadok "DALEJ", "Čo potom", "Po spracovaní pípnutí sa vráťte ku karte 3 Kontrola a automatické opravy."
@@ -335,10 +338,10 @@ Private Sub SeedAdmin()
     Riadok "MOZNOST", "Vymazať pomocné tabuľky", "Vymaže vygenerované denné a mesačné sumáre a intervaly (DochadzkaIntervaly, DochadzkaDni, DochadzkaMesiacSumar). Surové razenia ostanú a údaje vzniknú znova pri prepočte."
     Riadok "MOZNOST", "Zámok importu", "Tlačidlo PREPNÚŤ ZÁMOK IMPORTU zapne alebo vypne uzamknutie dávkového importu. Chráni pred omylom po dokončení importu."
     Riadok "MOZNOST", "Skrývanie menu pri štarte", "Prepínač určuje, či sa pri spustení skryje pás kariet a ľavý navigačný panel s objektmi databázy. Pás kariet zobrazíte tlačidlom Menu v hlavičke konzoly (Alt+M), panel s objektmi tlačidlom Objekty (Alt+O). Zmena sa prejaví pri ďalšom spustení."
-    Riadok "MOZNOST", "Karta Active Directory", "Tlačidlo Karta Active Directory: prepína voľby automaticky (karta je vidieť len v doméne), vždy a nikdy. Zmena sa prejaví po tlačidle Znovu vytvoriť konzolu alebo pri ďalšom štarte; karta AD je vždy posledná, číslo 9."
+    Riadok "MOZNOST", "Karta Active Directory", "Tlačidlo Karta Active Directory: prepína voľby automaticky (karta je vidieť len v doméne), vždy a nikdy. Zmena sa prejaví pri ďalšom otvorení databázy; karta AD je vždy posledná, číslo 9."
     Riadok "MOZNOST", "Karta Import", "Tlačidlo Karta Import: skryje alebo zobrazí kartu 1 na prevzatie údajov zo starého systému, zo staršej databázy alebo z CSV. Predvolene je skrytá. Skrytie nezmaže žiadne údaje a nemení zámok importu ani čísla ostatných kariet."
     Riadok "MOZNOST", "Info okná", "Znovu zapnúť info okná zruší voľby Nezobrazovať. Obnoviť predvolené texty vráti texty okien; riadky, ktoré ste upravili v tabuľke PomocnikTexty (Upravene = Áno), ostanú."
-    Riadok "MOZNOST", "Znovu vytvoriť konzolu", "Zahodí uloženú podobu okna konzoly a vygeneruje ju nanovo. Použite, ak sa niektoré okno zobrazuje chybne."
+    Riadok "MOZNOST", "Znovu vytvoriť konzolu", "Zahodí uloženú podobu okna konzoly; nová vznikne pri ďalšom otvorení databázy. Použite, ak sa niektoré okno zobrazuje chybne."
     Riadok "MOZNOST", "Vývojárske nástroje", "Vývojársky a testovací režim sú určené na ladenie. Počas nich ostanú pás kariet a panel objektov Accessu pri štarte viditeľné."
     Riadok "POZOR", "Kópia databázy", "Pred anonymizáciou a čistením tabuliek si uložte kópiu súboru databázy."
 End Sub

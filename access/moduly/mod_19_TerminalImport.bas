@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_19_TerminalImport"
-'@Verzia 1.11.1
+'@Verzia 1.11.2
 Option Compare Database
 Option Explicit
 
@@ -518,6 +518,9 @@ Private Function NajdiOsobneCislo(ByVal strSap As String, ByRef dic As Object) A
     v = DLookup("OsobneCislo", "TerminalMapaOsob", "SapCislo = " & mod_00_Common.SqlText(strSap))
     If Not IsNull(v) Then
         res = CStr(v)
+    ElseIf mod_32_CislaAplikacie.JeNahradne() Then
+        ' pri náhradných číslach sa nič neháda: neznáme číslo môže byť zhodou okolností skutočné číslo niekoho iného
+        res = mod_32_CislaAplikacie.NEZNAME & strSap
     Else
         s = strSap
         Do While Len(s) > 1 And Left$(s, 1) = "0"

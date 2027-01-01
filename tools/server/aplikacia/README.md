@@ -15,7 +15,7 @@ bežné zostavenie (`bun run build`) a súbory v `src/` ostávajú rovnaké.
 ## Postup
 
 ```sh
-sh tools/server/aplikacia/priprav-env.sh 7057051.xyz
+sh tools/server/aplikacia/priprav-env.sh example.com
 sh tools/server/aplikacia/spusti.sh
 ```
 
@@ -23,10 +23,10 @@ Potom v tuneli Cloudflare pridať trasu `app.DOMENA` (bez cesty) na `http://127.
 
 ## Kľúč pre PIN na kiosku bez siete
 
-Súkromný kľúč `KIOSK_PIN_PRIVATE_KEY` je serverové tajomstvo: dešifruje PIN-y, ktoré kiosk uložil zapečatené, kým nemal spojenie (migrácia 0028, serverová funkcia aplikácie). **Jeden kľúč na jeden server** (srv1, Lovable, dev-linux majú každý svoj). Kľúč sa nedostane do Gitu, chatu, projektu ani do databázy a jej záloh; zálohuje sa len na šifrované DVD s ostatnými kľúčmi. Bez neho sa PIN-y z offline fronty nedajú overiť.
+Súkromný kľúč `KIOSK_PIN_PRIVATE_KEY` je serverové tajomstvo: dešifruje PIN-y, ktoré kiosk uložil zapečatené, kým nemal spojenie (migrácia 0028, serverová funkcia aplikácie). **Jeden kľúč na jeden server** (vlastný server, Lovable, dev-linux majú každý svoj). Kľúč sa nedostane do Gitu, chatu, projektu ani do databázy a jej záloh; zálohuje sa len na šifrované DVD s ostatnými kľúčmi. Bez neho sa PIN-y z offline fronty nedajú overiť.
 
 ```sh
-sh tools/server/aplikacia/kluc-offline-pin.sh --env     # srv1: pripíše riadok do ~/aplikacia.env, kópia ide do ~/kiosk-pin-kluc.txt
+sh tools/server/aplikacia/kluc-offline-pin.sh --env     # vlastný server: pripíše riadok do ~/aplikacia.env, kópia ide do ~/kiosk-pin-kluc.txt
 sh tools/server/aplikacia/kluc-offline-pin.sh --odtlacok ~/aplikacia.env   # porovnanie odtlačku (kópia na DVD, Lovable)
 ```
 

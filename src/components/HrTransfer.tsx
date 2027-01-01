@@ -1,25 +1,23 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HrImportDetails } from "@/components/HrDataImport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  checkAccessConfig,
-  describeImportResult,
-  formatMonth,
-  parseImportResult,
-} from "@/lib/access-config";
+import { describeImportResult, formatMonth, parseImportResult } from "@/lib/access-config";
 import { HrEncryption } from "@/components/HrEncryption";
-import { batchJson, BATCH_MAX_BYTES, type ParsedBatch } from "@/lib/hr-batch";
+import { HrTransferFolder } from "@/components/HrTransferFolder";
+import { BATCH_MAX_BYTES, type ParsedBatch } from "@/lib/hr-batch";
 import {
   acceptBatch,
+  checkBatchConfig,
+  configNeedsConsent,
   confirmBatch,
   createBatch,
   createReceipt,
   downloadBatch,
   loadTransfer,
   newGeneration,
-  openIncoming,
+  readIncoming,
   rejectBatch,
   sealedBatch,
   setTransfer,
@@ -97,6 +95,8 @@ export function HrTransfer() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [from, setFrom] = useState(monthKey());
+  // súbor z priečinka, o ktorom musí rozhodnúť správca; otvorí sa v časti 2
+  const [handed, setHanded] = useState<{ file: File; n: number } | null>(null);
 
   async function run(text: string, work: () => Promise<string | null>) {
     setBusy(text);
@@ -112,6 +112,10 @@ export function HrTransfer() {
     }
   }
 
+  const refresh = () => {
+    for (const key of [KEY, ["month"], ["team"], ["terminal-buttons"], ["settings-versions"]])
+      void qc.invalidateQueries({ queryKey: key });
+  };
   const stream = q.data?.streams.find((s) => s.stream === "HR1");
   const on = !!stream?.enabled;
   const batches = q.data?.batches ?? [];
@@ -198,6 +202,16 @@ export function HrTransfer() {
             </div>
           )}
 
+          {q.data.organization_id && (
+            <HrTransferFolder
+              stream={stream}
+              organizationId={q.data.organization_id}
+              disabled={busy !== null}
+              onDecide={(file) => setHanded((h) => ({ file, n: (h?.n ?? 0) + 1 }))}
+              onDone={refresh}
+            />
+          )}
+
           <div className="space-y-2">
             <h3 className="text-sm font-bold">1. Dávka pre HR</h3>
             <div className="flex flex-wrap gap-3">
@@ -246,18 +260,11 @@ export function HrTransfer() {
           </div>
 
           <Incoming
+            key={handed?.n ?? 0}
             stream={stream}
             organizationId={q.data.organization_id}
-            onDone={() => {
-              for (const key of [
-                KEY,
-                ["month"],
-                ["team"],
-                ["terminal-buttons"],
-                ["settings-versions"],
-              ])
-                void qc.invalidateQueries({ queryKey: key });
-            }}
+            initial={handed?.file}
+            onDone={refresh}
           />
 
           <div className="space-y-2">
@@ -447,10 +454,12 @@ function BatchRow({
 function Incoming({
   stream,
   organizationId,
+  initial,
   onDone,
 }: {
   stream: TransferStream;
   organizationId: string | undefined;
+  initial?: File | undefined;
   onDone: () => void;
 }) {
   const seq = useRef(0); // platí len naposledy vybraný súbor
@@ -500,25 +509,22 @@ function Incoming({
     setName(file.name);
     void run(async (current) => {
       if (file.size > BATCH_MAX_BYTES) throw new Error("Súbor je príliš veľký (najviac 50 MB).");
-      const parsed = await openIncoming(
-        new Uint8Array(await file.arrayBuffer()),
-        stream,
-        organizationId,
-      );
-      if (parsed.head.direction !== "HR_SRV")
-        throw new Error("Toto je dávka pre HR. Prijíma sa v HR Accesse, nie tu.");
+      const parsed = await readIncoming(file, stream, organizationId);
       if (!current()) return;
       setBatch(parsed);
-      const config = batchJson(parsed.files, "dochs_config.json");
-      const problems = config ? checkAccessConfig(config).errors : [];
-      if (problems.length)
-        throw new Error(`Nastavenia v dávke majú chyby (${problems.length}): ${problems[0]}`);
+      checkBatchConfig(parsed);
       await preview(parsed, false, monthKey(), current);
     });
   };
 
+  // otvorenie súboru z priečinka; komponent má pre každý taký súbor vlastný key, preto stačí raz
+  const open = useRef(onFile);
+  useEffect(() => {
+    if (initial) open.current(initial);
+  }, [initial]);
+
   const config = result ? parseImportResult(result.config) : null;
-  const needsConsent = result?.status === "preview" && config?.status === "preview";
+  const needsConsent = result !== null && configNeedsConsent(result);
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-bold">2. Dávka alebo potvrdenie z HR</h3>

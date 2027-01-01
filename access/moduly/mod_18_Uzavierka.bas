@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_18_Uzavierka"
-'@Verzia 1.2.0
+'@Verzia 1.2.2
 Option Compare Database
 Option Explicit
 
@@ -594,8 +594,10 @@ End Function
 '-------------------------------------------------------------------------------
 Public Function Uzavri(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As Long, ByVal strPotvrdil As String, ByVal strPozn As String) As String
     Dim db As DAO.Database, rs As DAO.Recordset, sRaz As String, sVyp As String, sPar As String, strSn As String, strSuc As String
-    Dim strKrit As String
+    Dim strKrit As String, nPokus As Long
     On Error GoTo Chyba
+Znova:
+    Uzavri = ""
     Set db = CurrentDb
     Call ZabezpecTabulky(db)
     Call ParCacheReset
@@ -656,7 +658,18 @@ Public Function Uzavri(ByVal strOC As String, ByVal iRok As Long, ByVal iMes As 
     Call LogUz(strOC, iRok, iMes, "UZAVRETIE", strSuc, "Potvrdil: " & Left$(Trim$(strPotvrdil), 100))
     Exit Function
 Chyba:
-    Uzavri = "Mesiac sa nepodarilo uzavrieť: " & Err.Description
+    ' Keď s databázou naraz pracuje viac ľudí, Access občas zneplatní otvorené spojenie (3420, Object invalid or no longer set). Mesiac sa
+    ' zapisuje až posledným krokom, preto sa dá celé zopakovať.
+    If Err.Number = 3420 And nPokus < 2 Then
+        nPokus = nPokus + 1
+        Call mod_00_Common.ZapisLog("mod_18_Uzavierka.Uzavri", "WARN", "Pokus " & nPokus & ": " & Err.Description, "OC=" & strOC)
+        Resume Znova
+    End If
+    If Err.Number = 3420 Then
+        Uzavri = "Mesiac sa nepodarilo uzavrieť, lebo databázu práve používa aj niekto iný. Nič sa nestratilo, skúste to o chvíľu znova."
+    Else
+        Uzavri = "Mesiac sa nepodarilo uzavrieť: " & Err.Description
+    End If
     Call mod_00_Common.ZapisLog("mod_18_Uzavierka.Uzavri", "ERROR", Err.Description, "OC=" & strOC)
 End Function
 
@@ -1102,7 +1115,7 @@ Chyba:
 End Function
 
 '-------------------------------------------------------------------------------
-' SQL zoznamu zamestnancov mesiaca so stavom uzávierky (okno Uzávierka mesiaca): zamestnanci s razeniami v mesiaci
+' SQL zoznamu zamestnancov mesiaca so stavom uzávierky (okno Uzávierka mesiaca): zamestnanci s razeniami v mesiaci alebo s vytvorenou zostavou (kto celý mesiac nerazil)
 ' alebo s uzavretým mesiacom. Stĺpce: OsobneCislo, Meno, Stav, Zostava, Uzavrel.
 '-------------------------------------------------------------------------------
 Public Function SqlZoznamUzavierky(ByVal iRok As Long, ByVal iMes As Long) As String
@@ -1116,7 +1129,8 @@ Public Function SqlZoznamUzavierky(ByVal iRok As Long, ByVal iMes As Long) As St
         "FROM Zamestnanci AS Z " & _
         "WHERE Z.OsobneCislo IS NOT NULL AND (" & _
         "Z.OsobneCislo IN (SELECT OsobneCislo FROM " & TBL & " WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND Stav = '" & UZ_UZAVRETY & "') OR " & _
-        "(Z.OsobneCislo IN (SELECT OsobneCislo FROM DochadzkaImport WHERE Datum >= " & dOd & " AND Datum < " & dDo & ") AND " & _
+        "((Z.OsobneCislo IN (SELECT OsobneCislo FROM DochadzkaImport WHERE Datum >= " & dOd & " AND Datum < " & dDo & ") OR " & _
+        "Z.OsobneCislo IN (SELECT OsobneCislo FROM " & TBL & " WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND ZostavaDna Is Not Null)) AND " & _
         mod_15_Zamestnanci.SqlAktivny("Z", DateSerial(iRok, iMes, 1)) & ")) " & _
         "ORDER BY Z.OsobneCislo;"
 End Function

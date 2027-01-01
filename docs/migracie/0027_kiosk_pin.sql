@@ -44,7 +44,7 @@
 --   * Nové tabuľky nemajú pre anon ani authenticated žiadne právo; čítanie ide cez kiosk_admin_overview() a my_app_punch().
 --
 -- Predpoklady: 0024, 0025 a 0026 (a prenos organizácie 0016 až 0021). Opakovateľné (CREATE OR REPLACE, IF NOT EXISTS). Údaje sa nemenia, no ide o zmenu
--- schémy a funkcií, na ktorých beží razenie kartou, takže platí obvyklý postup: záloha (docs/ZALOHA-DATABAZY.md), najprv dev-linux, potom srv1.
+-- schémy a funkcií, na ktorých beží razenie kartou, takže platí obvyklý postup: záloha (docs/ZALOHA-DATABAZY.md), najprv dev-linux, potom vlastný server.
 -- Návrat: 0027_spat_zachranny.sql. Spúšťa sa v SQL editore alebo cez psql, nikdy nie na Lovable Cloud bez súhlasu vlastníka.
 
 DO $predpoklady$

@@ -21,7 +21,7 @@
 .PARAMETER BezDoveryhodnejLokality
     Nepridá priečinok databázy medzi dôveryhodné umiestnenia Accessu (makra/VBA môžu byť potom blokované).
 .PARAMETER NeOtvarat
-    Po inštalácii databázu neotvorí.
+    Bez účinku (od balíka 2.39.5 sa databáza po inštalácii neotvára nikdy). Ostáva pre staršie postupy.
 .PARAMETER VsetkyModuly
     Pri aktualizácii preinštaluje všetky moduly (nielen zmenené).
 .PARAMETER IbaOtestuj
@@ -212,10 +212,29 @@ function Restore-VbomPristup {
     } catch { Write-Log ('Nepodarilo sa obnoviť pôvodné nastavenie AccessVBOM: {0}' -f $_.Exception.Message) 'WARN' }
 }
 
+function Get-NazovLokality {
+    # Názov záznamu pre priečinok: ten istý priečinok použije svoj záznam, iný dostane ďalší voľný (Dochadzka, Dochadzka2, ...).
+    # $Zaznamy = názov -> cesta existujúcich záznamov.
+    param([hashtable]$Zaznamy, [string]$Cesta)
+    foreach ($n in @($Zaznamy.Keys | Sort-Object)) {
+        if ($n -match '^Dochadzka\d*$' -and ([string]$Zaznamy[$n]).TrimEnd('\') -eq $Cesta.TrimEnd('\')) { return $n }
+    }
+    $i = 1
+    while ($true) {
+        $n = if ($i -eq 1) { 'Dochadzka' } else { 'Dochadzka{0}' -f $i }
+        if (-not $Zaznamy.ContainsKey($n)) { return $n }
+        $i++
+    }
+}
+
 function Add-DoveryhodnaLokalita {
     param([string]$OfficeVerzia, [string]$Priecinok)
     $zaklad = 'HKCU:\Software\Microsoft\Office\{0}\Access\Security\Trusted Locations' -f $OfficeVerzia
-    $kluc = Join-Path $zaklad 'Dochadzka'
+    $zaznamy = @{}
+    if (Test-Path -LiteralPath $zaklad) {
+        foreach ($k in @(Get-ChildItem -LiteralPath $zaklad)) { $zaznamy[$k.PSChildName] = [string]$k.GetValue('Path') }
+    }
+    $kluc = Join-Path $zaklad (Get-NazovLokality $zaznamy $Priecinok)
     if (-not (Test-Path -LiteralPath $kluc)) { New-Item -Path $kluc -Force | Out-Null }
     $cesta = $Priecinok.TrimEnd('\') + '\'
     New-ItemProperty -LiteralPath $kluc -Name 'Path' -Value $cesta -PropertyType String -Force | Out-Null
@@ -867,6 +886,12 @@ function Invoke-Instalacia {
         }
         try { [void](Invoke-AccessRun $acc 'NastavVerziuBalika' @([string]$manifest.balik)) } catch { Write-Log ('Verziu balíka sa nepodarilo zapísať: {0}' -f $_.Exception.Message) }
 
+        # Databáza pod novým menom z doterajšej pravej databázy: nie je to kópia, nemá sa na to pýtať
+        $zPovodnej = if ($plan.Kopia) { [string]$plan.Kopia } else { [string]$ZdrojovaDatabaza }
+        if ($zPovodnej) {
+            try { [void](Invoke-AccessRun $acc 'PrevezmiMiestoPoAktualizacii' @([System.IO.Path]::GetFullPath($zPovodnej))) } catch { Write-Log ('Miesto databázy sa nepodarilo zapísať: {0}' -f $_.Exception.Message) }
+        }
+
         # 10) AutoExec ----------------------------------------------------------------------
         if (New-AutoExecMakro $acc) { Write-Log 'Makro AutoExec vytvorené (volá AutoExecStart).' 'OK' }
         else {
@@ -922,11 +947,8 @@ function Invoke-Instalacia {
         Write-Host ''
         if ($script:Varovania.Count -gt 0) { Write-Log ('Inštalácia dokončená s upozorneniami ({0}).' -f $script:Varovania.Count) 'WARN' }
         else { Write-Log 'Inštalácia dokončená.' 'OK' }
-        if (-not $NeOtvarat) {
-            Start-Sleep -Seconds 2
-            Write-Log 'Otváram databázu...' 'STEP'
-            try { Start-Process -FilePath $Cesta } catch { Write-Log ('Databázu sa nepodarilo otvoriť: {0}' -f $_.Exception.Message) 'WARN' }
-        }
+        # Databáza sa neotvára sama: hneď po inštalácii Access priečinku ešte neveril a ukázal anglické okno o zablokovanom obsahu.
+        Write-Log ('Databázu otvorte dvojklikom: {0}' -f $Cesta) 'STEP'
     }
     return $kod
 }

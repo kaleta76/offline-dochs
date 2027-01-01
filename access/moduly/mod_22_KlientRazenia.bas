@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_22_KlientRazenia"
-'@Verzia 1.4.0
+'@Verzia 1.5.1
 Option Compare Database
 Option Explicit
 
@@ -43,6 +43,9 @@ Option Explicit
 ' - NastavPredvolby()                        : Doplní chýbajúce nastavenia klienta (predvolené hodnoty).
 ' - PripravPriecinky()                       : Vytvorí podpriečinky v KlientPriecinok; vráti text s odporúčanými právami.
 ' - PrijmiKlientskeRazenia(nanecisto)        : Skontroluje a prevezme súbory z prijem; vráti textový report.
+' - OverMiestoDatabazy()                     : Otázka pri podozrení na kópiu databázy; kópiu odpojí od priečinkov. False = kópia.
+' - JeInaDatabaza(zapis, miesto, vznik, disk, stary) : ČISTÁ: je to iná databáza než v zápise?
+' - PrevezmiMiestoPoAktualizacii(zdroj)      : Volá inštalátor po vytvorení databázy pod novým menom.
 ' - GenerujKonfiguraciuKlienta()             : Zapíše konfiguracia\klient_konfig.txt (tlačidlá podľa číselníka prerušení).
 ' - PocetCakajucichSuborov(rok, mesiac)       : Koľko súborov z daného mesiaca čaká v prijem (kontrola pred uzávierkou).
 ' - PocetOdmietnutych(db, rok, mesiac, oc)   : Odmietnuté súbory mesiaca, ktoré sa neprijali ani neskôr (kontrola pred uzávierkou).
@@ -140,6 +143,131 @@ End Function
 Private Sub ZapisCasPrijmu()
     Call mod_00_Common.SetNastavenie("KlientPoslednyPrijem", Format$(mTeraz, "yyyy\-mm\-dd hh\:nn\:ss"), "Klient: čas posledného príjmu razení (súbor so starším razením, ktorý vtedy chýbal, je neoverený)")
 End Sub
+
+' Kde je súbor databázy: celá cesta. Miestny disk má vpredu meno počítača, pripojený sieťový disk sa prevedie na \\server\zdieľanie (každý ho môže
+' mať pod iným písmenom).
+Private Function MiestoSuboru(ByVal strCesta As String) As String
+    Dim fso As Object, dr As Object
+    MiestoSuboru = strCesta
+    If Left$(strCesta, 2) = "\\" Then Exit Function
+    On Error GoTo Koniec
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set dr = fso.GetDrive(Left$(strCesta, 2))
+    If dr.DriveType = 3 Then
+        MiestoSuboru = dr.ShareName & Mid$(strCesta, 3)
+        Exit Function
+    End If
+Koniec:
+    MiestoSuboru = Environ$("COMPUTERNAME") & " " & strCesta
+End Function
+
+' Je to iná databáza než tá v zápise "miesto|čas vzniku súboru|disk"? Na tom istom mieste pod tým istým menom (obnova, zhutnenie, aktualizácia)
+' je to vždy tá istá; pod iným menom je to kópia. Na inom mieste rozhodne strStary: "TU" = pôvodný priečinok je tento istý, len otvorený inou
+' cestou, "INDE" = pôvodný priečinok existuje a je iný. Keď sa naň odtiaľto nedá pozrieť (prázdne), porovná sa disk a čas vzniku súboru.
+Public Function JeInaDatabaza(ByVal strZapis As String, ByVal strMiesto As String, ByVal strVznik As String, ByVal strDisk As String, ByVal strStary As String) As Boolean
+    Dim a() As String, d1 As Date, d2 As Date, l As Long
+    a = Split(strZapis & "||", "|")
+    If InStrRev(LCase$(a(0)), ".acc") = 0 Then Exit Function
+    If LCase$(a(0)) = LCase$(strMiesto) Then Exit Function
+    JeInaDatabaza = True
+    If LCase$(Mid$(a(0), InStrRev(a(0), "\") + 1)) <> LCase$(Mid$(strMiesto, InStrRev(strMiesto, "\") + 1)) Then Exit Function
+    If strStary = "INDE" Then Exit Function
+    If strStary = "TU" Then
+        JeInaDatabaza = False
+        Exit Function
+    End If
+    If Len(a(2)) > 0 And Len(strDisk) > 0 And a(2) <> strDisk Then Exit Function
+    d1 = CasZNastavenia(a(1))
+    d2 = CasZNastavenia(strVznik)
+    If CDbl(d1) = 0 Or CDbl(d2) = 0 Then Exit Function
+    ' Windows ukazuje čas súboru v lete a v zime posunutý o hodinu
+    l = Abs(CLng((CDbl(d1) - CDbl(d2)) * 86400))
+    If l <= 2 Or Abs(l - 3600) <= 2 Then JeInaDatabaza = False
+End Function
+
+Private Function VznikDatabazy() As String
+    On Error Resume Next
+    VznikDatabazy = Format$(CreateObject("Scripting.FileSystemObject").GetFile(CurrentProject.FullName).DateCreated, "yyyy\-mm\-dd hh\:nn\:ss")
+End Function
+
+Private Function DiskDatabazy() As String
+    Dim fso As Object
+    On Error Resume Next
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    DiskDatabazy = CStr(fso.GetDrive(fso.GetDriveName(CurrentProject.FullName)).SerialNumber)
+End Function
+
+' Pôvodný priečinok zo zápisu: "TU", "INDE" alebo "" (nedá sa zistiť). Či je to tento istý priečinok otvorený inou cestou, ukáže značka: súbor
+' vytvorený tu musí byť vidieť aj tam.
+Private Function PovodnyPriecinok(ByVal strMiestoZapisu As String) As String
+    Dim fso As Object, s As String, strPc As String, strZnacka As String, iSub As Integer
+    On Error GoTo Koniec
+    s = strMiestoZapisu
+    If Left$(s, 2) <> "\\" Then
+        strPc = Environ$("COMPUTERNAME") & " "
+        If LCase$(Left$(s, Len(strPc))) <> LCase$(strPc) Then Exit Function
+        s = Mid$(s, Len(strPc) + 1)
+    End If
+    s = Left$(s, InStrRev(s, "\") - 1)
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FolderExists(s & "\") Then Exit Function
+    strZnacka = "~miesto_" & Environ$("COMPUTERNAME") & "_" & Format$(Now, "yyyymmddhhnnss") & ".tmp"
+    iSub = FreeFile
+    Open CurrentProject.Path & "\" & strZnacka For Output As #iSub
+    Close #iSub
+    If fso.FileExists(s & "\" & strZnacka) Then PovodnyPriecinok = "TU" Else PovodnyPriecinok = "INDE"
+Koniec:
+    On Error Resume Next
+    If Len(strZnacka) > 0 Then Kill CurrentProject.Path & "\" & strZnacka
+End Function
+
+Private Sub ZapisMiesto()
+    Dim s As String
+    s = MiestoSuboru(CurrentProject.FullName) & "|" & VznikDatabazy() & "|" & DiskDatabazy()
+    If s <> mod_00_Common.GetNastavenie("DatabazaMiesto", "") Then Call mod_00_Common.SetNastavenie("DatabazaMiesto", s, "Kde je databáza, kedy vznikol jej súbor a na ktorom disku (podľa toho program spozná kópiu)")
+End Sub
+
+' Volá inštalátor, keď z doterajšej databázy urobil novú pod iným menom. Nová prevezme miesto, len ak bola zdrojom pravá databáza; z kópie ostane kópia.
+Public Function PrevezmiMiestoPoAktualizacii(ByVal strZdroj As Variant) As String
+    Dim a() As String
+    a = Split(mod_00_Common.GetNastavenie("DatabazaMiesto", "") & "||", "|")
+    If Len(a(0)) = 0 Then Exit Function
+    If LCase$(a(0)) <> LCase$(MiestoSuboru(CStr(strZdroj))) Then Exit Function
+    Call ZapisMiesto
+    PrevezmiMiestoPoAktualizacii = "OK"
+End Function
+
+' Zabráni, aby kópia databázy (skúška obnovy, test) brala razenia, zálohovala medzi ostré zálohy alebo prepisovala Môj mesiac. Volá sa pri štarte
+' pred prvým zápisom mimo databázy a pred príjmom. Keď človek povie, že je to kópia, priečinky sa v nej odpoja.
+' True = pravá databáza, pokračovať. False = kópia (odpojená).
+Public Function OverMiestoDatabazy() As Boolean
+    Dim strZapis As String, strTeraz As String, strPovodne As String, strStary As String, v As Variant
+    strZapis = mod_00_Common.GetNastavenie("DatabazaMiesto", "")
+    strTeraz = MiestoSuboru(CurrentProject.FullName)
+    strPovodne = Split(strZapis & "|", "|")(0)
+    If Len(strPovodne) > 0 And LCase$(strPovodne) <> LCase$(strTeraz) Then strStary = PovodnyPriecinok(strPovodne)
+    OverMiestoDatabazy = True
+    If JeInaDatabaza(strZapis, strTeraz, VznikDatabazy(), DiskDatabazy(), strStary) Then
+        If MsgBox("POZOR, toto môže byť KÓPIA databázy." & vbCrLf & vbCrLf & "Naposledy sa pracovalo s databázou v:" & vbCrLf & strPovodne & vbCrLf & _
+                  "Teraz je v:" & vbCrLf & strTeraz & vbCrLf & vbCrLf & "Je toto pravá databáza, ktorú ste presunuli alebo premenovali?" & vbCrLf & vbCrLf & _
+                  "Áno = pravá, pracuje sa s ňou odteraz tu." & vbCrLf & _
+                  "Nie = kópia. Odpojí sa od priečinka razení, záloh a prenosu, aby neublížila pravej databáze. Na skúšku jej na kartách 7 a 8 nastavte iné priečinky.", _
+                  vbExclamation + vbYesNo + vbDefaultButton2, "Kópia databázy") <> vbYes Then
+            OverMiestoDatabazy = False
+            For Each v In Array("KlientPriecinok", "ZalohaPriecinok", "DavkyPriecinok")
+                Call mod_00_Common.SetNastavenie(CStr(v), "")
+                If Len(mod_00_Common.GetNastavenie(CStr(v), "")) > 0 Then
+                    MsgBox "Kópiu sa nepodarilo odpojiť, databáza sa zatvorí. Zavolajte správcu.", vbCritical, "Kópia databázy"
+                    Application.Quit acQuitSaveNone
+                    Exit Function
+                End If
+            Next v
+            Call mod_00_Common.SetNastavenie("ZalohaPripomenuta", Format$(Date, "yyyy\-mm\-dd"))
+            Call mod_00_Common.ZapisLog("mod_22_KlientRazenia.OverMiestoDatabazy", "INFO", "Kópia databázy odpojená od priečinkov.")
+        End If
+    End If
+    Call ZapisMiesto
+End Function
 
 ' Základný priečinok bez záverečného lomítka; prázdny reťazec, ak nie je nastavený.
 Private Function ZakladPriecinok() As String

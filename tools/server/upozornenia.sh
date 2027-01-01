@@ -1,5 +1,5 @@
 #!/bin/bash
-# upozornenia.sh - posle mail, ked zlyha alebo chyba zaloha databazy, dochadza disk alebo neodpoveda databaza (srv1 aj dev-linux).
+# upozornenia.sh - posle mail, ked zlyha alebo chyba zaloha databazy, dochadza disk alebo neodpoveda databaza (vlastny server aj dev-linux).
 # Spusta ho pouzivatel servera (nie root), musi byt v skupine docker. Potrebuje migraciu 0051.
 #
 # Pouzitie:

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.16.0
+'@Verzia 2.16.2
 Option Compare Database
 Option Explicit
 
@@ -95,10 +95,16 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     btn.Caption = "Vytvoriť verziu konfigurácie prerušení pre terminál (JSON bez osobných údajov)"
     btn.OnClick = "=SpustiExportKonfigTerminalUI()"
 
-    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 5250, 9500, 500)
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 5250, 6300, 500)
     btn.Name = "btnSpracujInboxTerminal"
-    btn.Caption = "Spracovať prijaté pípnutia z terminálu (TerminalInbox -> DochadzkaImport)"
+    btn.Caption = "Spracovať prijaté pípnutia z terminálu"
     btn.OnClick = "=SpustiSpracujInboxUI()"
+
+    Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 6900, 5250, 3100, 500)
+    btn.Name = "btnCislaAplikacie"
+    btn.Caption = "Čísla pre aplikáciu..."
+    btn.ControlTipText = "Do aplikácie idú namiesto osobných čísel náhradné. Tu ich pridelíte, zadáte ručne a vytlačíte zoznam."
+    btn.OnClick = "=CislaAplikacieUI()"
 
     ' --- IMPORT SÚBORU Z TERMINÁLA (kontrakt v1) A SAMOČINNÝ TEST ---
     Set btn = CreateControl(strFrmName, acCommandButton, acDetail, strPageName, "", 500, 5900, 9500, 500)
@@ -225,6 +231,7 @@ Public Function SpustiExportKonfigTerminalUI() As Boolean
     Dim frm As Form: Set frm = Forms!frmHlavnaKonzola
     Dim strFolder As String: strFolder = Trim(Nz(frm!txtCestaExportFolder, CurrentProject.Path & "\"))
     Dim strCesta As String
+    If Not mod_UI_CislaAplikacie.PredOdoslanim() Then Exit Function
     strCesta = mod_12_TerminalPriprava.ExportujKonfiguraciuDoSuboru(strFolder)
     If Len(strCesta) = 0 Then
         MsgBox "Konfiguráciu pre terminál sa nepodarilo zostaviť, súbor sa nezapísal." & vbCrLf & mod_20_KonfiguraciaExport.SpravaExportu(), vbExclamation, "Export konfigurácie"
@@ -250,6 +257,7 @@ Public Function SpustiExportUdajovUI() As Boolean
         Exit Function
     End If
     strFolder = Trim$(Nz(frm!txtCestaExportFolder, CurrentProject.Path))
+    If Not mod_UI_CislaAplikacie.PredOdoslanim() Then Exit Function
     DoCmd.Hourglass True
     strCesta = mod_27_UdajePreAplikaciu.ExportujUdaje(strFolder, lRok, lMes)
     DoCmd.Hourglass False
@@ -327,6 +335,7 @@ End Function
 Public Function SpustiSamoTestTerminaluUI() As Boolean
     On Error GoTo ChybaHandler
     Dim strRep As String, odp As VbMsgBoxResult
+    If mod_32_CislaAplikacie.JeNahradne() Then MsgBox "Skúšobný súbor nemá náhradné čísla. Test spustite v skúšobnej databáze, kde sú čísla pre aplikáciu vypnuté.", vbInformation, "Samočinný test terminála": Exit Function
     odp = MsgBox("Čo otestovať?" & vbCrLf & vbCrLf & "Áno = import razení (punches / terminal_test_*.csv)" & vbCrLf & _
                  "Nie = zneplatnenia (voids_*.csv; až po teste razení nad tými istými testovacími údajmi)", vbQuestion + vbYesNoCancel, "Samočinný test terminála")
     If odp = vbCancel Then Exit Function
@@ -420,6 +429,9 @@ Public Function SpustiPrijemKlientovUI() As Boolean
     odp = MsgBox("Ako spustiť príjem?" & vbCrLf & vbCrLf & "Áno = naozaj (zapíše razenia do fronty, spracuje ich a presunie súbory)" & vbCrLf & _
                  "Nie = nanečisto (iba skontroluje súbory a ukáže, ako sa razenia previedu)", vbQuestion + vbYesNoCancel, "Príjem razení z klientov")
     If odp = vbCancel Then Exit Function
+    If odp = vbYes Then
+        If Not mod_22_KlientRazenia.OverMiestoDatabazy() Then Exit Function
+    End If
     strRep = mod_22_KlientRazenia.PrijmiKlientskeRazenia(odp = vbNo)
     strSub = CurrentProject.Path & "\klient_prijem_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)

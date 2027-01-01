@@ -1,5 +1,82 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.9
+**Opravy z generálky podľa príručiek.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Chýbajúci Odchod po obede:** keď sa človek z obeda vrátil (alebo mu návrat doplnil program) a už nestlačil Odchod, karta 3, uzávierka a Môj mesiac to hlásia ako „Chýba odchod“. Doteraz bol deň bez upozornenia kratší. Rovnako po návrate od lekára, keď dňu chýba čas. Odchod doplní HR v editore, program ho v tomto prípade nenavrhuje.
+- **Nový zamestnanec** je v zoznamoch na kartách 4 a 6 hneď po prepnutí na kartu, databázu netreba zatvárať.
+- **Výkaz nadčasov:** náhľad sa otvorí pred konzolou.
+- `Instaluj.cmd -Tiho` na konci nečaká na kláves.
+
+## Balík 2.39.8
+**Opravy zo skúšky 2.39.7, karta 3.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- Po výbere zamestnanca na karte 4 už zoznamy na karte 3 neukazujú `#Deleted`; pri otvorení karty sa načítajú znova.
+- Typ „Mimo času“ a popisy pravidiel prerušení sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca.
+
+## Balík 2.39.7
+**Karta 3, zoznam na ručné posúdenie.** Typ chyby je krátky a slovensky (napríklad „Chýba návrat“ namiesto orezaného „NEUKONCENE PRERUSENIE“) a dva dlhé popisy sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca. Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.39.6
+**Opravy zo skúšky 2.39.5** (tá sa nenasadila). Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Kópia databázy:** spozná sa aj kópia pod iným menom v tom istom priečinku a kópia, ktorá si ponechala čas vzniku súboru (`robocopy`). Tá istá databáza otvorená inou cestou (zdieľanie, písmeno disku), obnova a aktualizácia sa nepýtajú. Presunutá alebo premenovaná databáza sa opýta raz.
+- **Karta 3:** rada pri obede bez návratu je kratšia a hlavička Osobné číslo sa zmestí.
+- **Okno dňa a editor:** obed bez návratu, ktorý HR potvrdila, už neukazuje „chýba koniec prerušenia“.
+
+## Balík 2.39.5
+**Opravy pred nasadením (skúška 2.39.4 a kontrola príručiek).** Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Môj mesiac:** keď HR potvrdí, že sa zamestnanec z obeda nevrátil, deň už nemá „CHÝBA NÁVRAT“ ani výkričník. Platí aj pre deň s naplneným fondom, rovnako ako na karte 3.
+- **Kópia databázy:** program si pamätá, kde je databáza a kedy vznikol jej súbor (`DatabazaMiesto`, od prvého otvorenia touto verziou). Kópia na inom mieste sa pri otvorení opýta, skôr než čokoľvek zapíše mimo databázy. Po odpovedi Nie (predvolená) sa odpojí od priečinka razení, záloh a prenosu, takže pravej databáze neodoberie razenia, neuloží zálohu medzi ostré ani neprepíše Môj mesiac.
+- **Znovu vytvoriť konzolu, Karta Import, Karta Active Directory:** konzola sa vytvorí pri ďalšom otvorení databázy a program ponúkne jej zatvorenie. Prestavba pri otvorenej konzole končila prázdnou chybou.
+- **Karta 3:** rada pri zabudnutom návrate z obeda je kratšia a stĺpec širší, aby sa zmestila celá.
+- **Inštalátor:** každý priečinok s databázou má vlastné dôveryhodné umiestnenie, ďalšia inštalácia už predošlý neprepíše. Databázu po inštalácii neotvára, otvorí ju používateľ dvojklikom (samočinné otvorenie ukazovalo anglické okno o zablokovanom obsahu).
+- **Balík (ZIP)** obsahuje aj skripty pre súborový server, priečinok `server`.
+
+## Balík 2.39.4
+**Klient 1.2.2:** pri vypínaní počítača a nedostupnom serveri na nič nečaká. Moduly HR sú rovnaké ako v 2.39.3. **V Accesse neoverené.**
+
+## Balík 2.39.3
+**Nová databáza bez importu si pripraví predvolený fond sama.**
+- Pred prvým zamestnancom (karta Nový zamestnanec alebo načítanie z domény) vznikne predvolený pracovný fond 7:30, šablóna pravidiel a kalendár. Doteraz sa na to muselo použiť tlačidlo INICIALIZOVAŤ PREDVOLENÚ KONFIGURÁCIU na karte 5, a kto naň zabudol a doplnil ho až po uzávierke, videl pri uzavretých mesiacoch hlásenie o zmenených parametroch.
+- V databáze, ktorá už má fond, šablónu, kalendár, razenia alebo uzavretý mesiac, sa nič nemení. Vypočítané časy sa nemenia.
+- Obsahuje aj zmeny 2.39.2. **V Accesse neoverené.**
+
+## Balík 2.39.2
+**Drobnosti zo skúšky 2.39.1.**
+- **Zabudnutý návrat z obeda:** text chyby hovorí aj to, čo urobiť, keď sa zamestnanec naozaj nevrátil (označiť Odchod a stlačiť Opraviť označené, čas sa nezmení a deň je vybavený).
+- **Prepnutie opráv na „všetko automaticky“** upozorní na staršie návrhy, ktoré stále čakajú na schválenie.
+- **Čísla pre aplikáciu:** do počtu ľudí bez čísla sa nerátajú vyradení; nesprávne číslo sa odmietne skôr, než sa Access spýta na zmenu.
+- Vypočítané časy ani uzavreté mesiace sa nemenia. Klient 1.2.1. **V Accesse neoverené.**
+
+## Balík 2.39.1
+**Opravy zo skúšky 2.39.0.**
+- **Odchod stlačený namiesto návratu z obeda:** deň bez naplneného fondu, v ktorom obed končí až odchodom, je chyba na karte 3, pred uzávierkou aj v Môj mesiac. Čas program nemení, návrat doplní HR. V plnom dni alebo v dni, ktorý HR už upravila, sa nehlási.
+- **Prázdny koniec prerušenia v plnom dni** sa odmietne. Prerušenie, ktoré končí v tej istej minúte ako odchod (Lekár 13:00 až 15:00 a Odchod 15:00), už nie je chyba.
+- **Okno dňa a zoznam dní** nepíšu „prerušenie začaté dvakrát“, keď predošlé prerušenie ukončil odchod.
+- **Lekár a iné prerušenie až do nadčasu:** ak je s ním deň nad fondom, hlási sa na kontrolu. Skracuje sa naďalej len prerušenie s voľbou „do konca smeny“.
+- **Veľkosť databázy:** od 200 MB Access raz za mesiac pripomenie zhutnenie (nastavenie `VelkostUpozornitMB`, 0 = vypnuté).
+- Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.39.0
+**Opravy zo skúšky etapy 1.**
+- **Služobné voľno a potom nadčas:** prerušenie s voľbou „Pri chýbajúcom návrate ukončiť do konca smeny“, ktoré ukončil až začiatok nadčasu, Access navrhne skrátiť do naplnenia fondu (predtým trvalo až do nadčasu a zvýšilo saldo). Platia režimy opráv ako pri chýbajúcom návrate. Keď sa zamestnanec vrátil pred nadčasom tlačidlom Príchod, čas sa nemení a deň sa vypíše na kontrolu.
+- **Záznam o dochádzke:** dlhý deň pokračuje na ďalšom riadku, nič sa neodreže. Súčet kladných rozdielov sa volá „Nad fond“, nie „Nadčas“ (nadčas je len ten s príkazom, riadok Uzn.nad.).
+- **Pracovný deň bez razenia a bez neprítomnosti** je chyba na karte 3 aj pred uzávierkou, tiež u človeka, ktorý v mesiaci nerazil vôbec. Dnešok a pevný mesačný fond (typ 4) sa neposudzujú.
+- **Okno dňa v editore:** prázdny koniec prerušenia = do naplnenia fondu. Pole „Až do dňa“ zapíše dovolenku alebo PN do viacerých pracovných dní naraz; dni s razeniami a uzavreté mesiace vynechá a vypíše.
+- **Môj mesiac:** v uzavretom mesiaci má značku „opravila HR“ len deň, ktorý HR naozaj zmenila.
+- **Uzávierka** pri práci viacerých ľudí naraz pokus zopakuje a chybu napíše po slovensky; počas kontroly ukazuje priebeh.
+- Pravidlá výpočtu sa nemenia. Uzavreté mesiace sa nemenia. V otvorených mesiacoch môžu pribudnúť návrhy opráv a hlásené dni. **V Accesse neoverené.**
+
+## Balík 2.38.0
+**Opravy zo skúšky 2.36.0 a 2.37.0 a náhradné čísla zamestnancov pre aplikáciu.**
+- **Karta zamestnanca prijme dátum `4.1.2027`** aj `4. 1. 2027`. Slovenský Windows tvar bez medzier odmietal, a tak sa nedal uložiť ani predvyplnený deň nástupu. To isté platí pre deň vyradenia. Vysvetlenie na karte už nie je orezané.
+- **Chybný deň zadaný v editore** (napríklad Obed dvakrát) sa ukáže na karte 3 aj pred uzávierkou. Automaticky sa neopravuje a odpracovaný čas sa nemení.
+- **Uzávierka** si pred otázkou zoznam chýb obnoví a prvé chyby vypíše s dňom.
+- **Kto celý mesiac nerazil** (PN od prvého dňa), je v zozname editora aj na karte 6; v uzávierke je po vytvorení zostavy. Bez razení sa ukazujú len ľudia s účtom alebo dňom nástupu.
+- **Zoznam karty 6 v mesiaci bez razení** už neskončí chybou „Circular reference“.
+- **Môj mesiac:** po konci mesiaca saldo obsahuje aj nariadený nadčas použitý na chýbajúci fond, rovnako ako výkaz (okno ho ukáže od klienta 1.2.0).
+- Zrozumiteľnejšie hlásenia pri zálohe a pri zamestnancoch bez priečinka na prehľad.
+- **Čísla pre aplikáciu** (nové `mod_32_CislaAplikacie`, `mod_UI_CislaAplikacie`, karta 7): namiesto osobného čísla ide do aplikácie náhodné 8-miestne číslo, prevod ostane v tabuľke `TerminalMapaOsob`. Access sa pred prvým odoslaním opýta. Kto číslo nemá, toho údaje neodošle, a neznáme číslo z aplikácie nikomu nepriradí. Formát čísla, kontrakt, aplikácia ani kiosk sa nemenia. Bez aplikácie sa neprejaví.
+- Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.37.0
 **Nový zamestnanec sa zakladá ručne a hneď, nástup a odchod počas mesiaca má správny fond.**
 - **Karta zamestnanca** má polia „Pracuje od“ a „Prihlasovacie meno“. Na Active Directory netreba čakať, je len doplnkové.

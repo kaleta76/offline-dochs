@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.10.0
+'@Verzia 2.11.3
 Option Compare Database
 Option Explicit
 
@@ -37,6 +37,7 @@ Option Explicit
 ' - VytvorSubformOrdataDni()    : zrusi zastaraly podformular subOrdataDni
 ' - VytvorKompletneUIEditacie() : vygeneruje okno dna a vycisti stare objekty
 ' - Ed_*                        : obsluzne funkcie tlacidiel a udalosti
+' - Ed_JeDenRucneUpraveny()     : den naozaj zmenila HR (bez ochrany uzavretych mesiacov)
 ' - Ed_JeDenUpraveny(), Ed_SqlVynechUpraveneDni(), Ed_ResetCacheUpravenychDni()
 '                               : ochrana upravenych dni pri opakovanom importe (mod_02)
 '===============================================================================
@@ -44,11 +45,13 @@ Option Explicit
 Private Const ADMIN_ZDROJ_ZAPISU As String = "MANUAL_ADMIN"
 Private Const FRM_HLAVNA As String = "frmHlavnaKonzola"
 Private Const FRM_DEN As String = "frmEditaciaDnaAdmin"
-Private Const VERZIA_DIALOGU As String = "2.1"
+Private Const VERZIA_DIALOGU As String = "2.2"
 Private Const KLUC_VERZIA_DIALOGU As String = "EditorDlgVerzia"
 Private Const CISLO_NV As Long = 14
 
 Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
+Private mEdObed As Boolean               ' posledné razenie je Odchod počas obeda bez návratu
+Private mEdUkon As Long                 ' prerušenie ukončené odchodom (číslo * 2000 + minúta); jeho koniec v tej istej minúte nie je chyba
 Private mEdCaka As Long                 ' minúta + 1 nadčasu, ktorý začal počas iného prerušenia; o upozornení rozhodne ďalšie razenie (0 = nič)
 Private mUpraveneDni As Object
 Private mZmenenyOC As String            ' koho deň sa v otvorenom okne zmenil
@@ -344,6 +347,20 @@ ChybaHandler:
     Call mod_00_Common.ZapisLog("Ed_PosunZamestnanca", "ERROR", Err.Description)
 End Sub
 
+' Otvorenie karty: kto pribudol alebo odišiel na karte 2, musí byť v zozname hneď. Zvolená osoba a mesiac ostávajú.
+Public Sub Ed_PoOtvoreniKarty()
+    On Error GoTo ChybaHandler
+    Dim frm As Form, strOC As String
+    If Not mod_00_Common.FormIsOpen(FRM_HLAVNA) Then Exit Sub
+    Set frm = Forms(FRM_HLAVNA)
+    strOC = Trim$(CStr(Nz(frm!cboEditorOC.Value, "")))
+    Call Ed_ObnovZoznamZamestnancov(frm)
+    If Trim$(CStr(Nz(frm!cboEditorOC.Value, ""))) <> strOC Then Call Ed_ObnovPohlad(frm, 0)
+    Exit Sub
+ChybaHandler:
+    Call mod_00_Common.ZapisLog("Ed_PoOtvoreniKarty", "ERROR", Err.Description)
+End Sub
+
 '-------------------------------------------------------------------------------
 ' Naplni zoznam zamestnancov podla zvoleneho obdobia (len s razeniami) a zachova
 ' vyber, ak je zamestnanec v zozname.
@@ -359,6 +376,7 @@ Private Sub Ed_ObnovZoznamZamestnancov(ByRef frm As Form)
     strOC = Trim$(CStr(Nz(cbo.Value, "")))
 
     cbo.RowSource = mod_00_Common.ZiskajSQLZoznamZamestnancov(DateSerial(iRok, iMes, 1), DateSerial(iRok, iMes + 1, 0))
+    cbo.Requery
 
     For i = 0 To cbo.ListCount - 1
         If CStr(Nz(cbo.ItemData(i), "")) = strOC Then bNaslo = True: Exit For
@@ -493,7 +511,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     Do While Not rs.EOF
         d = Day(rs!Datum)
         If d <> iPrev Then
-            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
+            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), Ed_JeDenRucneUpraveny(strOC, DateSerial(iRok, iMes, iPrev)), aVar(iPrev))
             bWork = False
             bPrer = False
             bVrat = False
@@ -510,7 +528,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
         End If
         rs.MoveNext
     Loop
-    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
+    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), Ed_JeDenRucneUpraveny(strOC, DateSerial(iRok, iMes, iPrev)), aVar(iPrev))
     rs.Close
 
     ' --- 3. Intervaly: NV po dnoch a rozpis preruseni za mesiac ---
@@ -628,6 +646,7 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
     ' príchod v minúte nadčasu ukončil predošlé prerušenie, je to v poriadku (rovnako mod_08 SpracujDen, mod_19 SparujRazenia)
     If mEdCaka > 0 And Not (lCis = 1 And sSmer = "Z" And lCas = mEdCaka - 1) Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
     mEdCaka = 0
+    mEdObed = False
     If lCis = 0 Or (sSmer <> "Z" And sSmer <> "K") Then
         Call Ed_Varuj(strVar, "razenie s neznámym kódom")
     ElseIf lCis = 1 Then
@@ -641,6 +660,12 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
                 bWork = False
             ElseIf Not bPrer Then
                 Call Ed_Varuj(strVar, "odchod bez príchodu")
+            ElseIf mEdPrer <> 7 Then
+                ' odchod prerušenie ukončí (mod_08 SpracujDen); pri obede ostáva upozornenie, že chýba návrat
+                bPrer = False: bVrat = False
+                mEdUkon = mEdPrer * 2000 + lCas
+            Else
+                mEdObed = True
             End If
         End If
     Else
@@ -660,16 +685,20 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
                 bPrer = False
                 bWork = bVrat
                 bVrat = False
-            Else
+            ElseIf mEdUkon <> lCis * 2000 + lCas Then
                 Call Ed_Varuj(strVar, "koniec prerušenia bez začiatku")
             End If
         End If
     End If
 End Sub
 
-Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByRef strVar As String)
+Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByVal bUpraveny As Boolean, ByRef strVar As String)
+    ' obed ukončený odchodom, ktorý HR potvrdila (upravený deň), už nie je chyba (rovnako karta 3 a Môj mesiac)
+    If mEdObed And bUpraveny Then bPrer = False
+    mEdObed = False
     If mEdCaka > 0 Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
     mEdCaka = 0
+    mEdUkon = 0
     If bPrer And Not bCelodenny Then Call Ed_Varuj(strVar, "chýba koniec prerušenia")
     If bWork Then Call Ed_Varuj(strVar, "chýba odchod z práce")
 End Sub
@@ -804,7 +833,7 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
     Loop
     rs.Close
     bCely = Ed_JeCelodenny(bPrer, lPlat, Ed_OdpracovaneDna(db, strOC, dDen))
-    Call Ed_KonciDen(bWork, bPrer, bCely, strVar)
+    Call Ed_KonciDen(bWork, bPrer, bCely, Ed_JeDenRucneUpraveny(strOC, dDen), strVar)
 
     frm!lstRazenia.RowSource = strRow
     If lSel > 0 Then
@@ -1075,7 +1104,7 @@ End Function
 Public Function Ed_DenPridajPar()
     On Error GoTo ChybaHandler
     Dim frm As Form, strOC As String, dDen As Date, lCislo As Long, lOd As Long, lDo As Long
-    Dim lKodZ As Long, lKodK As Long
+    Dim lKodZ As Long, lKodK As Long, bDoFondu As Boolean, dPosl As Date, strDna As String
     Dim db As DAO.Database, rs As DAO.Recordset
 
     If Not Ed_DenKontextZapis(frm, strOC, dDen) Then Exit Function
@@ -1084,13 +1113,32 @@ Public Function Ed_DenPridajPar()
         Exit Function
     End If
     lCislo = CLng(frm!cboPrerusenie.Value)
-    If Not Ed_ParseCas(CStr(Nz(frm!txtParOd.Value, "")), lOd) Or Not Ed_ParseCas(CStr(Nz(frm!txtParDo.Value, "")), lDo) Then
-        MsgBox "Zadajte čas začiatku aj konca v tvare hh:mm.", vbExclamation, "Editor dochádzky"
+    bDoFondu = (Len(Trim$(CStr(Nz(frm!txtParDo.Value, "")))) = 0)
+    If Not Ed_ParseCas(CStr(Nz(frm!txtParOd.Value, "")), lOd) Then
+        MsgBox "Zadajte čas začiatku v tvare hh:mm.", vbExclamation, "Editor dochádzky"
         Exit Function
     End If
-    If lDo <= lOd Then
-        MsgBox "Koniec prerušenia musí byť neskôr ako jeho začiatok.", vbExclamation, "Editor dochádzky"
-        Exit Function
+    If Not bDoFondu Then
+        If Not Ed_ParseCas(CStr(Nz(frm!txtParDo.Value, "")), lDo) Then
+            MsgBox "Zadajte čas konca v tvare hh:mm, alebo ho nechajte prázdny. Prázdny = do naplnenia denného fondu.", vbExclamation, "Editor dochádzky"
+            Exit Function
+        End If
+        If lDo <= lOd Then
+            MsgBox "Koniec prerušenia musí byť neskôr ako jeho začiatok.", vbExclamation, "Editor dochádzky"
+            Exit Function
+        End If
+    End If
+    dPosl = dDen
+    strDna = Trim$(CStr(Nz(frm!txtParDna.Value, "")))
+    If Len(strDna) > 0 Then
+        If Not mod_00_Common.DatumZTextu(frm!txtParDna.Value, dPosl) Then
+            MsgBox "Posledný deň zadajte ako dátum, napríklad 15.1.2027, alebo pole nechajte prázdne.", vbExclamation, "Editor dochádzky"
+            Exit Function
+        End If
+        If dPosl < dDen Or DateDiff("d", dDen, dPosl) > 366 Then
+            MsgBox "Posledný deň musí byť " & Format$(dDen, "dd.mm.yyyy") & " alebo neskôr, najviac o rok.", vbExclamation, "Editor dochádzky"
+            Exit Function
+        End If
     End If
 
     Set db = CurrentDb
@@ -1104,21 +1152,117 @@ Public Function Ed_DenPridajPar()
     lKodK = CLng(Nz(rs!KodKoniec, 0))
     rs.Close
 
+    If dPosl > dDen Then
+        Call Ed_PridajViacDni(frm, db, strOC, dDen, dPosl, lCislo, lOd, IIf(bDoFondu, -1, lDo), lKodZ, lKodK)
+        Exit Function
+    End If
+
+    If bDoFondu Then
+        lDo = mod_09_AutoOprava.KoniecDoFondu(db, strOC, dDen, lCislo, lOd)
+        If lDo < 0 Then
+            MsgBox "Koniec sa nedá doplniť: deň nemá fond, fond je už naplnený alebo by koniec bol až po polnoci. Zadajte ho ručne.", vbExclamation, "Editor dochádzky"
+            Exit Function
+        End If
+    End If
     If Ed_ExistujeRazenie(db, strOC, dDen, lOd, lKodZ) Or Ed_ExistujeRazenie(db, strOC, dDen, lDo, lKodK) Then
         MsgBox "Niektoré z razení tohto páru už v tento deň existuje.", vbExclamation, "Editor dochádzky"
         Exit Function
     End If
 
-    Call Ed_ZabezpecUpravu(db, strOC, dDen)
-    If Not Ed_VlozRazenie(db, strOC, dDen, lOd, lKodZ) Then Exit Function
-    If Not Ed_VlozRazenie(db, strOC, dDen, lDo, lKodK) Then Exit Function
-    Call Ed_ZapisAudit(db, strOC, dDen, "PRIDANIE PARU", "prerušenie " & lCislo & ", " & Ed_HM(lOd) & " - " & Ed_HM(lDo))
+    If Not Ed_ZapisPar(db, strOC, dDen, lCislo, lOd, lDo, lKodZ, lKodK) Then Exit Function
     Call Ed_PoZmene(frm, strOC, dDen)
     Exit Function
 ChybaHandler:
     Call mod_00_Common.ZapisLog("Ed_DenPridajPar", "ERROR", Err.Description)
     MsgBox "Prerušenie sa nepodarilo pridať: " & Err.Description, vbExclamation, "Editor dochádzky"
 End Function
+
+Private Function Ed_ZapisPar(ByRef db As DAO.Database, ByVal strOC As String, ByVal dDen As Date, ByVal lCislo As Long, ByVal lOd As Long, ByVal lDo As Long, ByVal lKodZ As Long, ByVal lKodK As Long) As Boolean
+    Call Ed_ZabezpecUpravu(db, strOC, dDen)
+    If Not Ed_VlozRazenie(db, strOC, dDen, lOd, lKodZ) Then Exit Function
+    If Not Ed_VlozRazenie(db, strOC, dDen, lDo, lKodK) Then Exit Function
+    Call Ed_ZapisAudit(db, strOC, dDen, "PRIDANIE PARU", "prerušenie " & lCislo & ", " & Ed_HM(lOd) & " - " & Ed_HM(lDo))
+    Ed_ZapisPar = True
+End Function
+
+'-------------------------------------------------------------------------------
+' To isté prerušenie na viac dní (dovolenka, PN): len pracovné dni, ktoré ešte nič nemajú a nie sú v uzavretom mesiaci.
+' lDo = -1: do naplnenia fondu každého dňa. Každý deň je upravený samostatne (Pôvodný deň); po chybe
+' stačí zadanie zopakovať, hotové dni sa vynechajú.
+'-------------------------------------------------------------------------------
+Private Sub Ed_PridajViacDni(ByVal frm As Form, ByRef db As DAO.Database, ByVal strOC As String, ByVal dOd As Date, ByVal dPosl As Date, ByVal lCislo As Long, _
+                             ByVal lOd As Long, ByVal lDo As Long, ByVal lKodZ As Long, ByVal lKodK As Long)
+    On Error GoTo ChybaHandler
+    Dim d As Date, k As TKontextMesiaca, ym As Long, lFond As Long, lKon As Long, i As Long, n As Long, dni() As Date, kon() As Long, strVyn As String, nVyn As Long, strPreco As String
+    Dim nZap As Long, strCh As String
+
+    ReDim dni(1 To 400)
+    ReDim kon(1 To 400)
+    d = dOd
+    Do While d <= dPosl
+        If Year(d) * 12 + Month(d) <> ym Then
+            ym = Year(d) * 12 + Month(d)
+            Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, Year(d), Month(d), k)
+        End If
+        lFond = k.Fond(Day(d))
+        If lFond > 0 Then
+            strPreco = ""
+            lKon = IIf(lDo < 0, lOd + lFond, lDo)
+            If mod_18_Uzavierka.JeUzavretyDen(strOC, d) Then
+                strPreco = "uzavretý mesiac"
+            ElseIf DCount("*", "DochadzkaImport", "OsobneCislo = " & Ed_SqlText(strOC) & " AND Datum = " & Ed_SqlDatum(d) & " AND (Platnost = True OR Platnost IS NULL)") > 0 Then
+                strPreco = "už má razenia"
+            ElseIf lKon > 1439 Then
+                strPreco = "koniec by bol po polnoci"
+            End If
+            If Len(strPreco) = 0 Then
+                n = n + 1
+                dni(n) = d: kon(n) = lKon
+            Else
+                nVyn = nVyn + 1
+                If nVyn <= 8 Then strVyn = strVyn & "  " & Format$(d, "dd.mm.yyyy") & " - " & strPreco & vbCrLf
+            End If
+        End If
+        d = DateAdd("d", 1, d)
+    Loop
+    If nVyn > 8 Then strVyn = strVyn & "  ... a ďalšie: " & (nVyn - 8) & vbCrLf
+    If nVyn > 0 Then strVyn = vbCrLf & vbCrLf & "Vynechajú sa dni, tie upravte jednotlivo:" & vbCrLf & strVyn
+    If n = 0 Then
+        MsgBox "V zadanom období nie je pracovný deň, do ktorého sa dá prerušenie pridať." & strVyn, vbExclamation, "Editor dochádzky"
+        Exit Sub
+    End If
+    If MsgBox("Pridať prerušenie č. " & lCislo & " do pracovných dní od " & Format$(dni(1), "dd.mm.yyyy") & " do " & Format$(dni(n), "dd.mm.yyyy") & "? Počet dní: " & n & "." & vbCrLf & vbCrLf & _
+              "Čas: od " & Ed_HM(lOd) & IIf(lDo < 0, " do naplnenia denného fondu", " do " & Ed_HM(lDo)) & ". Víkendy a voľné sviatky sa preskočia." & strVyn, _
+              vbQuestion + vbYesNo, "Editor dochádzky") <> vbYes Then Exit Sub
+
+    DoCmd.Hourglass True
+    For i = 1 To n
+        If Not Ed_ZapisPar(db, strOC, dni(i), lCislo, lOd, kon(i), lKodZ, lKodK) Then Err.Raise vbObjectError + 719, "Ed_PridajViacDni", "deň " & Format$(dni(i), "dd.mm.yyyy")
+        nZap = i
+    Next i
+    ' mesiac otvoreného dňa prepočíta Ed_PoZmene
+    ym = Year(dOd) * 12 + Month(dOd)
+    For i = 1 To n
+        If Year(dni(i)) * 12 + Month(dni(i)) <> ym Then
+            ym = Year(dni(i)) * 12 + Month(dni(i))
+            Call Ed_Prepocitaj(strOC, Year(dni(i)), Month(dni(i)))
+        End If
+    Next i
+    DoCmd.Hourglass False
+    Set mUpraveneDni = Nothing
+    frm!txtParDna = Null
+    Call Ed_PoZmene(frm, strOC, dOd)
+    MsgBox "Prerušenie je zapísané. Počet dní: " & n & ".", vbInformation, "Editor dochádzky"
+    Exit Sub
+ChybaHandler:
+    strCh = Err.Description
+    On Error Resume Next
+    DoCmd.Hourglass False
+    Set mUpraveneDni = Nothing
+    Call mod_00_Common.ZapisLog("Ed_PridajViacDni", "ERROR", strCh, "OC=" & strOC)
+    MsgBox "Zapísaných dní: " & nZap & " z " & n & ". Potom nastala chyba: " & strCh & vbCrLf & vbCrLf & _
+           IIf(nZap < n, "Skontrolujte deň, ktorý nasleduje, a zadanie zopakujte. Hotové dni sa vynechajú.", "Mesiac ešte prepočítajte."), vbExclamation, "Editor dochádzky"
+End Sub
 
 ' Povodny den: obnovi razenia dna do stavu pred prvou rucnou upravou (bez fyzickeho mazania razeni).
 Public Function Ed_DenPovodnyDen()
@@ -1368,11 +1512,17 @@ Private Sub Ed_NacitajUpraveneDni()
     rs.Close
 End Sub
 
-Public Function Ed_JeDenUpraveny(ByVal strOC As String, ByVal vDatum As Variant) As Boolean
+' Zmenila deň HR v editore? Na zobrazenie; ochranu razení rieši Ed_JeDenUpraveny.
+Public Function Ed_JeDenRucneUpraveny(ByVal strOC As String, ByVal vDatum As Variant) As Boolean
     On Error Resume Next
     If mUpraveneDni Is Nothing Then Call Ed_NacitajUpraveneDni
+    If IsDate(vDatum) Then Ed_JeDenRucneUpraveny = mUpraveneDni.Exists(strOC & "|" & Format$(CDate(vDatum), "yyyymmdd"))
+End Function
+
+Public Function Ed_JeDenUpraveny(ByVal strOC As String, ByVal vDatum As Variant) As Boolean
+    On Error Resume Next
     If IsDate(vDatum) Then
-        Ed_JeDenUpraveny = mUpraveneDni.Exists(strOC & "|" & Format$(CDate(vDatum), "yyyymmdd"))
+        Ed_JeDenUpraveny = Ed_JeDenRucneUpraveny(strOC, vDatum)
         ' razenia dňa v uzavretom (podpísanom) mesiaci sa chránia rovnako ako ručne upravené dni
         If Not Ed_JeDenUpraveny Then Ed_JeDenUpraveny = mod_18_Uzavierka.JeUzavretyDen(strOC, vDatum)
     End If
@@ -1429,7 +1579,7 @@ Public Sub VytvorFrmEditaciaDnaAdmin()
         .Modal = True
         .BorderStyle = 3
         .Width = 10900
-        .Section(acDetail).Height = 7600
+        .Section(acDetail).Height = 8050
         .OnClose = "=Ed_DenPoZatvoreni()"
     End With
 
@@ -1569,24 +1719,35 @@ Public Sub VytvorFrmEditaciaDnaAdmin()
     ctl.Caption = "Pridať pr&erušenie (pár)"
     ctl.OnClick = "=Ed_DenPridajPar()"
 
+    Set ctl = CreateControl(strTmp, acLabel, acDetail, "", "", 300, 6450, 1500, 300)
+    ctl.Caption = "Až do dňa:"
+
+    Set ctl = CreateControl(strTmp, acTextBox, acDetail, "", "", 1850, 6420, 1300, 300)
+    ctl.Name = "txtParDna"
+
+    Set ctl = CreateControl(strTmp, acLabel, acDetail, "", "", 3300, 6450, 7200, 300)
+    ctl.Caption = "nepovinné, na viac dní (dovolenka, PN). Prázdne pole do: = do naplnenia denného fondu."
+    ctl.FontSize = 8
+    ctl.ForeColor = RGB(90, 90, 90)
+
     ' --- spodne tlacidla ---
-    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 300, 6550, 2200, 380)
+    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 300, 7000, 2200, 380)
     ctl.Name = "btnPovodnyDen"
     ctl.Caption = "Pô&vodný deň"
     ctl.OnClick = "=Ed_DenPovodnyDen()"
 
-    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 2600, 6550, 1800, 380)
+    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 2600, 7000, 1800, 380)
     ctl.Name = "btnPrepocitaj"
     ctl.Caption = "P&repočítať"
     ctl.OnClick = "=Ed_DenPrepocitaj()"
 
-    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 8700, 6550, 1800, 380)
+    Set ctl = CreateControl(strTmp, acCommandButton, acDetail, "", "", 8700, 7000, 1800, 380)
     ctl.Name = "btnKoniec"
     ctl.Caption = "&Koniec"
     ctl.Cancel = True
     ctl.OnClick = "=Ed_DenKoniec()"
 
-    Set ctl = CreateControl(strTmp, acLabel, acDetail, "", "", 300, 7050, 10200, 420)
+    Set ctl = CreateControl(strTmp, acLabel, acDetail, "", "", 300, 7500, 10200, 420)
     ctl.Caption = "P: + platné, - neplatné.  Zdroj zápisu: Import = z terminálu/DBF, Ručne (nové) = pridané tu, Upravené = opravené tu. " & _
                   "Všetky zmeny sa zapisujú do tabuľky DochadzkaAudit; Pôvodný deň vráti stav pred prvou úpravou."
     ctl.FontSize = 8

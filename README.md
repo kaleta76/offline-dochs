@@ -7,7 +7,7 @@ Náhrada starej dochádzkovej aplikácie (Ordata, dáta v DBF, zastaraná knižn
 * Medzi nimi je **malý verzovaný kontrakt** v [`contract/`](contract/): CSV súbor s razeniami (pätička SHA-256, hash reťaz po zamestnancovi).
   Dochádzkový systém môže zbierať razenia aj snímačmi SKE cez sériový port (bez terminála). Modul na to je zatiaľ **len pre organizáciu vlastníka** a vo verejnom repozitári nie je.
 
-**Živá aplikácia (terminál):** <https://offline-dochs.lovable.app> • **Úprava v Lovable:** [editor projektu](https://lovable.dev/projects/4ede2192-c080-47fb-994b-e1c0f41fb77a)
+**Prototyp terminála (skúšobná prevádzka):** <https://offline-dochs.lovable.app> • **Úprava v Lovable:** [editor projektu](https://lovable.dev/projects/4ede2192-c080-47fb-994b-e1c0f41fb77a)
 
 ## Ako to funguje
 

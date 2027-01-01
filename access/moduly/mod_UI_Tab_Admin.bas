@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Admin"
-'@Verzia 2.9.0
+'@Verzia 2.9.1
 Option Compare Database
 Option Explicit
 
@@ -198,7 +198,7 @@ Public Sub ObnovPopisMenu(Optional ByVal frm As Form = Nothing)
 End Sub
 
 '-------------------------------------------------------------------------------
-' Skryje alebo zobrazí kartu 1 Import. Prejaví sa po vytvorení konzoly: ponúkne sa hneď, inak pri ďalšom štarte.
+' Skryje alebo zobrazí kartu 1 Import. Prejaví sa pri ďalšom otvorení databázy.
 '-------------------------------------------------------------------------------
 Public Function PrepniKartuImportUI() As Boolean
     On Error GoTo ChybaHandler
@@ -206,11 +206,9 @@ Public Function PrepniKartuImportUI() As Boolean
     bZobraz = Not mod_UI_Tab_Import.IsAvailable()
     Call mod_00_Common.SetNastavenie("ImportKartaZobraz", IIf(bZobraz, "1", "0"), "Karta 1 Import: 1 = zobrazená, 0 = skrytá")
     Call mod_00_Common.ZapisLog("mod_UI_Tab_Admin.PrepniKartuImportUI", "INFO", "Karta Import: " & IIf(bZobraz, "zobrazená", "skrytá"))
-    Call mod_UI_Core.UI_ZneplatniKonzolu
     Call ObnovPopisMenu
     PrepniKartuImportUI = True
-    If MsgBox("Karta Import bude " & IIf(bZobraz, "zobrazená", "skrytá. Údaje sa nemenia") & "." & vbCrLf & vbCrLf & _
-              "Prejaviť hneď? Okno sa na chvíľu zavrie. Nie = pri ďalšom otvorení databázy.", vbQuestion + vbYesNo, "Karta Import") = vbYes Then Call mod_UI_Core.RekonstruujHlavnuKonzolu
+    Call mod_UI_Core.UI_KonzolaPriOtvoreni("Karta Import bude " & IIf(bZobraz, "zobrazená", "skrytá") & "." & vbCrLf & vbCrLf, "Karta Import")
     Exit Function
 ChybaHandler:
     MsgBox "Zmena karty Import sa nepodarila: " & Err.Description, vbExclamation, "Karta Import"
@@ -226,7 +224,7 @@ End Function
 
 '-------------------------------------------------------------------------------
 ' Prepne zobrazenie karty 9 Active Directory: automaticky (len v doméne) -> vždy -> nikdy. Zmena sa prejaví
-' po opätovnom vytvorení konzoly (tlačidlo vedľa) alebo pri ďalšom štarte.
+' pri ďalšom otvorení databázy.
 '-------------------------------------------------------------------------------
 Public Function PrepniKartuADUI() As Boolean
     On Error Resume Next
@@ -237,11 +235,9 @@ Public Function PrepniKartuADUI() As Boolean
         Case Else: strNova = "1"
     End Select
     Call mod_00_Common.SetNastavenie("ADKartaZobraz", strNova, "Karta Active Directory: auto = len v doméne, 1 = vždy, 0 = nikdy")
-    Call mod_UI_Core.UI_ZneplatniKonzolu
     Call ObnovPopisMenu
-    MsgBox "Karta Active Directory: " & PopisVolbyAD() & "." & vbCrLf & _
-           "Zmena sa prejaví po tlačidle Znovu vytvoriť konzolu alebo pri ďalšom štarte.", vbInformation, "Karta Active Directory"
     PrepniKartuADUI = True
+    Call mod_UI_Core.UI_KonzolaPriOtvoreni("Karta Active Directory: " & PopisVolbyAD() & "." & vbCrLf & vbCrLf, "Karta Active Directory")
 End Function
 
 '-------------------------------------------------------------------------------

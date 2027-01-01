@@ -32,7 +32,7 @@ End Function
 Private Sub UplatniZaokruhlenie(ByRef r As TVysledokDna)
 End Sub
 Private Function JeAutoKoniec(ByVal l As Long) As Boolean
-JeAutoKoniec = (l = 8 Or l = 11 Or l = 12)
+JeAutoKoniec = (l = 8 Or l = 11 Or l = 12 Or l = 18)
 End Function
 Private Function JeCelodenne(ByVal l As Long) As Boolean
 JeCelodenne = (l = 8 Or l = 11)
@@ -65,6 +65,81 @@ m11 = MinutyCelodennych(r, 11, lFond, k, bJe)
 If Not bJe Then m11 = -1
 DenN = (o + p) & "/" & t & "/" & m8 & "/" & m11 & "/" & IIf(r.PrerOtvorene, 1, 0)
 End Function
+' Prerušenie pred nadčasom: navrhnutá minúta / započítané spolu / nariadený nadčas / hlási sa HR. lSchval = 0: návrh sa neuplatní.
+Public Function PredN(s As String, lFond As Long, lPrik As Long, lSchval As Long) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna, nav As TNavrh, o As Long, p As Long, t As String
+a = Split(s, ",")
+ReDim u(1 To 30)
+mNadcasPrikaz = (lPrik = 1): mNadcasPredosly = False: mNadcasObed = False
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+If JedenNavrh(u, n, lFond, nav) Then
+t = nav.Trieda & nav.Cas
+If lSchval = 1 Then
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = nav.Cas: u(n).Cislo = nav.Cislo: u(n).Smer = nav.Smer: u(n).Zdroj = nav.Zdroj: u(n).ID = 0
+ZoradUdalosti u, n
+If JedenNavrh(u, n, lFond, nav) Then t = t & "+" & nav.Cas
+End If
+End If
+SpracujDen u, 1, n, r
+SumarDna r, lFond, o, p
+PredN = t & "/" & (o + p) & "/" & NariadenyNadcasDna(r) & "/" & IIf(PridlhePredNadcasom(u, n, r, lFond) > 0, 1, 0)
+mNadcasPrikaz = False
+End Function
+' Koniec prerušenia podľa fondu; v s je aj jeho začiatok
+Public Function KonF(s As String, lCislo As Long, lOd As Long, lFond As Long, lPrik As Long) As Long
+Dim a, b, u() As TUdalost, n As Long, i As Long
+a = Split(s, ",")
+ReDim u(1 To 30)
+mNadcasPrikaz = (lPrik = 1)
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+KonF = KoniecPodlaDna(u, n, lCislo, lOd, lFond)
+mNadcasPrikaz = False
+End Function
+' Chyby dňa (kódy) pre udalosti v zadanom poradí
+Public Function ChybyDna(s As String) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna, o As Long, p As Long
+a = Split(s, ",")
+ReDim u(1 To 30)
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+SpracujDen u, 1, n, r
+SumarDna r, 450, o, p
+For i = 1 To r.nAn
+ChybyDna = ChybyDna & r.An(i).Kod & ";"
+Next i
+ChybyDna = ChybyDna & (o + p) & "/" & IIf(JeDenPlny(u, n, 450), 1, 0)
+End Function
+' Chýbajúci odchod po návrate: udalosti cas:cislo:smer:zdroj, fond, upravila HR
+Public Function BezOdchodu(s As String, lFond As Long, lHR As Long) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna
+a = Split(s, ",")
+ReDim u(1 To 30)
+For i = 0 To UBound(a)
+b = Split(a(i) & ":0", ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = CLng(b(3)): u(n).ID = n
+Next i
+SpracujDen u, 1, n, r
+DoplnChybajuciOdchod r, u, 1, n, lFond, JeDenPlny(u, n, lFond), (lHR = 1)
+For i = 1 To r.nAn
+BezOdchodu = BezOdchodu & r.An(i).Kod & "@" & r.An(i).Cas & ";"
+Next i
+End Function
 Public Function RiadokR(kod As String, smer As String) As String
 RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
 End Function
@@ -72,14 +147,20 @@ Public Function PrikazR() As String
 PrikazR = RiadokPrikazu("9000001", DateSerial(2026, 12, 1))
 End Function
 Public Function EdDen(s As String, lOdpr As Long) As String
+EdDen = EdDenX(s, lOdpr, False)
+End Function
+Public Function EdDenHR(s As String, lOdpr As Long) As String
+EdDenHR = EdDenX(s, lOdpr, True)
+End Function
+Private Function EdDenX(s As String, lOdpr As Long, bHR As Boolean) As String
 Dim a, b, i As Long, w As Boolean, p As Boolean, v As Boolean, t As String
 a = Split(s, ",")
 For i = 0 To UBound(a)
 b = Split(a(i), ":")
 Ed_KrokStavu CLng(b(1)), CStr(b(2)), CLng(b(0)), w, p, v, t
 Next i
-Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), t
-EdDen = t
+Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), bHR, t
+EdDenX = t
 End Function
 """
 
@@ -89,11 +170,11 @@ def zdroj():
     s = tn.zdroj()
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
-    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "JeDenPlny", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(tn.modul("mod_08_UdalostiDna"), "Sub", "DoplnChybajuciOdchod") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
-    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\n", 1)
+    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\nDim mEdUkon As Long\nDim mEdObed As Boolean\n", 1)
     dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
     dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
     dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
@@ -185,6 +266,72 @@ class Nepritomnosti(unittest.TestCase):
         # do konca dňa sa nezmestí: na posúdenie, nie koniec po polnoci
         self.assertEqual(self.oprava("1100:12:Z"), "")
 
+    def test_volno_pred_nadcasom(self):
+        n = lambda s, prikaz=1, schval=1, fond=450: self.volaj("PredN", s, fond, prikaz, schval)
+        # nález z etapy 1: 7:00, Služobné voľno 13:00, Nadčas 18:00, odchod 21:00. Voľno 2:00, fond plný, nadčas 3:00
+        s = "420:1:Z,780:18:Z,1080:3:Z,1260:1:K"
+        self.assertEqual(n(s), "B900/630/180/0")
+        self.assertEqual(n(s, schval=0), "B900/810/180/1")  # neschválené alebo zamietnuté: hlási sa
+        self.assertEqual(n(s, prikaz=0), "B900/450/0/0")  # nadčas bez príkazu mimo okna sa nepočíta
+        # príchod v 8:00: aj s nadčasom vyjde presne fond
+        self.assertEqual(n("480:1:Z,780:18:Z,1080:3:Z,1260:1:K").split("/")[1:], ["630", "180", "0"])
+        # nadčas začatý aj Príchodom v tej istej minúte (párovanie dá príchodu za nadčasom číslo 1)
+        self.assertEqual(n("420:1:Z,780:18:Z,1080:3:Z,1080:1:Z,1260:1:K"), "B900/630/180/0")
+
+    def test_pred_nadcasom_sa_nemeni_skutocny_koniec(self):
+        n = lambda s: self.volaj("PredN", s, 450, 1, 1)
+        # Príchod 17:55 a potom Nadčas: návrat je skutočný, čas sa nemení, len sa hlási
+        self.assertEqual(n("420:1:Z,780:18:Z,1075:18:K,1080:3:Z,1260:1:K").split("/")[0::3], ["", "1"])
+        # koniec o 15:00 aj odchod o 15:00 sú v poriadku
+        self.assertEqual(n("420:1:Z,780:18:Z,900:1:K,1080:3:Z,1260:1:K"), "/630/180/0")
+        # lekár nemá príznak do konca smeny: neskráti sa, ale hlási; voľno do 14:00 fond neprekročí
+        self.assertEqual(n("420:1:Z,780:2:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "1"])
+        self.assertEqual(n("420:1:Z,690:7:Z,1080:3:Z,1260:1:K").split("/")[0::3], ["", "0"])
+        self.assertEqual(n("420:1:Z,780:18:Z,840:3:Z,1020:1:K").split("/")[0::3], ["", "0"])
+        # voľný deň sa neposudzuje
+        self.assertEqual(self.volaj("PredN", "420:18:Z,780:3:Z,900:1:K", 0, 1, 1).split("/")[0::3], ["", "0"])
+
+    def test_chyba_odchod_po_navrate(self):
+        b = lambda u, fond=450, hr=0: self.volaj("BezOdchodu", u, fond, hr)
+        # z obeda sa vrátil a zabudol odchod (aj keď deň upravila HR, aj v sobotu)
+        for fond, hr in ((450, 0), (450, 1), (0, 0)):
+            self.assertEqual(b("420:1:Z,690:7:Z,720:7:K", fond, hr), "NEUKONCENA_PRACA@720;")
+        # návrat doplnila oprava, po obede už nič (nález 4 z generálky)
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K:1"), "NEUKONCENA_PRACA@720;")
+        # Obed namiesto Odchodu na konci plnej zmeny nevadí; skutočný návrat po plnom dni áno
+        self.assertEqual(b("390:1:Z,900:7:Z,930:7:K:1"), "")
+        self.assertEqual(b("390:1:Z,900:7:Z,930:7:K"), "NEUKONCENA_PRACA@930;")
+        # lekár: vrátil sa a chýba fond; HR deň posúdila; plný deň; odhad do konca zmeny
+        self.assertEqual(b("420:1:Z,600:2:Z,660:2:K"), "NEUKONCENA_PRACA@660;")
+        self.assertEqual(b("420:1:Z,600:2:Z,660:2:K", 450, 1), "")
+        self.assertEqual(b("420:1:Z,780:2:Z,900:2:K"), "")
+        self.assertEqual(b("420:1:Z,780:2:Z,900:2:K:2"), "")
+        # neprítomnosť bez príchodu, riadny deň, chýbajúci odchod bez prestávky (len raz)
+        self.assertEqual(b("420:2:Z,540:2:K"), "")
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K,900:1:K"), "")
+        self.assertEqual(b("420:1:Z"), "NEUKONCENA_PRACA@420;")
+        # po návrate z obeda ďalšie otvorené prerušenie: hlási sa to, nie odchod
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K,780:2:Z"), "NEUKONCENE_PRERUSENIE@780;")
+
+    def test_koniec_v_minute_odchodu(self):
+        # pár zadaný v editore po odchode: 7:00 až 15:00, Služobné voľno 13:00 - 15:00. Poradie v minúte určuje ID
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,900:1:K,780:18:Z,900:18:K"), "ODCHOD_V_PRERUSENI;450/1")
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,900:1:K"), "450/1")  # plný deň
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,780:1:K"), "330/0")
+        # skutočný koniec bez začiatku sa hlási ďalej
+        self.assertTrue(self.volaj("ChybyDna", "420:1:Z,780:18:K,900:1:K").startswith("KONIEC_BEZ_ZACIATKU"))
+        self.assertIn("KONIEC_BEZ_ZACIATKU", self.volaj("ChybyDna", "420:1:Z,780:18:Z,900:1:K,905:18:K"))
+
+    def test_koniec_podla_fondu(self):
+        k = lambda s, cislo=18, od=780, fond=450, prikaz=0: self.volaj("KonF", s, cislo, od, fond, prikaz)
+        self.assertEqual(k("420:1:Z,780:1:K,780:18:Z"), 900)  # Odchod 13:00, doplní sa do 15:00
+        self.assertEqual(k("420:1:Z,780:18:Z"), 900)
+        self.assertEqual(k("420:18:Z", od=420), 870)  # celý deň
+        self.assertEqual(k("420:1:Z,780:1:K,780:18:Z,1080:3:Z,1260:1:K", prikaz=1), 900)
+        self.assertEqual(k("420:1:Z,900:1:K,900:18:Z", od=900), -1)  # fond je plný
+        self.assertEqual(k("420:18:Z", od=420, fond=0), -1)
+        self.assertEqual(k("1200:18:Z", od=1200), -1)  # po polnoci
+
     def test_editor_neupozorni_na_zapocitanu_celodennu(self):
         self.assertEqual(self.volaj("EdDen", "480:8:Z", 450), "")
         self.assertEqual(self.volaj("EdDen", "480:11:Z", 450), "")
@@ -199,6 +346,16 @@ class Nepritomnosti(unittest.TestCase):
             self.assertEqual(self.volaj("EdDen", "420:1:Z,%s,1020:3:Z" % zac, 480), dvakrat + "; chýba koniec prerušenia")
         self.assertEqual(self.volaj("EdDen", "540:3:Z,540:1:Z,720:1:K", 180), "")
         self.assertEqual(self.volaj("EdDen", "420:1:Z,600:2:Z,1020:4:Z,1020:1:Z,1140:1:K", 480).split(";")[0], dvakrat)
+
+    def test_editor_odchod_ukonci_prerusenie(self):
+        # opravený deň zo skúšky A6: voľno 13:00, Odchod 15:00, Nadčas 18:00
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,1080:3:Z,1260:1:K", 480), "")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,900:18:K", 450), "")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,905:18:K", 450), "koniec prerušenia bez začiatku")
+        self.assertEqual(self.volaj("EdDen", "420:1:Z,690:7:Z,858:1:K", 270), "chýba koniec prerušenia")  # Odchod namiesto návratu z obeda
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z,858:1:K", 270), "")                         # HR ho potvrdila
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z", 270), "chýba koniec prerušenia")          # bez odchodu je to chyba aj po HR
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z,858:1:K,900:1:Z", 270), self.volaj("EdDen", "420:1:Z,690:7:Z,858:1:K,900:1:Z", 270))
 
     def test_editor_stale_upozorni(self):
         chyba = "chýba koniec prerušenia"

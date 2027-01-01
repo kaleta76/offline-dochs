@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.9.0
+'@Verzia 1.10.2
 Option Compare Database
 Option Explicit
 
@@ -33,6 +33,7 @@ Option Explicit
 ' - UplatniZaokruhlenie(r)               : Zaokrúhli prvý razený príchod a posledný razený odchod dňa (ak je zapnuté).
 ' - ZaokruhliCas(cas, krok, smer)        : Zaokrúhli minúty od polnoci na násobok kroku (nahor / nadol / najbližší).
 ' - NastavNadcasDna(...)                 : Platí v počítaný deň (alebo deň predtým) príkaz na nadčas? Po výpočte vrátiť False.
+' - NariadenyNadcasDna(r)                : Minúty nariadeného nadčasu v intervaloch dňa (podľa NastavNadcasDna).
 ' - NacitajKontextMesiaca(...)           : Typ dňa a fond pre každý deň mesiaca.
 ' - NastaveniaZamestnanca(...)           : Priradený fond/šablóna/kalendár platný pre mesiac.
 ' - FondZamestnanca(...)                 : Priemerný denný fond zamestnanca v mesiaci (vrátane úväzku).
@@ -677,6 +678,26 @@ Public Sub PridajAnomaliuDna(ByRef r As TVysledokDna, ByVal strKod As String, By
     Call PridajAnomaliu(r, strKod, lCas, lC, strInfo)
 End Sub
 
+' Deň sa končí návratom z prerušenia a Odchod chýba. SpracujDen to nehlási, lebo prerušenie zadané „od - do“ (lekár 13:00 - 15:00) býva posledné
+' v dni správne. Chyba je to:
+'  - po návrate z obeda vždy; ak návrat doplnila oprava, len keď deň nemá naplnený fond (Obed namiesto Odchodu na konci zmeny nevadí),
+'  - po návrate z iného prerušenia, keď bol človek v práci, fond chýba a deň ešte neposúdila HR.
+' u(i0..i1) sú udalosti dňa, z ktorých vznikol výsledok r.
+Public Sub DoplnChybajuciOdchod(ByRef r As TVysledokDna, ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long, ByVal lFond As Long, ByVal bPlny As Boolean, ByVal bUpravila As Boolean)
+    Dim i As Long, bPrichod As Boolean, lCislo As Long, bAuto As Boolean, bChyba As Boolean
+    If Not (r.Praca And r.PracaObnovena) Or r.PrerOtvorene Then Exit Sub
+    For i = i0 To i1
+        If u(i).Cislo = 1 And u(i).Smer = "Z" Then bPrichod = True
+        If u(i).Cislo <> 1 And u(i).Smer = "K" Then lCislo = u(i).Cislo: bAuto = (u(i).Zdroj = 1 Or u(i).Zdroj = 2)
+    Next i
+    If lCislo = 7 Then
+        bChyba = Not (bAuto And bPlny)
+    Else
+        bChyba = (bPrichod And lFond > 0 And Not bPlny And Not bUpravila)
+    End If
+    If bChyba Then Call PridajAnomaliu(r, "NEUKONCENA_PRACA", r.PracaZac, 1)
+End Sub
+
 '-------------------------------------------------------------------------------
 ' Stavový automat jedného dňa: spracuje udalosti u(i0..i1) a naplní intervaly a anomálie do r.
 '-------------------------------------------------------------------------------
@@ -740,7 +761,8 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                 End If
                 bPraca = False: bWret = False
             ElseIf bPr Then
-                If cas > lPrZ Then Call PridajAnomaliu(r, "ODCHOD_V_PRERUSENI", cas, lPrC)
+                ' obed až do odchodu: zamestnanec stlačil Odchod namiesto Návratu do práce, alebo z obeda odišiel; rozhodne mod_09 podľa fondu
+                If cas > lPrZ Then Call PridajAnomaliu(r, IIf(lPrC = 7, "ODCHOD_Z_OBEDU", "ODCHOD_V_PRERUSENI"), cas, lPrC)
                 Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
                 bPr = False
             Else
@@ -803,6 +825,8 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                         Exit For
                     End If
                 Next k
+                ' to isté prerušenie už v tejto minúte ukončil odchod, príchod alebo ďalšie prerušenie (pár 13:00 - 15:00 a Odchod 15:00)
+                If Not bNasiel And r.nIv > 0 Then bNasiel = (r.Iv(r.nIv).Cislo = c And r.Iv(r.nIv).Kon = cas)
                 If Not bNasiel Then
                     Call PridajAnomaliu(r, "KONIEC_BEZ_ZACIATKU", cas, c, IIf(bPr, CStr(lPrC), ""))
                 End If
@@ -825,6 +849,16 @@ Public Sub NastavNadcasDna(ByVal bPrikaz As Boolean, ByVal bPredosly As Boolean,
     mNadcasPredosly = bPredosly
     mNadcasObed = (bPrikaz And bObed)
 End Sub
+
+' Minúty nariadeného nadčasu dňa; bez príkazu 0, vtedy sa čas nadčasu počíta ako práca.
+Public Function NariadenyNadcasDna(ByRef r As TVysledokDna) As Long
+    Dim i As Long
+    For i = 1 To r.nIv
+        If r.Iv(i).Cislo = CISLO_NADCAS And r.Iv(i).Kon > r.Iv(i).Zac Then
+            If mNadcasPrikaz Or (mNadcasPredosly And r.Iv(i).Zac = 0) Then NariadenyNadcasDna = NariadenyNadcasDna + r.Iv(i).Kon - r.Iv(i).Zac
+        End If
+    Next i
+End Function
 
 '-------------------------------------------------------------------------------
 ' Započítané trvanie intervalu: práca sa oreže oknom práce; celodenná prekážka sa započíta ako denný fond.

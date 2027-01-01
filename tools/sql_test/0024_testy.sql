@@ -381,7 +381,9 @@ SELECT t.ok((SELECT count(*) FROM public.kiosk_pins) = 2, 'A1 vidí PIN-y svojej
 SELECT public.kiosk_pin_reset(:'A2');
 RESET ROLE;
 SELECT t.ok((SELECT count(*) FROM public.kiosk_pins WHERE user_id = :'A2') = 0, 'PIN zrušený správcom');
-SELECT t.ok(NOT EXISTS (SELECT 1 FROM public.audit_log WHERE details::text ~ '1234|12345678|\$2[aby]\$'), 'audit neobsahuje PIN ani jeho odtlačok');
+-- PIN ako samostatná hodnota: náhodné UUID v podrobnostiach môže „1234“ obsahovať a test by občas zlyhal
+SELECT t.ok('{"pin": "1234"}' ~ '(^|[^0-9a-f-])(1234|12345678)([^0-9a-f-]|$)' AND '{"id": "5c123400-0000-4000-8000-000000000000"}' !~ '(^|[^0-9a-f-])(1234|12345678)([^0-9a-f-]|$)', 'vzor nájde PIN a nie časť UUID');
+SELECT t.ok(NOT EXISTS (SELECT 1 FROM public.audit_log WHERE details::text ~ '(^|[^0-9a-f-])(1234|12345678)([^0-9a-f-]|$)|\$2[aby]\$'), 'audit neobsahuje PIN ani jeho odtlačok');
 
 -- ===== 8. limity párovania
 SET ROLE anon;

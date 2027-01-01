@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_16_PravidlaPreruseni"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Database
 Option Explicit
 
@@ -7,7 +7,7 @@ Option Explicit
 ' MODUL: mod_16_PravidlaPreruseni
 ' POPIS: Kontrola prerušení podľa pravidiel šablóny prerušení zamestnanca (tabuľka ParametrePreruseni; pravidlá
 '        z pôvodnej aplikácie Ordata). Kontrola NEMENÍ vypočítaný čas, iba pridá upozornenie do zoznamu anomálií
-'        (závažnosť VAROVANIE), napr. "Obed 10:40-11:15 mimo povoleného času 11:00-13:30".
+'        (závažnosť VAROVANIE), napr. "Obed 10:40-11:15, povolené 11:00-13:30".
 '
 '   Pravidlá prerušenia (pre každú šablónu a číslo prerušenia, platné od mesiaca):
 '     - povolený interval (od - do): jedna dvojica pre všetky dni alebo osobitne pre každý deň v týždni,
@@ -172,7 +172,7 @@ Public Sub VyhodnotDen(ByRef db As DAO.Database, ByRef r As TVysledokDna, ByVal 
                         If lDo > lOd And Not (lOd <= 0 And lDo >= 1440) Then
                             If zac < lOd Or kon > lDo Then
                                 Call mod_08_UdalostiDna.PridajAnomaliuDna(r, KOD_MIMO_INTERVALU, zac, c, _
-                                    strN & " " & Cas(zac) & "-" & Cas(kon) & " mimo povoleného času " & Cas(lOd) & "-" & Cas(lDo))
+                                    strN & " " & Cas(zac) & "-" & Cas(kon) & ", povolené " & Cas(lOd) & "-" & Cas(lDo))
                             End If
                         End If
 
@@ -180,14 +180,14 @@ Public Sub VyhodnotDen(ByRef db As DAO.Database, ByRef r As TVysledokDna, ByVal 
                         If CLng(x.Item("MaxDni")) <> 0 Then lMax = CLng(x.Item("Max" & wd)) Else lMax = CLng(x.Item("MaxM"))
                         If lMax > 0 And lMax < 1440 And dur > lMax Then
                             Call mod_08_UdalostiDna.PridajAnomaliuDna(r, KOD_PRILIS_DLHE, zac, c, _
-                                strN & " trvalo " & dur & " min, povolené najviac " & lMax & " min")
+                                strN & ": " & dur & " min, najviac " & lMax & " min")
                         End If
 
                         ' najkratšie trvanie
                         lMinT = CLng(x.Item("MinT"))
                         If lMinT > 0 And dur < lMinT Then
                             Call mod_08_UdalostiDna.PridajAnomaliuDna(r, KOD_PRIKRATKE, zac, c, _
-                                strN & " trvalo " & dur & " min, požadované najmenej " & lMinT & " min")
+                                strN & ": " & dur & " min, najmenej " & lMinT & " min")
                         End If
 
                         ' najmenej odpracovať pred začiatkom
@@ -196,7 +196,7 @@ Public Sub VyhodnotDen(ByRef db As DAO.Database, ByRef r As TVysledokDna, ByVal 
                             lOdpr = OdpracovanePred(r, zac)
                             If lOdpr < lMinO Then
                                 Call mod_08_UdalostiDna.PridajAnomaliuDna(r, KOD_PRED_MINIMOM, zac, c, _
-                                    strN & " začalo po " & lOdpr & " min práce, požadované najmenej " & lMinO & " min")
+                                    strN & " po " & lOdpr & " min práce, najmenej " & lMinO & " min")
                             End If
                         End If
                     End If

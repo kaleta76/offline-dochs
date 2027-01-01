@@ -1,12 +1,12 @@
 #!/bin/bash
-# zaloha-db.sh - zaloha databazy Supabase na tomto serveri (srv1 aj dev-linux). Databazu len cita, nic v nej nemeni.
+# zaloha-db.sh - zaloha databazy Supabase na tomto serveri (vlastny server aj dev-linux). Databazu len cita, nic v nej nemeni.
 #
 # Pouzitie:   bash zaloha-db.sh [STITOK] [--tiho]
 #   STITOK    volitelny text do nazvu zalohy (pismena, cisla, - a _), napr. pred-0024. Zalohy so stitkom sa nikdy nemazu same.
 #   --tiho    vypisuje len chyby (na cron). Vysledok sa vzdy zapise aj do zaloha.log v priecinku so zalohami.
 #
 # Co robi:
-#   1. najde kontajner databazy (srv1: supabase-db, dev-linux: supabase_db_...), skontroluje volne miesto,
+#   1. najde kontajner databazy (vlastný server: supabase-db, dev-linux: supabase_db_...), skontroluje volne miesto,
 #   2. vytvori pg_dump -Fc celej databazy `postgres` do <priecinok>/<stroj>-db-RRRR-MM-DD_HHMMSS[-STITOK].dump (prava 600),
 #   3. overi ju (pg_restore -l: archiv sa da precitat, su v nom udaje public.punches a auth.users),
 #   4. ak je zadany verejny SSH kluc (ZALOHA_KLUC alebo ~/zaloha-kluc.pub), zasifruje ju programom age (balik age) a nesifrovany subor zmaze;
@@ -80,7 +80,7 @@ else
   C=$NAJDENE
 fi
 # Pripojenie: najprv pouzivatel supabase_admin, potom postgres; kazdy cez socket a potom cez TCP 127.0.0.1 (v kontajneri Supabase CLI na
-# dev-linux supabase_admin cez socket nepusti, cez TCP ano; na srv1 ide cez socket). Vyberie sa prve, ktore funguje.
+# dev-linux supabase_admin cez socket nepusti, cez TCP ano; na vlastnom serveri ide cez socket). Vyberie sa prve, ktore funguje.
 if [ -n "${DB_USER:-}" ]; then POUZIVATELIA=("$DB_USER"); else POUZIVATELIA=(supabase_admin postgres); fi
 PGA=()
 for u in "${POUZIVATELIA[@]}"; do

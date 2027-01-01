@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.10.0
+'@Verzia 1.10.1
 Option Compare Database
 Option Explicit
 
@@ -804,6 +804,8 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                         Exit For
                     End If
                 Next k
+                ' to isté prerušenie už v tejto minúte ukončil odchod, príchod alebo ďalšie prerušenie (pár 13:00 - 15:00 a Odchod 15:00)
+                If Not bNasiel And r.nIv > 0 Then bNasiel = (r.Iv(r.nIv).Cislo = c And r.Iv(r.nIv).Kon = cas)
                 If Not bNasiel Then
                     Call PridajAnomaliu(r, "KONIEC_BEZ_ZACIATKU", cas, c, IIf(bPr, CStr(lPrC), ""))
                 End If

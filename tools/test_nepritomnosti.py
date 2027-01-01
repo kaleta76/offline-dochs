@@ -106,6 +106,24 @@ ZoradUdalosti u, n
 KonF = KoniecPodlaDna(u, n, lCislo, lOd, lFond)
 mNadcasPrikaz = False
 End Function
+' Chyby dňa (kódy) pre udalosti v zadanom poradí
+Public Function ChybyDna(s As String) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna, o As Long, p As Long
+a = Split(s, ",")
+ReDim u(1 To 30)
+For i = 0 To UBound(a)
+b = Split(a(i), ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = 0: u(n).ID = n
+Next i
+ZoradUdalosti u, n
+SpracujDen u, 1, n, r
+SumarDna r, 450, o, p
+For i = 1 To r.nAn
+ChybyDna = ChybyDna & r.An(i).Kod & ";"
+Next i
+ChybyDna = ChybyDna & (o + p) & "/" & IIf(JeDenPlny(u, n, 450), 1, 0)
+End Function
 Public Function RiadokR(kod As String, smer As String) As String
 RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
 End Function
@@ -130,7 +148,7 @@ def zdroj():
     s = tn.zdroj()
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
-    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "JeDenPlny", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
@@ -249,6 +267,15 @@ class Nepritomnosti(unittest.TestCase):
         self.assertEqual(n("420:1:Z,780:18:Z,840:3:Z,1020:1:K").split("/")[0::3], ["", "0"])
         # voľný deň sa neposudzuje
         self.assertEqual(self.volaj("PredN", "420:18:Z,780:3:Z,900:1:K", 0, 1, 1).split("/")[0::3], ["", "0"])
+
+    def test_koniec_v_minute_odchodu(self):
+        # pár zadaný v editore po odchode: 7:00 až 15:00, Služobné voľno 13:00 - 15:00. Poradie v minúte určuje ID
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,900:1:K,780:18:Z,900:18:K"), "ODCHOD_V_PRERUSENI;450/1")
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,900:1:K"), "450/1")  # plný deň
+        self.assertEqual(self.volaj("ChybyDna", "420:1:Z,780:1:K"), "330/0")
+        # skutočný koniec bez začiatku sa hlási ďalej
+        self.assertTrue(self.volaj("ChybyDna", "420:1:Z,780:18:K,900:1:K").startswith("KONIEC_BEZ_ZACIATKU"))
+        self.assertIn("KONIEC_BEZ_ZACIATKU", self.volaj("ChybyDna", "420:1:Z,780:18:Z,900:1:K,905:18:K"))
 
     def test_koniec_podla_fondu(self):
         k = lambda s, cislo=18, od=780, fond=450, prikaz=0: self.volaj("KonF", s, cislo, od, fond, prikaz)

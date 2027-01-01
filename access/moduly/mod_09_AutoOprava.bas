@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.0
+'@Verzia 1.8.1
 Option Compare Database
 Option Explicit
 
@@ -341,6 +341,16 @@ Private Function PridlhePredNadcasom(ByRef ev() As TUdalost, ByVal n As Long, By
     Next i
 End Function
 
+' Má deň naplnený fond aj bez ďalšieho prerušenia (bez nariadeného nadčasu)?
+Private Function JeDenPlny(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond As Long) As Boolean
+    Dim r As TVysledokDna, lOdpr As Long, lPrek As Long
+    If n = 0 Or lFond <= 0 Then Exit Function
+    Call mod_08_UdalostiDna.SpracujDen(ev, 1, n, r)
+    Call mod_08_UdalostiDna.UplatniZaokruhlenie(r)
+    Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
+    JeDenPlny = (lOdpr + lPrek - mod_08_UdalostiDna.NariadenyNadcasDna(r) >= lFond)
+End Function
+
 ' Koniec prerušenia lCislo so začiatkom lOd, pri ktorom deň naplní fond: minúta dňa, -1 = nie je čo doplniť (voľný alebo plný deň).
 Private Function KoniecPodlaDna(ByRef ev() As TUdalost, ByVal n As Long, ByVal lCislo As Long, ByVal lOd As Long, ByVal lFond As Long) As Long
     Dim r As TVysledokDna, lOdpr As Long, lPrek As Long, lRem As Long, i As Long
@@ -364,14 +374,16 @@ Public Function KoniecDoFondu(ByRef db As DAO.Database, ByVal strOC As String, B
     KoniecDoFondu = -1
     n = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, dDen, DateAdd("d", 1, dDen), u, False)
     If n = 0 Then ReDim u(1 To 4)
-    e.Datum = dDen: e.Cas = lOd: e.Smer = "Z": e.Cislo = lCislo: e.Zdroj = 0: e.ID = 0
-    Call VlozUdalost(u, n, e)
     Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, Year(dDen), Month(dDen), k)
     Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, Year(dDen), Month(dDen), lRez)
     Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, Year(dDen), Month(dDen), pr)
     Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
     Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
-    KoniecDoFondu = KoniecPodlaDna(u, n, lCislo, lOd, k.Fond(Day(dDen)))
+    If Not JeDenPlny(u, n, k.Fond(Day(dDen))) Then
+        e.Datum = dDen: e.Cas = lOd: e.Smer = "Z": e.Cislo = lCislo: e.Zdroj = 0: e.ID = 0
+        Call VlozUdalost(u, n, e)
+        KoniecDoFondu = KoniecPodlaDna(u, n, lCislo, lOd, k.Fond(Day(dDen)))
+    End If
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
     Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     Exit Function

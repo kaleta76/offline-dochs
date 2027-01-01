@@ -1,5 +1,11 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.2.2
+
+- **Vypnutie počítača s otvoreným klientom** (`kl_06_Okno`): keď pri nedostupnom serveri čakali razenia, klient pri vypínaní skúšal odosielať a ukázal správu, a Windows hlásil, že bráni reštartu (skúška 1. 1. 2027). Pri takom zatvorení sa už na nič nečaká. Razenia ostávajú na disku a odošlú sa pri ďalšom spustení. Tlačidlo Koniec sa nemení, na čakajúce razenia upozorní.
+- Súbor razenia, konfigurácia ani Môj mesiac sa nemenia.
+- **Neoverené v Accesse.**
+
 ## Balík 1.2.1
 
 - **Odchod z nadčasu** (`kl_05_Razenie`): kto prišiel len na nadčas (napríklad v sobotu), nedostane pri odchode otázku, že nemá zapísaný príchod. Otázka po inom prerušení bez príchodu ostáva.

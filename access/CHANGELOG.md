@@ -1,5 +1,8 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.4
+**Klient 1.2.2:** pri vypínaní počítača a nedostupnom serveri na nič nečaká. Moduly HR sú rovnaké ako v 2.39.3. **V Accesse neoverené.**
+
 ## Balík 2.39.3
 **Nová databáza bez importu si pripraví predvolený fond sama.**
 - Pred prvým zamestnancom (karta Nový zamestnanec alebo načítanie z domény) vznikne predvolený pracovný fond 7:30, šablóna pravidiel a kalendár. Doteraz sa na to muselo použiť tlačidlo INICIALIZOVAŤ PREDVOLENÚ KONFIGURÁCIU na karte 5, a kto naň zabudol a doplnil ho až po uzávierke, videl pri uzavretých mesiacoch hlásenie o zmenených parametroch.

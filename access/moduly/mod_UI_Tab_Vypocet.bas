@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Vypocet"
-'@Verzia 2.11.0
+'@Verzia 2.11.1
 Option Compare Database
 Option Explicit
 
@@ -17,6 +17,8 @@ Option Explicit
 ' - SpustiZostavuUI()             : Tlačová zostava pre vybraných / zadaných / všetkých zamestnancov.
 ' - ObnovInfoUzavierky()          : Obnoví text o uzavretých mesiacoch (tlačidlo Uzávierka mesiaca otvorí okno z mod_UI_Uzavierka).
 ' ==============================================================================
+
+Private mPocetZam As Long           ' počet zamestnancov, z ktorého je naplnený zoznam
 
 Public Function IsAvailable() As Boolean
     IsAvailable = True
@@ -170,6 +172,14 @@ Public Function VypocetMesiacDalsiUI()
     Call ObnovZoznamZamestnancovUI
 End Function
 
+' Otvorenie karty: zoznam sa načíta znova, len keď sa zmenil počet zamestnancov, inak by sa stratil výber viacerých ľudí.
+Public Sub Vyp_PoOtvoreniKarty()
+    On Error Resume Next
+    Dim n As Long
+    n = CLng(Nz(DCount("*", "Zamestnanci"), 0))
+    If n <> mPocetZam Then Call ObnovZoznamZamestnancovUI
+End Sub
+
 Public Function ObnovZoznamZamestnancovUI()
     On Error GoTo ChybaHandler
     Dim frm As Form, lRok As Long, lMes As Long
@@ -182,6 +192,7 @@ Public Function ObnovZoznamZamestnancovUI()
         frm!lstOsobneCisla.RowSource = mod_00_Common.ZiskajSQLZoznamZamestnancov()
     End If
     frm!lstOsobneCisla.Requery
+    mPocetZam = CLng(Nz(DCount("*", "Zamestnanci"), 0))
     Call ObnovInfoUzavierky
     Exit Function
 ChybaHandler:

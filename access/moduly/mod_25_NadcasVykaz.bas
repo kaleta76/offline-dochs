@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_25_NadcasVykaz"
-'@Verzia 1.1.1
+'@Verzia 1.1.2
 Option Compare Database
 Option Explicit
 
@@ -227,6 +227,12 @@ Chyba:
     If Len(strR) > 0 Then DoCmd.Close acReport, strR, acSaveNo
     On Error GoTo 0
     Err.Raise vbObjectError + 725, "VytvorZostavu", "Výkaz sa nepodarilo vytvoriť: " & strE
+End Sub
+
+' Otvorený náhľad výkazu dá dopredu.
+Public Sub UkazVykaz()
+    On Error Resume Next
+    DoCmd.SelectObject acReport, NAZOV_ZOSTAVY, False
 End Sub
 
 Public Function OtvorVykaz(ByVal vZoznam As Variant, ByVal iRok As Long, ByVal iMes As Long) As String

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_08_UdalostiDna"
-'@Verzia 1.10.1
+'@Verzia 1.10.2
 Option Compare Database
 Option Explicit
 
@@ -676,6 +676,26 @@ End Sub
 '-------------------------------------------------------------------------------
 Public Sub PridajAnomaliuDna(ByRef r As TVysledokDna, ByVal strKod As String, ByVal lCas As Long, ByVal lC As Long, Optional ByVal strInfo As String = "")
     Call PridajAnomaliu(r, strKod, lCas, lC, strInfo)
+End Sub
+
+' Deň sa končí návratom z prerušenia a Odchod chýba. SpracujDen to nehlási, lebo prerušenie zadané „od - do“ (lekár 13:00 - 15:00) býva posledné
+' v dni správne. Chyba je to:
+'  - po návrate z obeda vždy; ak návrat doplnila oprava, len keď deň nemá naplnený fond (Obed namiesto Odchodu na konci zmeny nevadí),
+'  - po návrate z iného prerušenia, keď bol človek v práci, fond chýba a deň ešte neposúdila HR.
+' u(i0..i1) sú udalosti dňa, z ktorých vznikol výsledok r.
+Public Sub DoplnChybajuciOdchod(ByRef r As TVysledokDna, ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long, ByVal lFond As Long, ByVal bPlny As Boolean, ByVal bUpravila As Boolean)
+    Dim i As Long, bPrichod As Boolean, lCislo As Long, bAuto As Boolean, bChyba As Boolean
+    If Not (r.Praca And r.PracaObnovena) Or r.PrerOtvorene Then Exit Sub
+    For i = i0 To i1
+        If u(i).Cislo = 1 And u(i).Smer = "Z" Then bPrichod = True
+        If u(i).Cislo <> 1 And u(i).Smer = "K" Then lCislo = u(i).Cislo: bAuto = (u(i).Zdroj = 1 Or u(i).Zdroj = 2)
+    Next i
+    If lCislo = 7 Then
+        bChyba = Not (bAuto And bPlny)
+    Else
+        bChyba = (bPrichod And lFond > 0 And Not bPlny And Not bUpravila)
+    End If
+    If bChyba Then Call PridajAnomaliu(r, "NEUKONCENA_PRACA", r.PracaZac, 1)
 End Sub
 
 '-------------------------------------------------------------------------------

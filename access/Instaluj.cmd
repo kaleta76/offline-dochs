@@ -5,5 +5,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Instaluj-Dochadzku
 set RC=%ERRORLEVEL%
 echo.
 if not "%RC%"=="0" echo Instalacia skoncila s kodom %RC% (pozri protokol instalacia_*.log v priecinku databazy).
-pause
+rem ticha instalacia na konci necaka
+echo %* | findstr /i "Tiho" >nul || pause
 exit /b %RC%

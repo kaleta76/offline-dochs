@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.11.2
+'@Verzia 2.11.3
 Option Compare Database
 Option Explicit
 
@@ -347,6 +347,20 @@ ChybaHandler:
     Call mod_00_Common.ZapisLog("Ed_PosunZamestnanca", "ERROR", Err.Description)
 End Sub
 
+' Otvorenie karty: kto pribudol alebo odišiel na karte 2, musí byť v zozname hneď. Zvolená osoba a mesiac ostávajú.
+Public Sub Ed_PoOtvoreniKarty()
+    On Error GoTo ChybaHandler
+    Dim frm As Form, strOC As String
+    If Not mod_00_Common.FormIsOpen(FRM_HLAVNA) Then Exit Sub
+    Set frm = Forms(FRM_HLAVNA)
+    strOC = Trim$(CStr(Nz(frm!cboEditorOC.Value, "")))
+    Call Ed_ObnovZoznamZamestnancov(frm)
+    If Trim$(CStr(Nz(frm!cboEditorOC.Value, ""))) <> strOC Then Call Ed_ObnovPohlad(frm, 0)
+    Exit Sub
+ChybaHandler:
+    Call mod_00_Common.ZapisLog("Ed_PoOtvoreniKarty", "ERROR", Err.Description)
+End Sub
+
 '-------------------------------------------------------------------------------
 ' Naplni zoznam zamestnancov podla zvoleneho obdobia (len s razeniami) a zachova
 ' vyber, ak je zamestnanec v zozname.
@@ -362,6 +376,7 @@ Private Sub Ed_ObnovZoznamZamestnancov(ByRef frm As Form)
     strOC = Trim$(CStr(Nz(cbo.Value, "")))
 
     cbo.RowSource = mod_00_Common.ZiskajSQLZoznamZamestnancov(DateSerial(iRok, iMes, 1), DateSerial(iRok, iMes + 1, 0))
+    cbo.Requery
 
     For i = 0 To cbo.ListCount - 1
         If CStr(Nz(cbo.ItemData(i), "")) = strOC Then bNaslo = True: Exit For

@@ -124,6 +124,22 @@ ChybyDna = ChybyDna & r.An(i).Kod & ";"
 Next i
 ChybyDna = ChybyDna & (o + p) & "/" & IIf(JeDenPlny(u, n, 450), 1, 0)
 End Function
+' Chýbajúci odchod po návrate: udalosti cas:cislo:smer:zdroj, fond, upravila HR
+Public Function BezOdchodu(s As String, lFond As Long, lHR As Long) As String
+Dim a, b, u() As TUdalost, n As Long, i As Long, r As TVysledokDna
+a = Split(s, ",")
+ReDim u(1 To 30)
+For i = 0 To UBound(a)
+b = Split(a(i) & ":0", ":")
+n = n + 1
+u(n).Datum = DateSerial(2026, 5, 4): u(n).Cas = CLng(b(0)): u(n).Cislo = CLng(b(1)): u(n).Smer = b(2): u(n).Zdroj = CLng(b(3)): u(n).ID = n
+Next i
+SpracujDen u, 1, n, r
+DoplnChybajuciOdchod r, u, 1, n, lFond, JeDenPlny(u, n, lFond), (lHR = 1)
+For i = 1 To r.nAn
+BezOdchodu = BezOdchodu & r.An(i).Kod & "@" & r.An(i).Cas & ";"
+Next i
+End Function
 Public Function RiadokR(kod As String, smer As String) As String
 RiadokR = RiadokRazenia("9000001", DateSerial(2026, 12, 1) + TimeSerial(12, 3, 20), kod, smer)
 End Function
@@ -154,7 +170,7 @@ def zdroj():
     s = tn.zdroj()
     pred = tn.cast(m9, "Type", "TNavrh")
     s = s.replace("Option VBASupport 1\n", "Option VBASupport 1\n" + pred, 1)
-    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "JeDenPlny", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(m27, "Function", "MinutyCelodennych")
+    dopln = VOLANIA + tn.cast(m9, "Function", "KoniecCelodennej") + tn.cast(m9, "Function", "DaSaOdhadnut") + "".join(tn.cast(m9, "Function", n) for n in ("JePredNadcasom", "CasBezIntervalu", "PridlhePredNadcasom", "JeDenPlny", "KoniecPodlaDna")) + tn.cast(m9, "Function", "JedenNavrh") + tn.cast(tn.modul("mod_08_UdalostiDna"), "Sub", "DoplnChybajuciOdchod") + tn.cast(m27, "Function", "MinutyCelodennych")
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
@@ -274,6 +290,28 @@ class Nepritomnosti(unittest.TestCase):
         self.assertEqual(n("420:1:Z,780:18:Z,840:3:Z,1020:1:K").split("/")[0::3], ["", "0"])
         # voľný deň sa neposudzuje
         self.assertEqual(self.volaj("PredN", "420:18:Z,780:3:Z,900:1:K", 0, 1, 1).split("/")[0::3], ["", "0"])
+
+    def test_chyba_odchod_po_navrate(self):
+        b = lambda u, fond=450, hr=0: self.volaj("BezOdchodu", u, fond, hr)
+        # z obeda sa vrátil a zabudol odchod (aj keď deň upravila HR, aj v sobotu)
+        for fond, hr in ((450, 0), (450, 1), (0, 0)):
+            self.assertEqual(b("420:1:Z,690:7:Z,720:7:K", fond, hr), "NEUKONCENA_PRACA@720;")
+        # návrat doplnila oprava, po obede už nič (nález 4 z generálky)
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K:1"), "NEUKONCENA_PRACA@720;")
+        # Obed namiesto Odchodu na konci plnej zmeny nevadí; skutočný návrat po plnom dni áno
+        self.assertEqual(b("390:1:Z,900:7:Z,930:7:K:1"), "")
+        self.assertEqual(b("390:1:Z,900:7:Z,930:7:K"), "NEUKONCENA_PRACA@930;")
+        # lekár: vrátil sa a chýba fond; HR deň posúdila; plný deň; odhad do konca zmeny
+        self.assertEqual(b("420:1:Z,600:2:Z,660:2:K"), "NEUKONCENA_PRACA@660;")
+        self.assertEqual(b("420:1:Z,600:2:Z,660:2:K", 450, 1), "")
+        self.assertEqual(b("420:1:Z,780:2:Z,900:2:K"), "")
+        self.assertEqual(b("420:1:Z,780:2:Z,900:2:K:2"), "")
+        # neprítomnosť bez príchodu, riadny deň, chýbajúci odchod bez prestávky (len raz)
+        self.assertEqual(b("420:2:Z,540:2:K"), "")
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K,900:1:K"), "")
+        self.assertEqual(b("420:1:Z"), "NEUKONCENA_PRACA@420;")
+        # po návrate z obeda ďalšie otvorené prerušenie: hlási sa to, nie odchod
+        self.assertEqual(b("420:1:Z,690:7:Z,720:7:K,780:2:Z"), "NEUKONCENE_PRERUSENIE@780;")
 
     def test_koniec_v_minute_odchodu(self):
         # pár zadaný v editore po odchode: 7:00 až 15:00, Služobné voľno 13:00 - 15:00. Poradie v minúte určuje ID

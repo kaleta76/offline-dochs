@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Core"
-'@Verzia 2.9.9
+'@Verzia 2.9.10
 Option Compare Database
 Option Explicit
 
@@ -525,6 +525,9 @@ Public Function UI_KartaZmenena() As Boolean
     If strKluc = "ZAMESTNANCI" Then Call mod_UI_Tab_Zamestnanci.Zam_PoOtvoreniKarty
     ' editor (karta 4) pri výbere osoby prepočíta mesiac a riadky zoznamov nahradí novými; bez načítania by karta 3 ukazovala #Deleted
     If strKluc = "KONTROLA" Then Call mod_09_AutoOprava.AO_Obnov
+    ' nový zamestnanec z karty 2 musí byť v zoznamoch bez zatvorenia databázy
+    If strKluc = "EDITOR" Then Call mod_05_UI_AttendanceEditor.Ed_PoOtvoreniKarty
+    If strKluc = "VYPOCET" Then Call mod_UI_Tab_Vypocet.Vyp_PoOtvoreniKarty
     If Len(strKluc) > 0 Then Call mod_UI_Pomocnik.PomocnikAutoZobraz(strKluc)
     UI_KartaZmenena = True
 End Function

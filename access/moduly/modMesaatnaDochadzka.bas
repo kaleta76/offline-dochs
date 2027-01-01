@@ -1,5 +1,5 @@
 Attribute VB_Name = "modMesaatnaDochadzka"
-'@Verzia 2.12.0
+'@Verzia 2.12.1
 Option Compare Database
 Option Explicit
 
@@ -83,7 +83,7 @@ End Sub
 '-------------------------------------------------------------------------------
 Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String, ByVal iRok As Integer, ByVal iMesiac As Integer)
     On Error GoTo Err_Handler
-    Dim u() As TUdalost, n As Long, i As Long, i1 As Long, j As Long, iDen As Integer
+    Dim u() As TUdalost, n As Long, i As Long, i0 As Long, i1 As Long, j As Long, iDen As Integer, bPlny As Boolean
     Dim r As TVysledokDna, k As TKontextMesiaca
     Dim rsIv As DAO.Recordset, rsDni As DAO.Recordset
     Dim dDen As Date, lFond As Long, lOdpr As Long, lPrek As Long, lSpolu As Long, lSaldo As Long, lPrieb As Long
@@ -117,10 +117,11 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
         Loop
 
         r.nIv = 0: r.nAn = 0
-        bAuto = False: strAn = ""
+        bAuto = False: strAn = "": i0 = 0
         If i <= n Then
             If u(i).Datum = dDen Then
                 i1 = mod_08_UdalostiDna.HranicaDna(u, n, i)
+                i0 = i
                 Call mod_08_UdalostiDna.SpracujDen(u, i, i1, r)
                 For j = i To i1
                     If u(j).Zdroj = 1 Or u(j).Zdroj = 2 Then bAuto = True
@@ -137,6 +138,10 @@ Private Sub GenerujDniAIntervaly(ByRef db As DAO.Database, ByVal strOC As String
 
         Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
         lSpolu = lOdpr + lPrek
+        If i0 > 0 Then
+            bPlny = (lFond > 0 And lSpolu - mod_08_UdalostiDna.NariadenyNadcasDna(r) >= lFond)
+            Call mod_08_UdalostiDna.DoplnChybajuciOdchod(r, u, i0, i1, lFond, bPlny, mod_05_UI_AttendanceEditor.Ed_JeDenUpraveny(strOC, dDen))
+        End If
         ' uznaný nadčas (len s príkazom) sa vyníma z bežnej dochádzky; bez príkazu je lNadc 0
         Call mod_24_Nadcas.RozdelDen(r, lFond, lSpolu, pr(iDen).ID <> 0, pr(iDen - 1).ID <> 0, pr(iDen).Obed, Weekday(dDen, vbMonday), _
                                      k.PriplatokSviatok(iDen), lNocOd, lNocDo, mod_08_UdalostiDna.PrmOknoOd(), mod_08_UdalostiDna.PrmOknoDo(), _

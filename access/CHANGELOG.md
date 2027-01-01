@@ -1,5 +1,8 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.7
+**Karta 3, zoznam na ručné posúdenie.** Typ chyby je krátky a slovensky (napríklad „Chýba návrat“ namiesto orezaného „NEUKONCENE PRERUSENIE“) a dva dlhé popisy sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca. Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.39.6
 **Opravy zo skúšky 2.39.5** (tá sa nenasadila). Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
 - **Kópia databázy:** spozná sa aj kópia pod iným menom v tom istom priečinku a kópia, ktorá si ponechala čas vzniku súboru (`robocopy`). Tá istá databáza otvorená inou cestou (zdieľanie, písmeno disku), obnova a aktualizácia sa nepýtajú. Presunutá alebo premenovaná databáza sa opýta raz.

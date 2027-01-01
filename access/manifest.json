@@ -1,6 +1,6 @@
 {
-  "balik": "2.39.6",
-  "vytvorene": "2027-01-01 17:13:51",
+  "balik": "2.39.7",
+  "vytvorene": "2027-01-01 18:38:29",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -69,9 +69,9 @@
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
-      "verzia": "1.8.4",
-      "sha256": "e004d01c73c770b152bed5727770659810a5bbace682f01395802f05c27316f7",
-      "obsah_sha256": "8990d322f65d8d10e145b7d80d5338a28866fc7dbae30e3a8537f0829d57de96"
+      "verzia": "1.8.5",
+      "sha256": "5b478611bb1ff0624c402b7330707c5e0c64fbba70880c88f1c72f72c4ac0ac1",
+      "obsah_sha256": "57bf15b6bfdf23cedd6e07198dd2dd30bdd66f737fc4d98b474d047b6047f9bf"
     },
     "mod_10_Konfiguracia": {
       "subor": "moduly/mod_10_Konfiguracia.bas",

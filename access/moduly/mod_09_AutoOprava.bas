@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.4
+'@Verzia 1.8.5
 Option Compare Database
 Option Explicit
 
@@ -446,6 +446,30 @@ End Function
 '-------------------------------------------------------------------------------
 ' Slovenský popis anomálie a jej závažnosť (INFO = vyriešené automaticky / bez vplyvu, CHYBA = vyžaduje posúdenie).
 '-------------------------------------------------------------------------------
+' Názov typu na karte 3; musí sa zmestiť do stĺpca (najviac 24 znakov). Volá ho aj SQL zoznamu, preto je verejný.
+Public Function TypAnomalieText(ByVal vKod As Variant) As String
+    Select Case CStr(Nz(vKod, ""))
+        Case "DUPLICITA": TypAnomalieText = "Opakované razenie"
+        Case "PRICHOD_V_PRERUSENI": TypAnomalieText = "Príchod v prerušení"
+        Case "ODCHOD_V_PRERUSENI": TypAnomalieText = "Odchod v prerušení"
+        Case "PREKRYV_PRERUSENI": TypAnomalieText = "Prekryv prerušení"
+        Case "OPAKOVANE_PRERUSENIE": TypAnomalieText = "Dvakrát začaté"
+        Case "ODCHOD_Z_OBEDU": TypAnomalieText = "Obed bez návratu"
+        Case "PRERUSENIE_PRED_NADCASOM": TypAnomalieText = "Prerušenie do nadčasu"
+        Case "DEN_BEZ_RAZENIA": TypAnomalieText = "Deň bez razenia"
+        Case "DVOJITY_PRICHOD": TypAnomalieText = "Dvojitý príchod"
+        Case "ODCHOD_BEZ_PRICHODU": TypAnomalieText = "Odchod bez príchodu"
+        Case "KONIEC_BEZ_ZACIATKU": TypAnomalieText = "Koniec bez začiatku"
+        Case "NEUKONCENA_PRACA": TypAnomalieText = "Chýba odchod"
+        Case "NEUKONCENE_PRERUSENIE": TypAnomalieText = "Chýba návrat"
+        Case "PRERUSENIE_MIMO_INTERVALU": TypAnomalieText = "Mimo povoleného času"
+        Case "PRERUSENIE_PRILIS_DLHE": TypAnomalieText = "Pridlhé prerušenie"
+        Case "PRERUSENIE_PRIKRATKE": TypAnomalieText = "Prikrátke prerušenie"
+        Case "PRERUSENIE_PRED_MINIMOM": TypAnomalieText = "Priskoré prerušenie"
+        Case Else: TypAnomalieText = Left$(Replace(CStr(Nz(vKod, "")), "_", " "), 24)
+    End Select
+End Function
+
 Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As String) As String
     Dim s As String
     strZavaznost = "CHYBA"
@@ -459,11 +483,11 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
         Case "PREKRYV_PRERUSENI"
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
         Case "OPAKOVANE_PRERUSENIE"
-            s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
+            s = "Prerušenie " & a.Cislo & " začaté dvakrát, druhé mal byť možno návrat"
         Case "ODCHOD_Z_OBEDU"
             s = "Obed bez návratu: doplňte ho, alebo Opraviť označené"
         Case "PRERUSENIE_PRED_NADCASOM"
-            s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
+            s = "Prerušenie " & a.Cislo & " až do nadčasu: skontrolujte jeho koniec"
         Case "DEN_BEZ_RAZENIA"
             PopisAnomalie = "Pracovný deň bez razenia a bez neprítomnosti"
             Exit Function
@@ -966,7 +990,7 @@ Public Function AO_Obnov() As Boolean
     frm!lstAoOpravy.RowSourceType = "Table/Query"
     frm!lstAoOpravy.RowSource = strSQL
 
-    strSQL = "SELECT OsobneCislo AS [Osobné číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & Replace(TypAnomalie,'_',' ') AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
+    strSQL = "SELECT OsobneCislo AS [Osobné číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & TypAnomalieText(TypAnomalie) AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
              "WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND (Zavaznost = 'CHYBA' OR Zavaznost = 'VAROVANIE') ORDER BY OsobneCislo, Datum, Cas;"
     frm!lstAoAnomalie.RowSourceType = "Table/Query"
     frm!lstAoAnomalie.RowSource = strSQL

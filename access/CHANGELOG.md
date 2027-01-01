@@ -1,5 +1,10 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.8
+**Opravy zo skúšky 2.39.7, karta 3.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- Po výbere zamestnanca na karte 4 už zoznamy na karte 3 neukazujú `#Deleted`; pri otvorení karty sa načítajú znova.
+- Typ „Mimo času“ a popisy pravidiel prerušení sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca.
+
 ## Balík 2.39.7
 **Karta 3, zoznam na ručné posúdenie.** Typ chyby je krátky a slovensky (napríklad „Chýba návrat“ namiesto orezaného „NEUKONCENE PRERUSENIE“) a dva dlhé popisy sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca. Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
 

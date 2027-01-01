@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.5
+'@Verzia 1.8.6
 Option Compare Database
 Option Explicit
 
@@ -462,7 +462,7 @@ Public Function TypAnomalieText(ByVal vKod As Variant) As String
         Case "KONIEC_BEZ_ZACIATKU": TypAnomalieText = "Koniec bez začiatku"
         Case "NEUKONCENA_PRACA": TypAnomalieText = "Chýba odchod"
         Case "NEUKONCENE_PRERUSENIE": TypAnomalieText = "Chýba návrat"
-        Case "PRERUSENIE_MIMO_INTERVALU": TypAnomalieText = "Mimo povoleného času"
+        Case "PRERUSENIE_MIMO_INTERVALU": TypAnomalieText = "Mimo času"
         Case "PRERUSENIE_PRILIS_DLHE": TypAnomalieText = "Pridlhé prerušenie"
         Case "PRERUSENIE_PRIKRATKE": TypAnomalieText = "Prikrátke prerušenie"
         Case "PRERUSENIE_PRED_MINIMOM": TypAnomalieText = "Priskoré prerušenie"
@@ -989,11 +989,13 @@ Public Function AO_Obnov() As Boolean
              "A.Trieda AS [Trieda], A.Stav AS [Stav], A.Popis AS [Popis opravy] FROM " & TBL & " AS A WHERE " & strWhere & " ORDER BY A.OsobneCislo, A.Datum, A.Cas;"
     frm!lstAoOpravy.RowSourceType = "Table/Query"
     frm!lstAoOpravy.RowSource = strSQL
+    frm!lstAoOpravy.Requery
 
     strSQL = "SELECT OsobneCislo AS [Osobné číslo], Format(Datum,'dd.mm.yyyy') AS [Deň], IIf(Zavaznost = 'VAROVANIE','(!) ','') & TypAnomalieText(TypAnomalie) AS [Typ anomálie], PopisAnomalie AS [Popis] FROM DochadzkaAnomalie " & _
              "WHERE Rok = " & iRok & " AND Mesiac = " & iMes & " AND (Zavaznost = 'CHYBA' OR Zavaznost = 'VAROVANIE') ORDER BY OsobneCislo, Datum, Cas;"
     frm!lstAoAnomalie.RowSourceType = "Table/Query"
     frm!lstAoAnomalie.RowSource = strSQL
+    frm!lstAoAnomalie.Requery
 
     frm!lblAoStav.Caption = "Opravy: uplatnené " & PocetNavrhov(iRok, iMes, "UPLATNENE") & ", návrhy " & PocetNavrhov(iRok, iMes, "NAVRH") & _
                             ", zamietnuté " & PocetNavrhov(iRok, iMes, "ZAMIETNUTE")

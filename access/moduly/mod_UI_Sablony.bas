@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Sablony"
-'@Verzia 1.1.2
+'@Verzia 1.1.3
 Option Compare Database
 Option Explicit
 
@@ -13,7 +13,7 @@ Option Explicit
 '                             v týždni zvlášť), najdlhšie a najkratšie trvanie, najmenej odpracovať pred začiatkom (napr. obed
 '                             najskôr po 3 hodinách práce), zapnutie / vypnutie pravidla, nová šablóna ako kópia.
 '        Pri porušení pravidla sa vo výpočte nič nemení - v zozname anomálií (karta Kontrola, editor dňa) pribudne
-'        upozornenie (závažnosť VAROVANIE), napr. "Obed 10:40-11:15 mimo povoleného času 11:00-13:30".
+'        upozornenie (závažnosť VAROVANIE), napr. "Obed 10:40-11:15, povolené 11:00-13:30".
 '        Okná sa generujú programovo pri prvom použití (a po zmene verzie okna).
 '        Od verzie 1.1: skok na zamestnanca (zobrazí fond / šablónu platnú pre neho v zvolenom mesiaci), zoznam verzií
 '        (história "platné od mesiaca"), tlačidlo Kto používa, predvolené hodnoty (predvoľby) pre rýchle vyplnenie, nový fond

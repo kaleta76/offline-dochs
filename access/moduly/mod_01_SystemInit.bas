@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_01_SystemInit"
-'@Verzia 2.11.0
+'@Verzia 2.11.1
 Option Compare Database
 Option Explicit
 
@@ -43,6 +43,9 @@ Public Function AutoExecStart() As Boolean
 
     ' Otvorená záloha: žiadny prenos ani zverejnenie
     If mod_31_Zaloha.JeKopia() Then AutoExecStart = True: Exit Function
+
+    ' Kópia databázy na inom mieste: otázka a odpojenie od ostrých priečinkov, skôr než sa čokoľvek zapíše mimo databázy
+    If Application.UserControl And CLng(mod_UI_Spolocne.TVGet("DochTest", 0)) <> 1 Then Call mod_22_KlientRazenia.OverMiestoDatabazy
 
     ' Záloha databázy: pred prvým dnešným zápisom (len ak je nastavený priečinok, inak raz za týždeň pripomienka)
     Call mod_31_Zaloha.ZalohaPriStarte

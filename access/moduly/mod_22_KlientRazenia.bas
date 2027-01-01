@@ -43,8 +43,8 @@ Option Explicit
 ' - NastavPredvolby()                        : Doplní chýbajúce nastavenia klienta (predvolené hodnoty).
 ' - PripravPriecinky()                       : Vytvorí podpriečinky v KlientPriecinok; vráti text s odporúčanými právami.
 ' - PrijmiKlientskeRazenia(nanecisto)        : Skontroluje a prevezme súbory z prijem; vráti textový report.
-' - PotvrdMiestoPrijmu()                     : Otázka pred príjmom, keď databáza nie je tam, kde naposledy prijímala (možná kópia).
-' - JeIneMiesto(doteraz, teraz)              : ČISTÁ: líši sa miesto databázy od posledného príjmu?
+' - OverMiestoDatabazy()                     : Otázka pri podozrení na kópiu databázy; kópiu odpojí od priečinkov. False = kópia.
+' - JeInaDatabaza(zapis, miesto, vznik)      : ČISTÁ: je to iná databáza než v zápise?
 ' - GenerujKonfiguraciuKlienta()             : Zapíše konfiguracia\klient_konfig.txt (tlačidlá podľa číselníka prerušení).
 ' - PocetCakajucichSuborov(rok, mesiac)       : Koľko súborov z daného mesiaca čaká v prijem (kontrola pred uzávierkou).
 ' - PocetOdmietnutych(db, rok, mesiac, oc)   : Odmietnuté súbory mesiaca, ktoré sa neprijali ani neskôr (kontrola pred uzávierkou).
@@ -141,7 +141,6 @@ End Function
 
 Private Sub ZapisCasPrijmu()
     Call mod_00_Common.SetNastavenie("KlientPoslednyPrijem", Format$(mTeraz, "yyyy\-mm\-dd hh\:nn\:ss"), "Klient: čas posledného príjmu razení (súbor so starším razením, ktorý vtedy chýbal, je neoverený)")
-    Call mod_00_Common.SetNastavenie("KlientMiestoPrijmu", MiestoDatabazy(), "Klient: priečinok databázy pri poslednom príjme razení (z iného sa program pred príjmom opýta)")
 End Sub
 
 ' Priečinok databázy. Miestny disk má vpredu meno počítača, pripojený sieťový disk sa prevedie na \\server\zdieľanie (každý ho môže mať
@@ -162,24 +161,56 @@ Koniec:
     MiestoDatabazy = Environ$("COMPUTERNAME") & " " & s
 End Function
 
-' Iné miesto než pri poslednom príjme? Veľkosť písmen ani lomítko na konci nerozhoduje; prázdne doterajšie miesto = ešte sa neprijímalo.
-Public Function JeIneMiesto(ByVal strDoteraz As String, ByVal strTeraz As String) As Boolean
-    If Len(strDoteraz) = 0 Then Exit Function
-    If Right$(strDoteraz, 1) = "\" Then strDoteraz = Left$(strDoteraz, Len(strDoteraz) - 1)
-    If Right$(strTeraz, 1) = "\" Then strTeraz = Left$(strTeraz, Len(strTeraz) - 1)
-    JeIneMiesto = (LCase$(strDoteraz) <> LCase$(strTeraz))
+' Je to iná databáza než tá v zápise "miesto|čas vzniku súboru"? Kópia má iné miesto aj iný čas vzniku. Ten istý súbor otvorený inou cestou
+' má čas vzniku rovnaký; na tom istom mieste (obnova, zhutnenie, aktualizácia) je to vždy tá istá databáza. Prázdny zápis = zatiaľ nič.
+Public Function JeInaDatabaza(ByVal strZapis As String, ByVal strMiesto As String, ByVal strVznik As String) As Boolean
+    Dim p As Long, d1 As Date, d2 As Date, l As Long
+    p = InStrRev(strZapis, "|")
+    If p < 2 Then Exit Function
+    If LCase$(Left$(strZapis, p - 1)) = LCase$(strMiesto) Then Exit Function
+    JeInaDatabaza = True
+    d1 = CasZNastavenia(Mid$(strZapis, p + 1))
+    d2 = CasZNastavenia(strVznik)
+    If CDbl(d1) = 0 Or CDbl(d2) = 0 Then Exit Function
+    ' Windows ukazuje čas súboru v lete a v zime posunutý o hodinu
+    l = Abs(CLng((CDbl(d1) - CDbl(d2)) * 86400))
+    If l <= 2 Or Abs(l - 3600) <= 2 Then JeInaDatabaza = False
 End Function
 
-' Otázka pred príjmom, keď databáza nie je tam, kde naposledy prijímala (skúška obnovy zo zálohy, kópia). Kópia by súbory presunula a
-' pravá databáza by ich nedostala. True = prijať. Nové miesto sa zapíše až pri príjme (ZapisCasPrijmu).
-Public Function PotvrdMiestoPrijmu() As Boolean
-    Dim strDoteraz As String
-    strDoteraz = mod_00_Common.GetNastavenie("KlientMiestoPrijmu", "")
-    PotvrdMiestoPrijmu = True
-    If Not JeIneMiesto(strDoteraz, MiestoDatabazy()) Then Exit Function
-    PotvrdMiestoPrijmu = (MsgBox("POZOR, toto môže byť KÓPIA databázy." & vbCrLf & vbCrLf & "Naposledy sa razenia prijímali v:" & vbCrLf & strDoteraz & vbCrLf & _
-        "Teraz je databáza v:" & vbCrLf & MiestoDatabazy() & vbCrLf & vbCrLf & "Kópia by razenia odobrala pravej databáze." & vbCrLf & vbCrLf & _
-        "Je toto pravá databáza a majú sa razenia prijať sem?", vbExclamation + vbYesNo + vbDefaultButton2, "Príjem razení z klientov") = vbYes)
+Private Function VznikDatabazy() As String
+    On Error Resume Next
+    VznikDatabazy = Format$(CreateObject("Scripting.FileSystemObject").GetFile(CurrentProject.FullName).DateCreated, "yyyy\-mm\-dd hh\:nn\:ss")
+End Function
+
+' Zabráni, aby kópia databázy (skúška obnovy, test) brala razenia, zálohovala medzi ostré zálohy alebo prepisovala Môj mesiac. Volá sa pri štarte
+' pred prvým zápisom mimo databázy a pred príjmom. Keď človek povie, že je to kópia, priečinky sa v nej odpoja.
+' True = pravá databáza, pokračovať. False = kópia (odpojená).
+Public Function OverMiestoDatabazy() As Boolean
+    Dim strZapis As String, strTeraz As String, v As Variant
+    strZapis = mod_00_Common.GetNastavenie("DatabazaMiesto", "")
+    strTeraz = MiestoDatabazy()
+    OverMiestoDatabazy = True
+    If JeInaDatabaza(strZapis, strTeraz, VznikDatabazy()) Then
+        If MsgBox("POZOR, toto môže byť KÓPIA databázy." & vbCrLf & vbCrLf & "Naposledy sa pracovalo s databázou v:" & vbCrLf & Left$(strZapis, InStrRev(strZapis, "|") - 1) & vbCrLf & _
+                  "Teraz je v:" & vbCrLf & strTeraz & vbCrLf & vbCrLf & "Je toto pravá databáza, ktorú ste sem presunuli?" & vbCrLf & vbCrLf & _
+                  "Áno = pravá, pracuje sa s ňou odteraz tu." & vbCrLf & _
+                  "Nie = kópia. Odpojí sa od priečinka razení, záloh a prenosu, aby neublížila pravej databáze. Na skúšku jej na kartách 7 a 8 nastavte iné priečinky.", _
+                  vbExclamation + vbYesNo + vbDefaultButton2, "Kópia databázy") <> vbYes Then
+            OverMiestoDatabazy = False
+            For Each v In Array("KlientPriecinok", "ZalohaPriecinok", "DavkyPriecinok")
+                Call mod_00_Common.SetNastavenie(CStr(v), "")
+                If Len(mod_00_Common.GetNastavenie(CStr(v), "")) > 0 Then
+                    MsgBox "Kópiu sa nepodarilo odpojiť, databáza sa zatvorí. Zavolajte správcu.", vbCritical, "Kópia databázy"
+                    Application.Quit acQuitSaveNone
+                    Exit Function
+                End If
+            Next v
+            Call mod_00_Common.SetNastavenie("ZalohaPripomenuta", Format$(Date, "yyyy\-mm\-dd"))
+            Call mod_00_Common.ZapisLog("mod_22_KlientRazenia.OverMiestoDatabazy", "INFO", "Kópia databázy odpojená od priečinkov.")
+        End If
+    End If
+    strTeraz = strTeraz & "|" & VznikDatabazy()
+    If strTeraz <> strZapis Then Call mod_00_Common.SetNastavenie("DatabazaMiesto", strTeraz, "Kde je databáza a kedy vznikol jej súbor (podľa toho program spozná kópiu)")
 End Function
 
 ' Základný priečinok bez záverečného lomítka; prázdny reťazec, ak nie je nastavený.

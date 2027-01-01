@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Davky"
-'@Verzia 1.6.2
+'@Verzia 1.6.1
 Option Compare Database
 Option Explicit
 
@@ -360,7 +360,6 @@ Private Function DennyPrenos() As Boolean
     ' aj po Nie sa dnes už nepýta, ostáva tlačidlo na karte 7
     Call mod_00_Common.SetNastavenie("DavkyDennyBeh", strDnes, "Prenos dávkami: deň posledného denného prenosu")
     If MsgBox("Dnešný prenos: " & IIf(bApka, "prevziať razenia z klientov a vymeniť údaje s aplikáciou?", "prevziať razenia z klientov?"), vbQuestion + vbYesNo, NADPIS) <> vbYes Then Exit Function
-    If Not mod_22_KlientRazenia.PotvrdMiestoPrijmu() Then Exit Function
     mTicho = True: mSuhrn = "": mReport = ""
     If bKlient Then
         DoCmd.Hourglass True

@@ -430,7 +430,7 @@ Public Function SpustiPrijemKlientovUI() As Boolean
                  "Nie = nanečisto (iba skontroluje súbory a ukáže, ako sa razenia previedu)", vbQuestion + vbYesNoCancel, "Príjem razení z klientov")
     If odp = vbCancel Then Exit Function
     If odp = vbYes Then
-        If Not mod_22_KlientRazenia.PotvrdMiestoPrijmu() Then Exit Function
+        If Not mod_22_KlientRazenia.OverMiestoDatabazy() Then Exit Function
     End If
     strRep = mod_22_KlientRazenia.PrijmiKlientskeRazenia(odp = vbNo)
     strSub = CurrentProject.Path & "\klient_prijem_report.txt"

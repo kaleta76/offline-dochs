@@ -3,7 +3,7 @@
 ## Balík 2.39.5
 **Opravy pred nasadením (skúška 2.39.4 a kontrola príručiek).** Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
 - **Môj mesiac:** keď HR potvrdí, že sa zamestnanec z obeda nevrátil, deň už nemá „CHÝBA NÁVRAT“ ani výkričník. Platí aj pre deň s naplneným fondom, rovnako ako na karte 3.
-- **Kópia databázy:** keď databáza nie je v priečinku, z ktorého naposledy prijímala razenia, program sa pred príjmom opýta (predvolená odpoveď Nie). Kópia zo skúšky obnovy by inak razenia odobrala pravej databáze. Miesto sa zapamätá pri prvom príjme touto verziou (nastavenie `KlientMiestoPrijmu`). Súbory z aplikácie sa takto nekontrolujú.
+- **Kópia databázy:** program si pamätá, kde je databáza a kedy vznikol jej súbor (`DatabazaMiesto`, od prvého otvorenia touto verziou). Kópia na inom mieste sa pri otvorení opýta, skôr než čokoľvek zapíše mimo databázy. Po odpovedi Nie (predvolená) sa odpojí od priečinka razení, záloh a prenosu, takže pravej databáze neodoberie razenia, neuloží zálohu medzi ostré ani neprepíše Môj mesiac.
 - **Znovu vytvoriť konzolu, Karta Import, Karta Active Directory:** konzola sa vytvorí pri ďalšom otvorení databázy a program ponúkne jej zatvorenie. Prestavba pri otvorenej konzole končila prázdnou chybou.
 - **Karta 3:** rada pri zabudnutom návrate z obeda je kratšia a stĺpec širší, aby sa zmestila celá.
 - **Inštalátor:** každý priečinok s databázou má vlastné dôveryhodné umiestnenie, ďalšia inštalácia už predošlý neprepíše. Databázu po inštalácii neotvára, otvorí ju používateľ dvojklikom (samočinné otvorenie ukazovalo anglické okno o zablokovanom obsahu).

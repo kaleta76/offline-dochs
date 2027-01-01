@@ -1,5 +1,12 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.9
+**Opravy z generálky podľa príručiek.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Chýbajúci Odchod po obede:** keď sa človek z obeda vrátil (alebo mu návrat doplnil program) a už nestlačil Odchod, karta 3, uzávierka a Môj mesiac to hlásia ako „Chýba odchod“. Doteraz bol deň bez upozornenia kratší. Rovnako po návrate od lekára, keď dňu chýba čas. Odchod doplní HR v editore, program ho v tomto prípade nenavrhuje.
+- **Nový zamestnanec** je v zoznamoch na kartách 4 a 6 hneď po prepnutí na kartu, databázu netreba zatvárať.
+- **Výkaz nadčasov:** náhľad sa otvorí pred konzolou.
+- `Instaluj.cmd -Tiho` na konci nečaká na kláves.
+
 ## Balík 2.39.8
 **Opravy zo skúšky 2.39.7, karta 3.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
 - Po výbere zamestnanca na karte 4 už zoznamy na karte 3 neukazujú `#Deleted`; pri otvorení karty sa načítajú znova.

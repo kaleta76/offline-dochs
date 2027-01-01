@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Nadcas"
-'@Verzia 1.1.3
+'@Verzia 1.1.4
 Option Compare Database
 Option Explicit
 
@@ -525,6 +525,7 @@ Private Function Tlac(ByVal vZoznam As Variant) As Boolean
     strE = mod_25_NadcasVykaz.OtvorVykaz(vZoznam, lRok, lMes)
     If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS_MSG: Exit Function
     DoCmd.Close acForm, FRM_NM, acSaveNo          ' modálne okno by prekrylo náhľad
+    Call mod_25_NadcasVykaz.UkazVykaz             ' po zatvorení okna sa dopredu dostala konzola a náhľad ostal za ňou
     Tlac = True
 End Function
 

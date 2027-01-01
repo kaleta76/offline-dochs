@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.6
+'@Verzia 1.8.7
 Option Compare Database
 Option Explicit
 
@@ -549,7 +549,7 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
     Dim dDen As Date, lFond As Long, nav As TNavrh, e As TUdalost, r As TVysledokDna
     Dim dicEx As Object, dicNew As Object, strKey As String, v As Variant, strStav As String
     Dim rsOpr As DAO.Recordset, rsAn As DAO.Recordset, bMa(1 To 31) As Boolean
-    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna, bRucne As Boolean
+    Dim lF0 As Long, lSabl As Long, lK0 As Long, lRez() As Long, pr() As TPrikazDna, bRucne As Boolean, bPlny As Boolean
 
     ' uzavretý (podpísaný) mesiac sa nemení: bez analýzy, bez zmeny opráv a anomálií
     If mod_18_Uzavierka.JeUzavrety(strOC, iRok, iMes) Then Exit Sub
@@ -629,7 +629,9 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
             If j > 0 Then Call mod_08_UdalostiDna.PridajAnomaliuDna(r, "PRERUSENIE_PRED_NADCASOM", r.Iv(j).Zac, r.Iv(j).Cislo)
             Call mod_16_PravidlaPreruseni.VyhodnotDen(db, r, dDen, lSabl)
             ' odchod z obeda v plnom dni (obed na konci zmeny) alebo v dni, ktorý už HR upravila, nie je podozrivý
-            If bRucne Or JeDenPlny(ev, m, lFond) Then Call OdchodZObeduVPoriadku(r)
+            bPlny = JeDenPlny(ev, m, lFond)
+            If bRucne Or bPlny Then Call OdchodZObeduVPoriadku(r)
+            Call mod_08_UdalostiDna.DoplnChybajuciOdchod(r, ev, 1, m, lFond, bPlny, bRucne)
             For j = 1 To r.nAn
                 Call ZapisAnomaliu(rsAn, strOC, dDen, r.An(j))
             Next j

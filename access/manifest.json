@@ -1,6 +1,6 @@
 {
-  "balik": "2.39.0",
-  "vytvorene": "2026-12-31 15:27:10",
+  "balik": "2.39.1",
+  "vytvorene": "2027-01-01 08:55:36",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -51,9 +51,9 @@
     },
     "mod_05_UI_AttendanceEditor": {
       "subor": "moduly/mod_05_UI_AttendanceEditor.bas",
-      "verzia": "2.11.0",
-      "sha256": "9c41a7626a569710d00248816071c3485d884dc01781e4b57329487005b69f01",
-      "obsah_sha256": "ac6796da54d1198558e50f7b7c2be483d27d1226d885d72a46b46d95345e028b"
+      "verzia": "2.11.1",
+      "sha256": "44199ec892d89f88d9a60843960d35be1964d707aea52bfcf69d592cdc6e0581",
+      "obsah_sha256": "128577771ca7d9da118c2a0af65c64e21f69f093748004912320cdeb019bf565"
     },
     "mod_06_AdminTools": {
       "subor": "moduly/mod_06_AdminTools.bas",
@@ -63,15 +63,15 @@
     },
     "mod_08_UdalostiDna": {
       "subor": "moduly/mod_08_UdalostiDna.bas",
-      "verzia": "1.10.0",
-      "sha256": "501d8c37965ec1618cf30d805f8938f438bd5a1dd01d2c1f8db61ffa44dd1c35",
-      "obsah_sha256": "938e2c0794b7f30819b4e51c1a432b692a32ada3498236bbe94127c2f2d04904"
+      "verzia": "1.10.1",
+      "sha256": "591e38134ea68293f571429b7b8892a9d7530fe38cdddabbe7ca3f9646ecf990",
+      "obsah_sha256": "823c27f777aa7d89213e94ad66c23d30a260c7ec4c0903bd430c612bdc99af1a"
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
-      "verzia": "1.8.0",
-      "sha256": "bb8083d05f5df27d799704077a8886b792fa064cbb4772792def1ed10f0d78ef",
-      "obsah_sha256": "e310ae204f8389d209d618f65dd9b829b1e7eea994b8a3a7aa94c17bc7dfa533"
+      "verzia": "1.8.1",
+      "sha256": "28e35bde7a4013e3b0217d3c298701badd160a76b73c87334abf3bac8559c572",
+      "obsah_sha256": "b31494ff03efdbf1347339bfa62fd6718fc72fac950df94372748bceaa949d4f"
     },
     "mod_10_Konfiguracia": {
       "subor": "moduly/mod_10_Konfiguracia.bas",
@@ -195,15 +195,15 @@
     },
     "mod_30_MojMesiac": {
       "subor": "moduly/mod_30_MojMesiac.bas",
-      "verzia": "1.0.2",
-      "sha256": "f6a3c3f54f727e8b0e249bc702d769f92f9bcc3bcbe5fa74a8d9da188363a9f5",
-      "obsah_sha256": "4c1ed16587b2f8434db3806f99d7a6db6ce9be5b4e27ed9e6b96ce2281b9341a"
+      "verzia": "1.0.3",
+      "sha256": "a9e740877fb0ded2ef2d264ef4a8f1cb03a00c78cfac09aed92fd6ddf2f8e1a2",
+      "obsah_sha256": "ba86db772e8fba9ed04f8506a56e3ed8af6c258f0893a955fc6763c9763b604d"
     },
     "mod_31_Zaloha": {
       "subor": "moduly/mod_31_Zaloha.bas",
-      "verzia": "1.0.1",
-      "sha256": "1d03a6104c23580017e0ab86d671f39f95ee3e389e95a3a3abd7a768d032a126",
-      "obsah_sha256": "abc8a44d01f0775477af8897eef385c6d3e8db418b2222c18fd93871c628f460"
+      "verzia": "1.0.2",
+      "sha256": "a7d870bfc888eb7056f9c59223f5f991c7e1fabf3b06b99cf2b8d973cc8d0e60",
+      "obsah_sha256": "0f2518e31ea12980342ec4b615f08605764af1ad0db52626658d70722b76250b"
     },
     "mod_32_CislaAplikacie": {
       "subor": "moduly/mod_32_CislaAplikacie.bas",

@@ -1,5 +1,14 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.1
+**Opravy zo skúšky 2.39.0.**
+- **Odchod stlačený namiesto návratu z obeda:** deň bez naplneného fondu, v ktorom obed končí až odchodom, je chyba na karte 3, pred uzávierkou aj v Môj mesiac. Čas program nemení, návrat doplní HR. V plnom dni alebo v dni, ktorý HR už upravila, sa nehlási.
+- **Prázdny koniec prerušenia v plnom dni** sa odmietne. Prerušenie, ktoré končí v tej istej minúte ako odchod (Lekár 13:00 až 15:00 a Odchod 15:00), už nie je chyba.
+- **Okno dňa a zoznam dní** nepíšu „prerušenie začaté dvakrát“, keď predošlé prerušenie ukončil odchod.
+- **Lekár a iné prerušenie až do nadčasu:** ak je s ním deň nad fondom, hlási sa na kontrolu. Skracuje sa naďalej len prerušenie s voľbou „do konca smeny“.
+- **Veľkosť databázy:** od 200 MB Access raz za mesiac pripomenie zhutnenie (nastavenie `VelkostUpozornitMB`, 0 = vypnuté).
+- Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
 ## Balík 2.39.0
 **Opravy zo skúšky etapy 1.**
 - **Služobné voľno a potom nadčas:** prerušenie s voľbou „Pri chýbajúcom návrate ukončiť do konca smeny“, ktoré ukončil až začiatok nadčasu, Access navrhne skrátiť do naplnenia fondu (predtým trvalo až do nadčasu a zvýšilo saldo). Platia režimy opráv ako pri chýbajúcom návrate. Keď sa zamestnanec vrátil pred nadčasom tlačidlom Príchod, čas sa nemení a deň sa vypíše na kontrolu.

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_31_Zaloha"
-'@Verzia 1.0.1
+'@Verzia 1.0.2
 Option Compare Database
 Option Explicit
 
@@ -226,10 +226,26 @@ Public Sub ZalohaPriStarte()
     If Len(strE) > 0 Then
         strPos = mod_00_Common.GetNastavenie("ZalohaPosledna", "")
         MsgBox strE & vbCrLf & vbCrLf & "Posledná podarená záloha: " & IIf(Len(strPos) > 0, Left$(strPos, 16), "zatiaľ žiadna") & "." & vbCrLf & "Pracovať môžete ďalej, skúsi sa to pri ďalšom otvorení. Ak sa to opakuje, zavolajte správcu.", vbExclamation, NADPIS
+    Else
+        Call UpozorniNaVelkost(strDnes)
     End If
     Exit Sub
 Chyba:
     Call mod_00_Common.ZapisLog("mod_31_Zaloha.ZalohaPriStarte", "ERROR", Err.Description)
+End Sub
+
+' Access miesto po zmazaných údajoch sám neuvoľní. Otvorenú databázu sa z programu bezpečne zhutniť nedá, preto len návod raz za mesiac.
+Private Sub UpozorniNaVelkost(ByVal strDnes As String)
+    Dim lMB As Long, lLimit As Long
+    lLimit = CLng(Val(mod_00_Common.GetNastavenie("VelkostUpozornitMB", "200")))
+    If lLimit < 1 Then Exit Sub
+    lMB = CLng(CreateObject("Scripting.FileSystemObject").GetFile(CurrentDb.Name).Size / 1048576)
+    If lMB < lLimit Then Exit Sub
+    If Left$(mod_00_Common.GetNastavenie("VelkostUpozornena", ""), 7) = Left$(strDnes, 7) Then Exit Sub
+    Call mod_00_Common.SetNastavenie("VelkostUpozornena", strDnes, "Veľkosť databázy: deň posledného upozornenia")
+    MsgBox "Databáza má " & lMB & " MB. Access zvládne najviac 2000 MB a veľká databáza pracuje pomalšie." & vbCrLf & vbCrLf & _
+           "Zmenšíte ju takto: ostatní databázu zatvoria, potom kartou Nástroje databázy spustite Zhutniť a opraviť databázu. Dnešná záloha je hotová." & vbCrLf & vbCrLf & _
+           "Pracovať môžete ďalej. Ak kartu nevidíte, povedzte to správcovi.", vbInformation, NADPIS
 End Sub
 
 Public Function ZalohaPredUzavierkou() As Boolean

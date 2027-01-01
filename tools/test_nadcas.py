@@ -257,7 +257,10 @@ class Nadcas(unittest.TestCase):
 
     def test_to_iste_prerusenie_dvakrat_je_chyba(self):
         # zvyk zo starého systému: Obed aj po návrate. Čas sa nemení, deň sa ale musí hlásiť HR ako chyba (mod_09)
-        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, Obed 12:00, Odchod 15:30", prikaz=0)[1:3], (270, ["OPAKOVANE_PRERUSENIE", "ODCHOD_V_PRERUSENI"]))
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, Obed 12:00, Odchod 15:30", prikaz=0)[1:3], (270, ["OPAKOVANE_PRERUSENIE", "ODCHOD_Z_OBEDU"]))
+        # Odchod namiesto návratu z obeda (nález P0): o plnom dni rozhoduje mod_09
+        self.assertEqual(self.den("Prichod 7:00, Obed 11:30, Odchod 14:18", prikaz=0)[2], ["ODCHOD_Z_OBEDU"])
+        self.assertEqual(self.den("Prichod 13:49, Obed 13:50, Odchod 14:18", prikaz=0)[2], ["ODCHOD_Z_OBEDU"])
         self.assertEqual(self.den("Prichod 7:00, Lekar 9:00, Lekar 11:00, Prichod 12:00, Odchod 15:30", prikaz=0)[2][0], "OPAKOVANE_PRERUSENIE")
         self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Obed 11:30, Lekar 12:00, Odchod 15:30", prikaz=0)[2])
         self.assertNotIn("OPAKOVANE_PRERUSENIE", self.den("Prichod 7:00, Lekar 9:00, LekarKoniec 10:00, Lekar 13:00, LekarKoniec 14:00, Odchod 15:30", prikaz=0)[2])

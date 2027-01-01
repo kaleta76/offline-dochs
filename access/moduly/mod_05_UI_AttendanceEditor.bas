@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.11.0
+'@Verzia 2.11.1
 Option Compare Database
 Option Explicit
 
@@ -50,6 +50,7 @@ Private Const KLUC_VERZIA_DIALOGU As String = "EditorDlgVerzia"
 Private Const CISLO_NV As Long = 14
 
 Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
+Private mEdUkon As Long                 ' prerušenie ukončené odchodom (číslo * 2000 + minúta); jeho koniec v tej istej minúte nie je chyba
 Private mEdCaka As Long                 ' minúta + 1 nadčasu, ktorý začal počas iného prerušenia; o upozornení rozhodne ďalšie razenie (0 = nič)
 Private mUpraveneDni As Object
 Private mZmenenyOC As String            ' koho deň sa v otvorenom okne zmenil
@@ -642,6 +643,10 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
                 bWork = False
             ElseIf Not bPrer Then
                 Call Ed_Varuj(strVar, "odchod bez príchodu")
+            ElseIf mEdPrer <> 7 Then
+                ' odchod prerušenie ukončí (mod_08 SpracujDen); pri obede ostáva upozornenie, že chýba návrat
+                bPrer = False: bVrat = False
+                mEdUkon = mEdPrer * 2000 + lCas
             End If
         End If
     Else
@@ -661,7 +666,7 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
                 bPrer = False
                 bWork = bVrat
                 bVrat = False
-            Else
+            ElseIf mEdUkon <> lCis * 2000 + lCas Then
                 Call Ed_Varuj(strVar, "koniec prerušenia bez začiatku")
             End If
         End If
@@ -671,6 +676,7 @@ End Sub
 Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByRef strVar As String)
     If mEdCaka > 0 Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
     mEdCaka = 0
+    mEdUkon = 0
     If bPrer And Not bCelodenny Then Call Ed_Varuj(strVar, "chýba koniec prerušenia")
     If bWork Then Call Ed_Varuj(strVar, "chýba odchod z práce")
 End Sub

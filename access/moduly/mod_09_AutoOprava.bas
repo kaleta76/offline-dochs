@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.0
+'@Verzia 1.8.1
 Option Compare Database
 Option Explicit
 
@@ -312,12 +312,13 @@ Private Function JedenNavrh(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond
     End If
 End Function
 
-' Interval lIv je prerušenie "do konca smeny" so skutočným koncom a najviac lMedzera minút po ňom sa začal nadčas.
+' Interval lIv je prerušenie so skutočným koncom a najviac lMedzera minút po ňom sa začal nadčas.
 ' lMedzera = 0: ukončil ho priamo nadčas, nie návrat (vlastný koniec prerušenia v tej istej minúte sa nemení).
 Private Function JePredNadcasom(ByRef ev() As TUdalost, ByVal n As Long, ByRef r As TVysledokDna, ByVal lIv As Long, ByVal lMedzera As Long) As Boolean
     Dim j As Long, bNadcas As Boolean, bKoniec As Boolean
     If r.Iv(lIv).Cislo = 1 Or r.Iv(lIv).Cislo = 7 Or r.Iv(lIv).Cislo = mod_24_Nadcas.CISLO_NADCAS Or r.Iv(lIv).KonAuto Then Exit Function
-    If Not JeAutoKoniec(r.Iv(lIv).Cislo) Then Exit Function
+    ' skracuje sa len prerušenie „do konca smeny“; na posúdenie ide každé (aj lekár, po ktorom sa začal až večerný nadčas)
+    If lMedzera = 0 And Not JeAutoKoniec(r.Iv(lIv).Cislo) Then Exit Function
     For j = 1 To n
         If ev(j).Cislo = mod_24_Nadcas.CISLO_NADCAS And ev(j).Smer = "Z" And ev(j).Cas >= r.Iv(lIv).Kon And ev(j).Cas <= r.Iv(lIv).Kon + lMedzera Then bNadcas = True
         If ev(j).Cislo = r.Iv(lIv).Cislo And ev(j).Smer = "K" And ev(j).Cas = r.Iv(lIv).Kon Then bKoniec = True
@@ -340,6 +341,23 @@ Private Function PridlhePredNadcasom(ByRef ev() As TUdalost, ByVal n As Long, By
         If JePredNadcasom(ev, n, r, i, 60) Then PridlhePredNadcasom = i: Exit Function
     Next i
 End Function
+
+' Má deň naplnený fond aj bez ďalšieho prerušenia (bez nariadeného nadčasu)?
+Private Function JeDenPlny(ByRef ev() As TUdalost, ByVal n As Long, ByVal lFond As Long) As Boolean
+    Dim r As TVysledokDna, lOdpr As Long, lPrek As Long
+    If n = 0 Or lFond <= 0 Then Exit Function
+    Call mod_08_UdalostiDna.SpracujDen(ev, 1, n, r)
+    Call mod_08_UdalostiDna.UplatniZaokruhlenie(r)
+    Call mod_08_UdalostiDna.SumarDna(r, lFond, lOdpr, lPrek)
+    JeDenPlny = (lOdpr + lPrek - mod_08_UdalostiDna.NariadenyNadcasDna(r) >= lFond)
+End Function
+
+Private Sub OdchodZObeduVPoriadku(ByRef r As TVysledokDna)
+    Dim i As Long
+    For i = 1 To r.nAn
+        If r.An(i).Kod = "ODCHOD_Z_OBEDU" Then r.An(i).Kod = "ODCHOD_V_PRERUSENI"
+    Next i
+End Sub
 
 ' Koniec prerušenia lCislo so začiatkom lOd, pri ktorom deň naplní fond: minúta dňa, -1 = nie je čo doplniť (voľný alebo plný deň).
 Private Function KoniecPodlaDna(ByRef ev() As TUdalost, ByVal n As Long, ByVal lCislo As Long, ByVal lOd As Long, ByVal lFond As Long) As Long
@@ -364,14 +382,16 @@ Public Function KoniecDoFondu(ByRef db As DAO.Database, ByVal strOC As String, B
     KoniecDoFondu = -1
     n = mod_08_UdalostiDna.NacitajUdalosti(db, strOC, dDen, DateAdd("d", 1, dDen), u, False)
     If n = 0 Then ReDim u(1 To 4)
-    e.Datum = dDen: e.Cas = lOd: e.Smer = "Z": e.Cislo = lCislo: e.Zdroj = 0: e.ID = 0
-    Call VlozUdalost(u, n, e)
     Call mod_08_UdalostiDna.NacitajKontextMesiaca(db, strOC, Year(dDen), Month(dDen), k)
     Call mod_21_RezimyVypoctu.RezimyMesiaca(db, strOC, Year(dDen), Month(dDen), lRez)
     Call mod_24_Nadcas.PrikazyMesiaca(db, strOC, Year(dDen), Month(dDen), pr)
     Call mod_08_UdalostiDna.NastavRezimVypoctu(lRez(Day(dDen)))
     Call mod_24_Nadcas.NastavDen(pr, Day(dDen))
-    KoniecDoFondu = KoniecPodlaDna(u, n, lCislo, lOd, k.Fond(Day(dDen)))
+    If Not JeDenPlny(u, n, k.Fond(Day(dDen))) Then
+        e.Datum = dDen: e.Cas = lOd: e.Smer = "Z": e.Cislo = lCislo: e.Zdroj = 0: e.ID = 0
+        Call VlozUdalost(u, n, e)
+        KoniecDoFondu = KoniecPodlaDna(u, n, lCislo, lOd, k.Fond(Day(dDen)))
+    End If
     Call mod_08_UdalostiDna.NastavRezimVypoctu(0)
     Call mod_08_UdalostiDna.NastavNadcasDna(False, False, False)
     Exit Function
@@ -440,6 +460,8 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
         Case "OPAKOVANE_PRERUSENIE"
             s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
+        Case "ODCHOD_Z_OBEDU"
+            s = "Odchod bez návratu z obeda a deň nemá naplnený fond - ak sa zamestnanec vrátil, v editore doplňte návrat"
         Case "PRERUSENIE_PRED_NADCASOM"
             s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
         Case "DEN_BEZ_RAZENIA"
@@ -582,6 +604,8 @@ Public Sub AnalyzujMesiacZamestnanca(ByRef db As DAO.Database, ByVal strOC As St
             If bRucne Then j = 0 Else j = PridlhePredNadcasom(ev, m, r, lFond)
             If j > 0 Then Call mod_08_UdalostiDna.PridajAnomaliuDna(r, "PRERUSENIE_PRED_NADCASOM", r.Iv(j).Zac, r.Iv(j).Cislo)
             Call mod_16_PravidlaPreruseni.VyhodnotDen(db, r, dDen, lSabl)
+            ' odchod z obeda v plnom dni (obed na konci zmeny) alebo v dni, ktorý už HR upravila, nie je podozrivý
+            If bRucne Or JeDenPlny(ev, m, lFond) Then Call OdchodZObeduVPoriadku(r)
             For j = 1 To r.nAn
                 Call ZapisAnomaliu(rsAn, strOC, dDen, r.An(j))
             Next j

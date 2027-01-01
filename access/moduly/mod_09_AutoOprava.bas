@@ -452,6 +452,8 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
             s = "Prerušenie " & a.Cislo & " bez návratu pred ďalším prerušením (" & a.Info & ") - ukončené začiatkom nasledujúceho": strZavaznost = "INFO"
         Case "OPAKOVANE_PRERUSENIE"
             s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
+        Case "ODCHOD_Z_OBEDU"
+            s = "Odchod bez návratu z obeda - celý čas od začiatku obeda je obed, v editore doplňte návrat"
         Case "PRERUSENIE_PRED_NADCASOM"
             s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
         Case "DEN_BEZ_RAZENIA"

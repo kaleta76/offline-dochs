@@ -741,7 +741,8 @@ Public Sub SpracujDen(ByRef u() As TUdalost, ByVal i0 As Long, ByVal i1 As Long,
                 End If
                 bPraca = False: bWret = False
             ElseIf bPr Then
-                If cas > lPrZ Then Call PridajAnomaliu(r, "ODCHOD_V_PRERUSENI", cas, lPrC)
+                ' dlhý "obed" až do odchodu: zamestnanec sa vrátil bez Návratu do práce, alebo stlačil Odchod namiesto neho
+                If cas > lPrZ Then Call PridajAnomaliu(r, IIf(lPrC = 7 And cas - lPrZ > 60, "ODCHOD_Z_OBEDU", "ODCHOD_V_PRERUSENI"), cas, lPrC)
                 Call PridajInterval(r, lPrC, lPrZ, cas, bPrAuto, bAuto)
                 bPr = False
             Else

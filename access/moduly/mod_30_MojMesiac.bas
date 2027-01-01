@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_30_MojMesiac"
-'@Verzia 1.0.2
+'@Verzia 1.0.3
 Option Compare Database
 Option Explicit
 
@@ -99,7 +99,7 @@ End Function
 ' strAn = kódy z DochadzkaDni.Anomalia
 Public Function PriznakyDna(ByVal strAn As String, ByVal bHR As Boolean, ByVal bAuto As Boolean, ByVal bPrazdny As Boolean) As String
     Dim v As Variant, p() As String, s As String
-    For Each v In Array("NEUKONCENA_PRACA=ODCHOD", "ODCHOD_BEZ_PRICHODU=PRICHOD", "NEUKONCENE_PRERUSENIE=NAVRAT", "OPAKOVANE_PRERUSENIE=NAVRAT", "KONIEC_BEZ_ZACIATKU=ZACIATOK", "DVOJITY_PRICHOD=DVOJITY")
+    For Each v In Array("NEUKONCENA_PRACA=ODCHOD", "ODCHOD_BEZ_PRICHODU=PRICHOD", "NEUKONCENE_PRERUSENIE=NAVRAT", "OPAKOVANE_PRERUSENIE=NAVRAT", "ODCHOD_Z_OBEDU=NAVRAT", "KONIEC_BEZ_ZACIATKU=ZACIATOK", "DVOJITY_PRICHOD=DVOJITY")
         p = Split(CStr(v), "=")
         If InStr(1, "," & strAn & ",", "," & p(0) & ",", vbBinaryCompare) > 0 And InStr(1, "," & s & ",", "," & p(1) & ",", vbBinaryCompare) = 0 Then s = s & IIf(Len(s) > 0, ",", "") & p(1)
     Next v

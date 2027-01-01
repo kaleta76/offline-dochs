@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_30_MojMesiac"
-'@Verzia 1.0.3
+'@Verzia 1.0.4
 Option Compare Database
 Option Explicit
 
@@ -107,6 +107,15 @@ Public Function PriznakyDna(ByVal strAn As String, ByVal bHR As Boolean, ByVal b
     If bHR Then s = s & IIf(Len(s) > 0, ",", "") & "HR"
     If bAuto Then s = s & IIf(Len(s) > 0, ",", "") & "AUTO"
     PriznakyDna = s
+End Function
+
+' Odchod bez návratu z obeda nie je chyba v plnom dni ani v dni, ktorý už HR upravila (rovnako ako na karte 3).
+Public Function BezVybavenehoObeda(ByVal strAn As String, ByVal bHR As Boolean, ByVal lFond As Long, ByVal lOdpr As Long) As String
+    Dim s As String
+    BezVybavenehoObeda = strAn
+    If Not (bHR Or (lFond > 0 And lOdpr >= lFond)) Then Exit Function
+    s = Replace("," & strAn & ",", ",ODCHOD_Z_OBEDU,", ",")
+    If Len(s) > 2 Then BezVybavenehoObeda = Mid$(s, 2, Len(s) - 2) Else BezVybavenehoObeda = ""
 End Function
 
 Public Function RiadokDna(ByVal strDen As String, ByVal lFond As Long, ByVal lOdpr As Long, ByVal lSaldo As Long, ByVal lNadcas As Long, ByVal strPriznaky As String, ByVal strText As String) As String
@@ -219,7 +228,7 @@ End Function
 Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, ByVal lRok As Long, ByVal lMes As Long, ByVal dPosl As Date, ByVal strCele As String) As String
     Dim rs As DAO.Recordset, strKrit As String, strDni As String, usek(1 To 31) As String, raz(1 To 31) As String, cely(1 To 31) As Boolean, bC As Boolean, bUz As Boolean, d As Date, dDo As Date, i As Long
     Dim lFond As Long, lFondDo As Long, lOdprDo As Long, lSaldoDo As Long, lSaldo As Long, lNad As Long, f As Long, o As Long, b As Long, nd As Long, strP As String, strT As String
-    Dim bPrazdny As Boolean, bAuto As Boolean, bPoleA As Boolean, bPoleO As Boolean, strAn As String, dZac As Date, dKon As Date, lNaFond As Long
+    Dim bPrazdny As Boolean, bAuto As Boolean, bHR As Boolean, bPoleA As Boolean, bPoleO As Boolean, strAn As String, dZac As Date, dKon As Date, lNaFond As Long
 
     bUz = mod_18_Uzavierka.JeUzavrety(strOC, lRok, lMes)
     If Not bUz Then Call modMesaatnaDochadzka.PrepocitajMesiac(db, strOC, CInt(lRok), CInt(lMes))
@@ -262,7 +271,8 @@ Private Function CastMesiaca(ByRef db As DAO.Database, ByVal strOC As String, By
             If bPoleA Then strAn = CStr(Nz(rs!Anomalia, ""))
             If bPoleO Then bAuto = CBool(Nz(rs!AutoOprava, False))
             bPrazdny = (f > 0 And o = 0 And Len(raz(i)) = 0 And Len(usek(i)) = 0)
-            strP = PriznakyDna(strAn, mod_05_UI_AttendanceEditor.Ed_JeDenRucneUpraveny(strOC, d), bAuto, bPrazdny)
+            bHR = mod_05_UI_AttendanceEditor.Ed_JeDenRucneUpraveny(strOC, d)
+            strP = PriznakyDna(BezVybavenehoObeda(strAn, bHR, f, o), bHR, bAuto, bPrazdny)
             strT = usek(i)
             If Len(raz(i)) > 0 And (Len(strT) = 0 Or InStr(1, strP, "ODCHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "PRICHOD", vbBinaryCompare) > 0 Or InStr(1, strP, "NAVRAT", vbBinaryCompare) > 0 Or _
                InStr(1, strP, "ZACIATOK", vbBinaryCompare) > 0 Or InStr(1, strP, "DVOJITY", vbBinaryCompare) > 0) Then strT = strT & IIf(Len(strT) > 0, " | ", "") & "razenia: " & raz(i)

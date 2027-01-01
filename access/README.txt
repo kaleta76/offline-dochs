@@ -20,12 +20,14 @@ SPUSTENIE
        - ziadna databaza -> nova prazdna.
      Ak odpoviete "n" na otazku "Pouzit predvoleny postup?", mozete zmenit postup (N/I/K/A), zdrojovu databazu (cislo zo zoznamu)
      a nazov novej databazy.
-  4) Po dokonceni sa databaza otvori sama a makro AutoExec vytvori hlavnu konzolu.
+  4) Po dokonceni otvorte databazu dvojklikom; makro AutoExec vytvori hlavnu konzolu.
 
   Bez otazok:   Instaluj.cmd -Tiho                     (pouzije predvoleny postup)
                 Instaluj.cmd -Tiho -Cesta "C:\Dochadzka\Dochadzka.accdb" -ZdrojovaDatabaza "C:\stare\dochadzka-1.2.2.accdb"
   Parametre:    -Cesta, -ZdrojovaDatabaza, -Tiho, -BezKompilacie, -BezDoveryhodnejLokality, -NeOtvarat, -VsetkyModuly, -IbaOtestuj
   Iba kontrola prostredia a balika (nic nemeni):  Instaluj.cmd -IbaOtestuj
+
+  Skripty pre suborovy server (priecinky a prava) su v ZIP-e balika v priecinku  server\ , postup je v server\README.md.
 
 CO INSTALATOR ROBI
   1. Overi, ze je dostupny Microsoft Access (inak to oznami a skonci s kodom 2).
@@ -87,7 +89,7 @@ KONZOLA, MENU A INFO OKNA (od baliku 2.7.0, upravene v 2.8.0)
     (napr. prazdna databaza na karte Import) a nie je zaskrtnute "Nezobrazovat"; po vykonani cinnosti sa uz neukazuje.
     Vyvolate ho tlacidlom Pomocnik alebo Alt+P. Texty su v tabulkach PomocnikKarty a PomocnikTexty (riadok s Upravene = Ano
     sa pri aktualizacii neprepise), stav v tabulke PomocnikStav. Znovu zapnut okna: karta 8 > "Znovu zapnut info okna".
-  - Ak by sa konzola alebo okno zobrazovalo chybne: karta 8 > "Znovu vytvorit konzolu".
+  - Ak by sa konzola alebo okno zobrazovalo chybne: karta 8 > "Znovu vytvorit konzolu" (nova vznikne pri dalsom otvoreni databazy).
 
 ZAMESTNANCI, PRACOVNE FONDY A PRAVIDLA PRERUSENI (od baliku 2.8.0)
   Karta 2 "Zamestnanci" (zoznam pre zvoleny mesiac, hladanie, "aj vyradeni"):

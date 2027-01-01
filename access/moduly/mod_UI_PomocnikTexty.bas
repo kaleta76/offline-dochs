@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_PomocnikTexty"
-'@Verzia 1.6.15
+'@Verzia 1.6.16
 Option Compare Database
 Option Explicit
 
@@ -316,7 +316,7 @@ Private Sub SeedExport()
     Riadok "MOZNOST", "Prijaté pípnutia", "Tlačidlo Spracovať prijaté pípnutia z terminálu prevedie záznamy z fronty TerminalInbox do dochádzky. Potom ich skontrolujte a prepočítajte (karty 3 až 6)."
     Riadok "MOZNOST", "Klient na razenie v Accesse", "Zamestnanci razia z Accessu na svojom počítači; každé razenie je malý súbor v zdieľanom priečinku prijem. Tlačidlo Klient na razenie v Accesse: nastaviť priečinok vytvorí podpriečinky a zapíše konfiguráciu tlačidiel (rovnaké ako v termináli). Práva na priečinky nastaví správca siete (zamestnanci v prijem len vytvárajú súbory)."
     Riadok "MOZNOST", "Zdroje razení", "Tlačidlo Zdroje razení určí, odkiaľ sa od zvoleného mesiaca razí: kiosk alebo aplikácia, klient v Accesse, alebo oboje. Kontrola pred uzávierkou potom nepýta súbor z terminálu, keď sa v ňom nerazí, a upozorní na razenia zo zdroja, ktorý má byť vypnutý. Kiosk ani klienta tým nezapnete ani nevypnete."
-    Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca."
+    Riadok "MOZNOST", "Prijať razenia z klientov", "Tlačidlo Prijať razenia z klientov skontroluje súbory (tvar, účet zamestnanca, vlastníka súboru, čas) a prevedie ich na razenia rovnako ako pri termináli. Najprv ho spustite nanečisto. Razenia dnešného dňa čakajú na ďalší deň. Neoverené razenia sa počítajú, ale skontrolujte ich v reporte pred uzávierkou mesiaca. Keď program pri otvorení spozná kópiu databázy, opýta sa; po odpovedi Nie ju odpojí od priečinkov, aby pravej databáze razenia neodobrala."
     Riadok "MOZNOST", "Údaje pre aplikáciu", "Tlačidlo Údaje pre aplikáciu: uzávierky, neprítomnosti, razenia z klienta vytvorí súbor dochs_closures.json so všetkým od zvoleného mesiaca: uzavreté mesiace s číslami a dovolenky, PN a podobné dni zadané alebo zmenené v HR, razenia z klienta v Accesse a dni s príkazom na nadčas, aby ich zamestnanci videli v Môj mesiac."
     Riadok "POZOR", "Súbor údajov", "Po zadaní alebo zrušení príkazu na nadčas vytvorte súbor znova. Nahrá správca v aplikácii. Obsahuje údaj o zdraví (dni PN), preto ho po nahratí zmažte."
     Riadok "MOZNOST", "Prenos dávkami", "Tlačidlo Prenos dávkami prijme jeden súbor z aplikácie so všetkými razeniami a vytvorí jeden súbor pre ňu. Každá strana potvrdí, čo prevzala, a upozorní na dávku bez potvrdenia. Po konci mesiaca príde záverečná dávka; bez nej si uzávierka vyžiada dôvod. Zapne sa prijatím prvej dávky. Súbory obsahujú čísla zamestnancov a dni PN, po prenose ich zmažte."
@@ -338,10 +338,10 @@ Private Sub SeedAdmin()
     Riadok "MOZNOST", "Vymazať pomocné tabuľky", "Vymaže vygenerované denné a mesačné sumáre a intervaly (DochadzkaIntervaly, DochadzkaDni, DochadzkaMesiacSumar). Surové razenia ostanú a údaje vzniknú znova pri prepočte."
     Riadok "MOZNOST", "Zámok importu", "Tlačidlo PREPNÚŤ ZÁMOK IMPORTU zapne alebo vypne uzamknutie dávkového importu. Chráni pred omylom po dokončení importu."
     Riadok "MOZNOST", "Skrývanie menu pri štarte", "Prepínač určuje, či sa pri spustení skryje pás kariet a ľavý navigačný panel s objektmi databázy. Pás kariet zobrazíte tlačidlom Menu v hlavičke konzoly (Alt+M), panel s objektmi tlačidlom Objekty (Alt+O). Zmena sa prejaví pri ďalšom spustení."
-    Riadok "MOZNOST", "Karta Active Directory", "Tlačidlo Karta Active Directory: prepína voľby automaticky (karta je vidieť len v doméne), vždy a nikdy. Zmena sa prejaví po tlačidle Znovu vytvoriť konzolu alebo pri ďalšom štarte; karta AD je vždy posledná, číslo 9."
+    Riadok "MOZNOST", "Karta Active Directory", "Tlačidlo Karta Active Directory: prepína voľby automaticky (karta je vidieť len v doméne), vždy a nikdy. Zmena sa prejaví pri ďalšom otvorení databázy; karta AD je vždy posledná, číslo 9."
     Riadok "MOZNOST", "Karta Import", "Tlačidlo Karta Import: skryje alebo zobrazí kartu 1 na prevzatie údajov zo starého systému, zo staršej databázy alebo z CSV. Predvolene je skrytá. Skrytie nezmaže žiadne údaje a nemení zámok importu ani čísla ostatných kariet."
     Riadok "MOZNOST", "Info okná", "Znovu zapnúť info okná zruší voľby Nezobrazovať. Obnoviť predvolené texty vráti texty okien; riadky, ktoré ste upravili v tabuľke PomocnikTexty (Upravene = Áno), ostanú."
-    Riadok "MOZNOST", "Znovu vytvoriť konzolu", "Zahodí uloženú podobu okna konzoly a vygeneruje ju nanovo. Použite, ak sa niektoré okno zobrazuje chybne."
+    Riadok "MOZNOST", "Znovu vytvoriť konzolu", "Zahodí uloženú podobu okna konzoly; nová vznikne pri ďalšom otvorení databázy. Použite, ak sa niektoré okno zobrazuje chybne."
     Riadok "MOZNOST", "Vývojárske nástroje", "Vývojársky a testovací režim sú určené na ladenie. Počas nich ostanú pás kariet a panel objektov Accessu pri štarte viditeľné."
     Riadok "POZOR", "Kópia databázy", "Pred anonymizáciou a čistením tabuliek si uložte kópiu súboru databázy."
 End Sub

@@ -1,5 +1,28 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.8
+**Opravy zo skúšky 2.39.7, karta 3.** Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- Po výbere zamestnanca na karte 4 už zoznamy na karte 3 neukazujú `#Deleted`; pri otvorení karty sa načítajú znova.
+- Typ „Mimo času“ a popisy pravidiel prerušení sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca.
+
+## Balík 2.39.7
+**Karta 3, zoznam na ručné posúdenie.** Typ chyby je krátky a slovensky (napríklad „Chýba návrat“ namiesto orezaného „NEUKONCENE PRERUSENIE“) a dva dlhé popisy sú kratšie, aby sa zmestili. Skrátený popis sa ukáže po prepočte mesiaca. Klient ostáva 1.2.2, vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+
+## Balík 2.39.6
+**Opravy zo skúšky 2.39.5** (tá sa nenasadila). Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Kópia databázy:** spozná sa aj kópia pod iným menom v tom istom priečinku a kópia, ktorá si ponechala čas vzniku súboru (`robocopy`). Tá istá databáza otvorená inou cestou (zdieľanie, písmeno disku), obnova a aktualizácia sa nepýtajú. Presunutá alebo premenovaná databáza sa opýta raz.
+- **Karta 3:** rada pri obede bez návratu je kratšia a hlavička Osobné číslo sa zmestí.
+- **Okno dňa a editor:** obed bez návratu, ktorý HR potvrdila, už neukazuje „chýba koniec prerušenia“.
+
+## Balík 2.39.5
+**Opravy pred nasadením (skúška 2.39.4 a kontrola príručiek).** Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Môj mesiac:** keď HR potvrdí, že sa zamestnanec z obeda nevrátil, deň už nemá „CHÝBA NÁVRAT“ ani výkričník. Platí aj pre deň s naplneným fondom, rovnako ako na karte 3.
+- **Kópia databázy:** program si pamätá, kde je databáza a kedy vznikol jej súbor (`DatabazaMiesto`, od prvého otvorenia touto verziou). Kópia na inom mieste sa pri otvorení opýta, skôr než čokoľvek zapíše mimo databázy. Po odpovedi Nie (predvolená) sa odpojí od priečinka razení, záloh a prenosu, takže pravej databáze neodoberie razenia, neuloží zálohu medzi ostré ani neprepíše Môj mesiac.
+- **Znovu vytvoriť konzolu, Karta Import, Karta Active Directory:** konzola sa vytvorí pri ďalšom otvorení databázy a program ponúkne jej zatvorenie. Prestavba pri otvorenej konzole končila prázdnou chybou.
+- **Karta 3:** rada pri zabudnutom návrate z obeda je kratšia a stĺpec širší, aby sa zmestila celá.
+- **Inštalátor:** každý priečinok s databázou má vlastné dôveryhodné umiestnenie, ďalšia inštalácia už predošlý neprepíše. Databázu po inštalácii neotvára, otvorí ju používateľ dvojklikom (samočinné otvorenie ukazovalo anglické okno o zablokovanom obsahu).
+- **Balík (ZIP)** obsahuje aj skripty pre súborový server, priečinok `server`.
+
 ## Balík 2.39.4
 **Klient 1.2.2:** pri vypínaní počítača a nedostupnom serveri na nič nečaká. Moduly HR sú rovnaké ako v 2.39.3. **V Accesse neoverené.**
 

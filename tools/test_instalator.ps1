@@ -78,6 +78,11 @@ foreach ($s in @('access/Instaluj-Dochadzku.ps1', 'access/klient/Instaluj-Klient
     }
 }
 
+# --- dôveryhodné umiestnenia ---------------------------------------------------------------------
+Over 'prvý priečinok dostane záznam Dochadzka' ((Get-NazovLokality @{ 'Location0' = 'C:\Iny\' } 'C:\a') -eq 'Dochadzka')
+Over 'ten istý priečinok použije svoj záznam' ((Get-NazovLokality @{ 'Dochadzka' = 'C:\a\'; 'Dochadzka2' = 'C:\B\' } 'c:\b') -eq 'Dochadzka2')
+Over 'iný priečinok predošlý záznam neprepíše' ((Get-NazovLokality @{ 'Dochadzka' = 'C:\a\'; 'Dochadzka2' = 'C:\b\' } 'C:\c') -eq 'Dochadzka3')
+
 # --- celý priebeh aktualizácie HR ---------------------------------------------------------------
 . (Join-Path $repo 'access/Instaluj-Dochadzku.ps1')
 function Test-JeWindows { $true }

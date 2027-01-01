@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Konsolidacia"
-'@Verzia 2.5.2
+'@Verzia 2.5.4
 Option Compare Database
 Option Explicit
 
@@ -127,7 +127,7 @@ Public Sub BuildUI(ByVal strFrmName As String, ByVal strPageName As String)
     ctl.Name = "lstAoAnomalie"
     ctl.ColumnCount = 4
     ctl.ColumnHeads = True
-    ctl.ColumnWidths = "1100;1100;2400;4900"
+    ctl.ColumnWidths = "1200;1000;1900;5400"
 
     Exit Sub
 ChybaHandler:

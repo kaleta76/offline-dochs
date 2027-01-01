@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_Tab_Export"
-'@Verzia 2.16.1
+'@Verzia 2.16.2
 Option Compare Database
 Option Explicit
 
@@ -429,6 +429,9 @@ Public Function SpustiPrijemKlientovUI() As Boolean
     odp = MsgBox("Ako spustiť príjem?" & vbCrLf & vbCrLf & "Áno = naozaj (zapíše razenia do fronty, spracuje ich a presunie súbory)" & vbCrLf & _
                  "Nie = nanečisto (iba skontroluje súbory a ukáže, ako sa razenia previedu)", vbQuestion + vbYesNoCancel, "Príjem razení z klientov")
     If odp = vbCancel Then Exit Function
+    If odp = vbYes Then
+        If Not mod_22_KlientRazenia.OverMiestoDatabazy() Then Exit Function
+    End If
     strRep = mod_22_KlientRazenia.PrijmiKlientskeRazenia(odp = vbNo)
     strSub = CurrentProject.Path & "\klient_prijem_report.txt"
     Call mod_00_Common.UlozUTF8Sustor(strSub, strRep)

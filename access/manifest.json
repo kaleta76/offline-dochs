@@ -1,6 +1,6 @@
 {
-  "balik": "2.39.1",
-  "vytvorene": "2027-01-01 08:55:36",
+  "balik": "2.39.2",
+  "vytvorene": "2027-01-01 09:51:12",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -69,9 +69,9 @@
     },
     "mod_09_AutoOprava": {
       "subor": "moduly/mod_09_AutoOprava.bas",
-      "verzia": "1.8.1",
-      "sha256": "28e35bde7a4013e3b0217d3c298701badd160a76b73c87334abf3bac8559c572",
-      "obsah_sha256": "b31494ff03efdbf1347339bfa62fd6718fc72fac950df94372748bceaa949d4f"
+      "verzia": "1.8.2",
+      "sha256": "98a69cb3e224dd5d76c326762ac3a83b24c2e13a170500e38c617d79337ba9d3",
+      "obsah_sha256": "a8af3ec713bf374bfecef0a40f7b00f7e159a47efbcee7ed06bb1e9b91c9843d"
     },
     "mod_10_Konfiguracia": {
       "subor": "moduly/mod_10_Konfiguracia.bas",
@@ -135,9 +135,9 @@
     },
     "mod_20_KonfiguraciaExport": {
       "subor": "moduly/mod_20_KonfiguraciaExport.bas",
-      "verzia": "1.4.3",
-      "sha256": "edb6d3accd74ece7bd9d53f5b819057df5e3fcfce012c34fa7462e690c6c678c",
-      "obsah_sha256": "172f3c8ef2419b36f0a12177f28cebe26db560b29b3dfa15fe79b6b802c882a9"
+      "verzia": "1.4.4",
+      "sha256": "73182ee0dd666b35a88dfaf316eae1d101f49346f7ee8639b11d57da4fb9f826",
+      "obsah_sha256": "63af925b4ebf6e9e2eb7dbd1fc0cfa09303e1af26744cb698e49820f84b7f9ff"
     },
     "mod_21_RezimyVypoctu": {
       "subor": "moduly/mod_21_RezimyVypoctu.bas",
@@ -207,15 +207,15 @@
     },
     "mod_32_CislaAplikacie": {
       "subor": "moduly/mod_32_CislaAplikacie.bas",
-      "verzia": "1.0.0",
-      "sha256": "27e57883c4e1cde00c4d77c6cb0df766f6f52e210513330d0ef047a860527746",
-      "obsah_sha256": "eeb67bf7c930de12a04f2f55ccc4ef9e1beb4aeb4318c585b552d8f40c72481e"
+      "verzia": "1.0.1",
+      "sha256": "6c0683ea1192558db0832481d316e380b0eeff010e31259ab07bd474076f683e",
+      "obsah_sha256": "76f586379b5a3d6ffd5e1623d740b1e4f87ee296ef4b564ecd69685123b229d3"
     },
     "mod_UI_CislaAplikacie": {
       "subor": "moduly/mod_UI_CislaAplikacie.bas",
-      "verzia": "1.0.0",
-      "sha256": "5b937d42f2be243522853756b32de235ae44f7e80eacbabed7b8bf81eea7bb7b",
-      "obsah_sha256": "1597da9bbe51c0ce7f5d0edbd925d00c4376becb6fd2afc228e78222c1ebc301"
+      "verzia": "1.0.1",
+      "sha256": "bef83a63bf3b1263c4ea81523a455e8d497ee95334d47a2bd8f2283c5106cb79",
+      "obsah_sha256": "8d8b4fb6f8f907b4ee2be086e151b685de8183de8817612791a1cf4162fb8ec8"
     },
     "mod_UI_Core": {
       "subor": "moduly/mod_UI_Core.bas",

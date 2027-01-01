@@ -1,5 +1,12 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.2
+**Drobnosti zo skúšky 2.39.1.**
+- **Zabudnutý návrat z obeda:** text chyby hovorí aj to, čo urobiť, keď sa zamestnanec naozaj nevrátil (označiť Odchod a stlačiť Opraviť označené, čas sa nezmení a deň je vybavený).
+- **Prepnutie opráv na „všetko automaticky“** upozorní na staršie návrhy, ktoré stále čakajú na schválenie.
+- **Čísla pre aplikáciu:** do počtu ľudí bez čísla sa nerátajú vyradení; nesprávne číslo sa odmietne skôr, než sa Access spýta na zmenu.
+- Vypočítané časy ani uzavreté mesiace sa nemenia. Klient 1.2.1. **V Accesse neoverené.**
+
 ## Balík 2.39.1
 **Opravy zo skúšky 2.39.0.**
 - **Odchod stlačený namiesto návratu z obeda:** deň bez naplneného fondu, v ktorom obed končí až odchodom, je chyba na karte 3, pred uzávierkou aj v Môj mesiac. Čas program nemení, návrat doplní HR. V plnom dni alebo v dni, ktorý HR už upravila, sa nehlási.

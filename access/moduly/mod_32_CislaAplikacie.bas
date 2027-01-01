@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_32_CislaAplikacie"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -104,20 +104,31 @@ Private Sub UvolniCakajuce(ByRef db As DAO.Database, ByVal strCislo As String, B
                mod_00_Common.SqlText(NEZNAME & strCislo) & ";", dbFailOnError
 End Sub
 
+' Dá sa číslo zamestnancovi zapísať? "" = áno, inak dôvod. Nič nezapisuje.
+Public Function OverCislo(ByVal strOC As String, ByVal strCislo As String) As String
+    Dim dic As Object, strKl As String
+    On Error GoTo Chyba
+    OverCislo = ChybaCisla(Trim$(strCislo))
+    If Len(OverCislo) > 0 Then Exit Function
+    Set dic = Obsadene(CurrentDb)
+    strKl = HoleCislo(Trim$(strCislo))
+    If dic.Exists(strKl) Then
+        If CStr(dic(strKl)) <> Trim$(strOC) Then OverCislo = "Číslo " & Trim$(strCislo) & " už patrí inému zamestnancovi, buď ako osobné číslo, alebo ako číslo pre aplikáciu."
+    End If
+    Exit Function
+Chyba:
+    OverCislo = "Číslo sa nepodarilo overiť: " & Err.Description
+End Function
+
 Public Function UlozCislo(ByVal strOC As String, ByVal strCislo As String) As String
-    Dim db As DAO.Database, dic As Object, strKl As String
+    Dim db As DAO.Database
     On Error GoTo Chyba
     strOC = Trim$(strOC)
     strCislo = Trim$(strCislo)
-    UlozCislo = ChybaCisla(strCislo)
-    If Len(UlozCislo) > 0 Then Exit Function
     Set db = CurrentDb
     Call mod_19_TerminalImport.ZabezpecTabulky(db)
-    Set dic = Obsadene(db)
-    strKl = HoleCislo(strCislo)
-    If dic.Exists(strKl) Then
-        If CStr(dic(strKl)) <> strOC Then UlozCislo = "Číslo " & strCislo & " už patrí inému zamestnancovi, buď ako osobné číslo, alebo ako číslo pre aplikáciu.": Exit Function
-    End If
+    UlozCislo = OverCislo(strOC, strCislo)
+    If Len(UlozCislo) > 0 Then Exit Function
     db.Execute "DELETE FROM TerminalMapaOsob WHERE OsobneCislo = " & mod_00_Common.SqlText(strOC) & " OR SapCislo = " & mod_00_Common.SqlText(strCislo) & ";", dbFailOnError
     db.Execute "INSERT INTO TerminalMapaOsob (SapCislo, OsobneCislo) VALUES (" & mod_00_Common.SqlText(strCislo) & ", " & mod_00_Common.SqlText(strOC) & ");", dbFailOnError
     Call UvolniCakajuce(db, strCislo, strOC)

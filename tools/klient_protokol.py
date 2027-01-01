@@ -382,7 +382,7 @@ def otazka_pred_razenim(razenia, kod, smer, utc_teraz, kod_nadcasu=""):
 
     NAVRAT: tlačidlo prerušenia, v ktorom zamestnanec práve je (nie nadčas); na Áno sa zapíše návrat WORK/IN, na Nie nič.
     OPAKOVANE: rovnaký kód a smer ako posledné razenie a menej než 120 s od neho. BEZ_PRICHODU: odchod (WORK/OUT) a v dnešných
-    razeniach nie je žiadny príchod (smer IN). Inak "".
+    razeniach nie je žiadny príchod (smer IN), okrem odchodu z nadčasu (`kod_nadcasu`). Inak "".
     """
     platne = _razenia_dna(razenia)
     p = _posledne(platne)
@@ -391,6 +391,8 @@ def otazka_pred_razenim(razenia, kod, smer, utc_teraz, kod_nadcasu=""):
             return "NAVRAT"
         if abs(int((_cas(utc_teraz, "utc") - _cas(p[0], "utc")).total_seconds())) < 120:
             return "OPAKOVANE"
+    if p is not None and kod_nadcasu and p[2] == kod_nadcasu and p[3] == "OUT":
+        return ""
     if kod == "WORK" and smer == "OUT" and not any(r[3] == "IN" for r in platne):
         return "BEZ_PRICHODU"
     return ""

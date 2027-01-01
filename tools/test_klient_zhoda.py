@@ -340,6 +340,14 @@ class StavDna(unittest.TestCase):
             with self.subTest(vektor=meno):
                 self.assertEqual(kp.otazka_pred_razenim(_razenia(razenia), kod, smer, utc_teraz), ocakavana)
 
+    def test_odchod_z_nadcasu_bez_prichodu(self):
+        """Kto prišiel len na nadčas, pri odchode sa na príchod nepýta; po inom prerušení áno."""
+        for kod, ocakavana in (("PRER3", ""), ("DOCTOR", "BEZ_PRICHODU")):
+            r = [("2026-11-07T07:00:00", "2026-11-07T08:00:00", kod, "OUT")]
+            self.assertEqual(kp.otazka_pred_razenim(r, "WORK", "OUT", "2026-11-07T11:00:00", "PRER3"), ocakavana)
+            self.assertIn("2026-11-07T07:00:00;2026-11-07T08:00:00;%s;OUT" % kod, self.samotest)
+        self.assertIn("StrComp(strKodP, strKodNadcasu, vbBinaryCompare) = 0", self.razenie)
+
     def test_navrat_namiesto_druheho_prerusenia(self):
         """Obed stlačený aj po návrate (zvyk zo starého systému): klient sa opýta a zapíše návrat, druhý začiatok obeda nikdy."""
         r = [("2026-11-03T06:00:00", "2026-11-03T07:00:00", "WORK", "IN"), ("2026-11-03T10:30:00", "2026-11-03T11:30:00", "LUNCH", "OUT")]

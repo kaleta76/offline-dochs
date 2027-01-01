@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_17_FondyPravidla"
-'@Verzia 1.2.0
+'@Verzia 1.2.1
 Option Compare Database
 Option Explicit
 
@@ -881,3 +881,25 @@ Chyba:
     Call mod_00_Common.ZapisLog("mod_17_FondyPravidla.DoplnPredvolenyFondASablonu", "ERROR", Err.Description, strSprava)
     DoplnPredvolenyFondASablonu = -1
 End Function
+
+'-------------------------------------------------------------------------------
+' Nová databáza bez importu zo starého systému: pred prvým zamestnancom sa predvolený fond, šablóna a kalendár doplnia samy, aby
+' sa na tlačidlo na karte 5 nedalo zabudnúť. Nespraví nič, ak už existuje fond, šablóna, kalendár, razenie alebo uzavretý mesiac.
+' Chyba nezastaví pridanie zamestnanca, výpočet má rovnaké zabudované hodnoty.
+'-------------------------------------------------------------------------------
+Public Sub DoplnPredvoleneVNovejDatabaze()
+    On Error GoTo Chyba
+    Dim v As Variant, s As String
+    For Each v In Array("PracovneFondy", "ParametrePreruseni", "Kalendare")
+        If Not mod_00_Common.TabulkaExistuje(CStr(v)) Then Exit Sub
+        If Nz(DCount("*", CStr(v)), 0) > 0 Then Exit Sub
+    Next v
+    If mod_00_Common.TabulkaExistuje("DochadzkaImport") Then
+        If Nz(DCount("*", "DochadzkaImport"), 0) > 0 Then Exit Sub
+    End If
+    If mod_18_Uzavierka.ExistujeUzavrety() Then Exit Sub
+    Call DoplnPredvolenyFondASablonu(s)
+    Exit Sub
+Chyba:
+    Call mod_00_Common.ZapisLog("mod_17_FondyPravidla.DoplnPredvoleneVNovejDatabaze", "ERROR", Err.Description)
+End Sub

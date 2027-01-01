@@ -1,6 +1,6 @@
 {
-  "balik": "2.39.2",
-  "vytvorene": "2027-01-01 09:51:12",
+  "balik": "2.39.3",
+  "vytvorene": "2027-01-01 11:43:29",
   "poznamka": "Verzie modulov: pri každej zmene obsahu modulu zvýšte '@Verzia (tools/zostav_balik.py to vynúti).",
   "zrusene": [
     "modExportLovableConfig",
@@ -39,9 +39,9 @@
     },
     "mod_03_ADSync": {
       "subor": "moduly/mod_03_ADSync.bas",
-      "verzia": "2.6.1",
-      "sha256": "a8fae07e0b781c49766dc5874b272eaf432a90a79ad6866cafd84fc13a60c91e",
-      "obsah_sha256": "810d3c1db6ef0a08c43f409388582db0125ca810b76e4236cb87a185cf014ac3"
+      "verzia": "2.6.2",
+      "sha256": "6f296df7573a27cc2a21f3c4e60603fa1e4232f07c96a185202ff4fc9930f32d",
+      "obsah_sha256": "a40303629dd5980f7d7aaa4c37fbb296d043df968422dcbc39e30c382985e46e"
     },
     "mod_04_DataConsolidation": {
       "subor": "moduly/mod_04_DataConsolidation.bas",
@@ -117,9 +117,9 @@
     },
     "mod_17_FondyPravidla": {
       "subor": "moduly/mod_17_FondyPravidla.bas",
-      "verzia": "1.2.0",
-      "sha256": "43107effe7cc8535deaaced71e8661f0cdb15837e7901bfdc250e8c33487c4da",
-      "obsah_sha256": "53e7736cb4e5ee1f5215272d29ddf720c3a29a57051ff0f049d5dc394634f7b3"
+      "verzia": "1.2.1",
+      "sha256": "8b21a367a9d5ef0e5e81c6507ea31be4e13a8685400868c8cd8f8e773fd2b466",
+      "obsah_sha256": "440e065d6352a6346f32fe48a31646a76a46c8d792558a2f5b48488c6f2da505"
     },
     "mod_18_Uzavierka": {
       "subor": "moduly/mod_18_Uzavierka.bas",
@@ -327,9 +327,9 @@
     },
     "mod_UI_ZamKarta": {
       "subor": "moduly/mod_UI_ZamKarta.bas",
-      "verzia": "1.2.1",
-      "sha256": "a881abb790f78095ff0cb66764958a2adadb8b03d18dc8d4b2094a42a9f417fa",
-      "obsah_sha256": "1d4d2e8c29c0940981b3d1304cc4dceef810e96aa1940a4aafa879fc26dec339"
+      "verzia": "1.2.2",
+      "sha256": "531dd7d2643b7d3b1d79b2d2451f6a955aeca0173f8b395ce49c9f3fb3820828",
+      "obsah_sha256": "be10e2c877ad924e535a6602c2a65bbfb85c81a5708366438db2fd71a5798ab0"
     }
   }
 }

@@ -1,5 +1,11 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.3
+**Nová databáza bez importu si pripraví predvolený fond sama.**
+- Pred prvým zamestnancom (karta Nový zamestnanec alebo načítanie z domény) vznikne predvolený pracovný fond 7:30, šablóna pravidiel a kalendár. Doteraz sa na to muselo použiť tlačidlo INICIALIZOVAŤ PREDVOLENÚ KONFIGURÁCIU na karte 5, a kto naň zabudol a doplnil ho až po uzávierke, videl pri uzavretých mesiacoch hlásenie o zmenených parametroch.
+- V databáze, ktorá už má fond, šablónu, kalendár, razenia alebo uzavretý mesiac, sa nič nemení. Vypočítané časy sa nemenia.
+- Obsahuje aj zmeny 2.39.2. **V Accesse neoverené.**
+
 ## Balík 2.39.2
 **Drobnosti zo skúšky 2.39.1.**
 - **Zabudnutý návrat z obeda:** text chyby hovorí aj to, čo urobiť, keď sa zamestnanec naozaj nevrátil (označiť Odchod a stlačiť Opraviť označené, čas sa nezmení a deň je vybavený).

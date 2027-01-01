@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_03_ADSync"
-'@Verzia 2.6.1
+'@Verzia 2.6.2
 Option Compare Database
 Option Explicit
 
@@ -327,6 +327,7 @@ Public Function SynchronizujZAD(Optional ByVal bPridatNovych As Boolean = False,
         Call PostavStrom(strTopDN, dicDN, dicStrom)
     End If
 
+    If bPridatNovych Then Call mod_17_FondyPravidla.DoplnPredvoleneVNovejDatabaze
     Set dicVTabulke = CreateObject("Scripting.Dictionary")
     Set rs = db.OpenRecordset("SELECT * FROM Zamestnanci;", dbOpenDynaset)
     Do While Not rs.EOF

@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.3
+'@Verzia 1.8.4
 Option Compare Database
 Option Explicit
 
@@ -461,7 +461,7 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
         Case "OPAKOVANE_PRERUSENIE"
             s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
         Case "ODCHOD_Z_OBEDU"
-            s = "Obed bez návratu: doplňte návrat alebo na Odchode stlačte Opraviť označené"
+            s = "Obed bez návratu: doplňte ho, alebo Opraviť označené"
         Case "PRERUSENIE_PRED_NADCASOM"
             s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
         Case "DEN_BEZ_RAZENIA"

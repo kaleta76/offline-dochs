@@ -1,5 +1,11 @@
 # Dochádzka – zmeny
 
+## Balík 2.39.6
+**Opravy zo skúšky 2.39.5** (tá sa nenasadila). Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
+- **Kópia databázy:** spozná sa aj kópia pod iným menom v tom istom priečinku a kópia, ktorá si ponechala čas vzniku súboru (`robocopy`). Tá istá databáza otvorená inou cestou (zdieľanie, písmeno disku), obnova a aktualizácia sa nepýtajú. Presunutá alebo premenovaná databáza sa opýta raz.
+- **Karta 3:** rada pri obede bez návratu je kratšia a hlavička Osobné číslo sa zmestí.
+- **Okno dňa a editor:** obed bez návratu, ktorý HR potvrdila, už neukazuje „chýba koniec prerušenia“.
+
 ## Balík 2.39.5
 **Opravy pred nasadením (skúška 2.39.4 a kontrola príručiek).** Klient ostáva 1.2.2. Vypočítané časy ani uzavreté mesiace sa nemenia. **V Accesse neoverené.**
 - **Môj mesiac:** keď HR potvrdí, že sa zamestnanec z obeda nevrátil, deň už nemá „CHÝBA NÁVRAT“ ani výkričník. Platí aj pre deň s naplneným fondom, rovnako ako na karte 3.

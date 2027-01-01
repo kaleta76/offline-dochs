@@ -22,9 +22,9 @@ b = MalUzByt(CasZNastavenia(cas), CasZNastavenia(posledny), lTol)
 TMal = 0
 If b Then TMal = 1
 End Function
-Public Function TMiesto(a As String, b As String, c As String) As Long
+Public Function TMiesto(a As String, b As String, c As String, d As String, e As String) As Long
 TMiesto = 0
-If JeInaDatabaza(a, b, c) Then TMiesto = 1
+If JeInaDatabaza(a, b, c, d, e) Then TMiesto = 1
 End Function
 Public Function TMes(n As String) As String
 Dim p As String, l As Long
@@ -98,17 +98,23 @@ class KontrolyPrijmu(unittest.TestCase):
         self.assertEqual(self.volaj("TMal", "2026-12-28 07:00:00", "", 10), 0)  # prvý príjem po aktualizácii
 
     def test_kopia_databazy(self):
-        t = "2027-01-04 07:00:05"
-        z = "PC1 D:\\hr|" + t
-        for a, b, c, ina in (("", "PC1 D:\\hr", t, 0),                               # prvé otvorenie touto verziou
-                             (z, "pc1 d:\\HR", "2027-02-01 08:00:00", 0),            # obnova alebo zhutnenie na mieste
-                             (z, "PC1 D:\\skuska", "2027-02-01 08:00:00", 1),        # kópia
-                             (z, "PC2 D:\\hr", "2027-02-01 08:00:00", 1),            # kópia v inom počítači
-                             (z, "\\\\PC1\\hr", t, 0),                                 # ten istý súbor inou cestou
-                             (z, "\\\\PC1\\hr", "2027-01-04 08:00:05", 0),             # letný čas
-                             (z, "PC1 D:\\skuska", "2027-01-04 07:10:05", 1),
-                             (z, "PC1 D:\\skuska", "", 1)):
-            self.assertEqual(self.volaj("TMiesto", a, b, c), ina, (a, b, c))
+        t, t2 = "2027-01-04 07:00:05", "2027-02-01 08:00:00"
+        z = "PC1 D:\\hr\\d.accdb|" + t + "|111"
+        for zapis, miesto, vznik, disk, stary, ina in (
+                ("", "PC1 D:\\hr\\d.accdb", t, "111", "", 0),                  # prvé otvorenie touto verziou
+                ("PC1 D:\\hr|" + t, "PC1 D:\\x\\d.accdb", t2, "111", "", 0),    # zápis z 2.39.5 bez mena súboru
+                (z, "pc1 d:\\HR\\D.accdb", t2, "222", "", 0),                  # obnova alebo zhutnenie na mieste
+                (z, "PC1 D:\\hr\\d - kópia.accdb", t, "111", "TU", 1),         # iné meno v tom istom priečinku
+                (z, "PC1 D:\\skuska\\d.accdb", t2, "111", "INDE", 1),
+                (z, "PC1 D:\\skuska\\d.accdb", t, "111", "INDE", 1),           # robocopy, čas vzniku ostal
+                (z, "\\\\PC1\\hr\\d.accdb", t, "111", "TU", 0),                # ten istý priečinok inou cestou
+                (z, "\\\\PC1\\hr\\d - kópia.accdb", t, "111", "TU", 1),
+                (z, "\\\\PC1\\hr\\d.accdb", t, "111", "", 0),                  # z iného počítača
+                (z, "\\\\PC1\\hr\\d.accdb", "2027-01-04 08:00:05", "111", "", 0),   # letný čas
+                (z, "PC2 D:\\hr\\d.accdb", t, "222", "", 1),                   # robocopy do iného počítača
+                (z, "PC2 D:\\hr\\d.accdb", t2, "", "", 1),
+                (z, "PC2 D:\\hr\\d.accdb", "", "", "", 1)):
+            self.assertEqual(self.volaj("TMiesto", zapis, miesto, vznik, disk, stary), ina, (zapis, miesto, vznik, disk, stary))
 
     def test_mesiac_z_nazvu(self):
         for nazov, ma in (

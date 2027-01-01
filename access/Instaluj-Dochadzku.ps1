@@ -886,6 +886,12 @@ function Invoke-Instalacia {
         }
         try { [void](Invoke-AccessRun $acc 'NastavVerziuBalika' @([string]$manifest.balik)) } catch { Write-Log ('Verziu balíka sa nepodarilo zapísať: {0}' -f $_.Exception.Message) }
 
+        # Databáza pod novým menom z doterajšej pravej databázy: nie je to kópia, nemá sa na to pýtať
+        $zPovodnej = if ($plan.Kopia) { [string]$plan.Kopia } else { [string]$ZdrojovaDatabaza }
+        if ($zPovodnej) {
+            try { [void](Invoke-AccessRun $acc 'PrevezmiMiestoPoAktualizacii' @([System.IO.Path]::GetFullPath($zPovodnej))) } catch { Write-Log ('Miesto databázy sa nepodarilo zapísať: {0}' -f $_.Exception.Message) }
+        }
+
         # 10) AutoExec ----------------------------------------------------------------------
         if (New-AutoExecMakro $acc) { Write-Log 'Makro AutoExec vytvorené (volá AutoExecStart).' 'OK' }
         else {

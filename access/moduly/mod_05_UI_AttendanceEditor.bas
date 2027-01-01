@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_05_UI_AttendanceEditor"
-'@Verzia 2.11.1
+'@Verzia 2.11.2
 Option Compare Database
 Option Explicit
 
@@ -50,6 +50,7 @@ Private Const KLUC_VERZIA_DIALOGU As String = "EditorDlgVerzia"
 Private Const CISLO_NV As Long = 14
 
 Private mEdPrer As Long                 ' číslo otvoreného prerušenia pri kontrole párovania dňa
+Private mEdObed As Boolean               ' posledné razenie je Odchod počas obeda bez návratu
 Private mEdUkon As Long                 ' prerušenie ukončené odchodom (číslo * 2000 + minúta); jeho koniec v tej istej minúte nie je chyba
 Private mEdCaka As Long                 ' minúta + 1 nadčasu, ktorý začal počas iného prerušenia; o upozornení rozhodne ďalšie razenie (0 = nič)
 Private mUpraveneDni As Object
@@ -495,7 +496,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
     Do While Not rs.EOF
         d = Day(rs!Datum)
         If d <> iPrev Then
-            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
+            If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), Ed_JeDenRucneUpraveny(strOC, DateSerial(iRok, iMes, iPrev)), aVar(iPrev))
             bWork = False
             bPrer = False
             bVrat = False
@@ -512,7 +513,7 @@ Private Sub Ed_ObnovPohlad(ByVal frm As Form, ByVal lVybranyDen As Long)
         End If
         rs.MoveNext
     Loop
-    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), aVar(iPrev))
+    If iPrev > 0 Then Call Ed_KonciDen(bWork, bPrer, Ed_JeCelodenny(bPrer, aPlat(iPrev), aOdpr(iPrev)), Ed_JeDenRucneUpraveny(strOC, DateSerial(iRok, iMes, iPrev)), aVar(iPrev))
     rs.Close
 
     ' --- 3. Intervaly: NV po dnoch a rozpis preruseni za mesiac ---
@@ -630,6 +631,7 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
     ' príchod v minúte nadčasu ukončil predošlé prerušenie, je to v poriadku (rovnako mod_08 SpracujDen, mod_19 SparujRazenia)
     If mEdCaka > 0 And Not (lCis = 1 And sSmer = "Z" And lCas = mEdCaka - 1) Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
     mEdCaka = 0
+    mEdObed = False
     If lCis = 0 Or (sSmer <> "Z" And sSmer <> "K") Then
         Call Ed_Varuj(strVar, "razenie s neznámym kódom")
     ElseIf lCis = 1 Then
@@ -647,6 +649,8 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
                 ' odchod prerušenie ukončí (mod_08 SpracujDen); pri obede ostáva upozornenie, že chýba návrat
                 bPrer = False: bVrat = False
                 mEdUkon = mEdPrer * 2000 + lCas
+            Else
+                mEdObed = True
             End If
         End If
     Else
@@ -673,7 +677,10 @@ Private Sub Ed_KrokStavu(ByVal lCis As Long, ByVal sSmer As String, ByVal lCas A
     End If
 End Sub
 
-Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByRef strVar As String)
+Private Sub Ed_KonciDen(ByVal bWork As Boolean, ByVal bPrer As Boolean, ByVal bCelodenny As Boolean, ByVal bUpraveny As Boolean, ByRef strVar As String)
+    ' obed ukončený odchodom, ktorý HR potvrdila (upravený deň), už nie je chyba (rovnako karta 3 a Môj mesiac)
+    If mEdObed And bUpraveny Then bPrer = False
+    mEdObed = False
     If mEdCaka > 0 Then Call Ed_Varuj(strVar, "prerušenie začaté dvakrát")
     mEdCaka = 0
     mEdUkon = 0
@@ -811,7 +818,7 @@ Private Sub Ed_DenNaplnZoznam(ByVal frm As Form, ByVal strOC As String, ByVal dD
     Loop
     rs.Close
     bCely = Ed_JeCelodenny(bPrer, lPlat, Ed_OdpracovaneDna(db, strOC, dDen))
-    Call Ed_KonciDen(bWork, bPrer, bCely, strVar)
+    Call Ed_KonciDen(bWork, bPrer, bCely, Ed_JeDenRucneUpraveny(strOC, dDen), strVar)
 
     frm!lstRazenia.RowSource = strRow
     If lSel > 0 Then

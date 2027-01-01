@@ -131,14 +131,20 @@ Public Function PrikazR() As String
 PrikazR = RiadokPrikazu("9000001", DateSerial(2026, 12, 1))
 End Function
 Public Function EdDen(s As String, lOdpr As Long) As String
+EdDen = EdDenX(s, lOdpr, False)
+End Function
+Public Function EdDenHR(s As String, lOdpr As Long) As String
+EdDenHR = EdDenX(s, lOdpr, True)
+End Function
+Private Function EdDenX(s As String, lOdpr As Long, bHR As Boolean) As String
 Dim a, b, i As Long, w As Boolean, p As Boolean, v As Boolean, t As String
 a = Split(s, ",")
 For i = 0 To UBound(a)
 b = Split(a(i), ":")
 Ed_KrokStavu CLng(b(1)), CStr(b(2)), CLng(b(0)), w, p, v, t
 Next i
-Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), t
-EdDen = t
+Ed_KonciDen w, p, Ed_JeCelodenny(p, UBound(a) + 1, lOdpr), bHR, t
+EdDenX = t
 End Function
 """
 
@@ -152,7 +158,7 @@ def zdroj():
     m5 = tn.modul("mod_05_UI_AttendanceEditor")
     # LibreOffice nepozná „nn“ (minúty v Accesse)
     dopln += "".join(tn.cast(m27, "Function", n) for n in ("CasText", "RiadokRazenia", "RiadokPrikazu")).replace(r"hh\:nn", r"hh\:mm") + tn.cast(tn.modul("mod_19_TerminalImport"), "Function", "JeTvarKodu")
-    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\nDim mEdUkon As Long\n", 1)
+    s = s.replace("Dim mNadcasPrikaz As Boolean\n", "Dim mNadcasPrikaz As Boolean\nDim mEdPrer As Long\nDim mEdCaka As Long\nDim mEdUkon As Long\nDim mEdObed As Boolean\n", 1)
     dopln += "".join(tn.cast(m5, "Sub", n) for n in ("Ed_KrokStavu", "Ed_KonciDen", "Ed_Varuj")) + tn.cast(m5, "Function", "Ed_JeCelodenny")
     dopln = re.sub(r"\bCISLO_NADCAS\b", "3", dopln)
     dopln = re.sub(r"\bmod_\d\d_\w+\.", "", dopln)
@@ -309,6 +315,9 @@ class Nepritomnosti(unittest.TestCase):
         self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,900:18:K", 450), "")
         self.assertEqual(self.volaj("EdDen", "420:1:Z,780:18:Z,900:1:K,905:18:K", 450), "koniec prerušenia bez začiatku")
         self.assertEqual(self.volaj("EdDen", "420:1:Z,690:7:Z,858:1:K", 270), "chýba koniec prerušenia")  # Odchod namiesto návratu z obeda
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z,858:1:K", 270), "")                         # HR ho potvrdila
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z", 270), "chýba koniec prerušenia")          # bez odchodu je to chyba aj po HR
+        self.assertEqual(self.volaj("EdDenHR", "420:1:Z,690:7:Z,858:1:K,900:1:Z", 270), self.volaj("EdDen", "420:1:Z,690:7:Z,858:1:K,900:1:Z", 270))
 
     def test_editor_stale_upozorni(self):
         chyba = "chýba koniec prerušenia"

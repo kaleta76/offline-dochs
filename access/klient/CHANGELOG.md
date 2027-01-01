@@ -1,5 +1,11 @@
 # Zmeny klienta na razenie (DochadzkaKlient.accdb)
 
+## Balík 1.2.1
+
+- **Odchod z nadčasu** (`kl_05_Razenie`): kto prišiel len na nadčas (napríklad v sobotu), nedostane pri odchode otázku, že nemá zapísaný príchod. Otázka po inom prerušení bez príchodu ostáva.
+- Súbor razenia, konfigurácia ani Môj mesiac sa nemenia.
+- **Neoverené v Accesse.**
+
 ## Balík 1.2.0
 
 - **Môj mesiac** (`kl_09_Mesiac`): text po otvorení nie je označený, dlhý deň pokračuje odsadene pod stĺpcom Priebeh dňa. Pri skončenom mesiaci už nepíše „do konca mesiaca zostáva“, ale koľko chýba. Ukáže aj nadčas použitý na chýbajúci fond (od HR 2.38.0).

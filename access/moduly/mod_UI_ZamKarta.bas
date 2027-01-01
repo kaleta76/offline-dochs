@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_ZamKarta"
-'@Verzia 1.2.1
+'@Verzia 1.2.2
 Option Compare Database
 Option Explicit
 
@@ -133,6 +133,7 @@ End Function
 Public Function OtvorKartuZamestnanca(ByVal strOC As String, ByVal bNovy As Boolean) As Boolean
     On Error GoTo Chyba
     Dim frm As Form
+    If bNovy Then Call mod_17_FondyPravidla.DoplnPredvoleneVNovejDatabaze
     If Not KartaAktualna() Then Call VytvorKartu
     If mod_00_Common.FormIsOpen(FRM_KARTA) Then DoCmd.Close acForm, FRM_KARTA, acSaveNo
     Call mod_UI_Spolocne.TVSet("ZK_Novy", IIf(bNovy, 1, 0))

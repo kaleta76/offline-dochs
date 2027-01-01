@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_09_AutoOprava"
-'@Verzia 1.8.1
+'@Verzia 1.8.2
 Option Compare Database
 Option Explicit
 
@@ -461,7 +461,7 @@ Private Function PopisAnomalie(ByRef a As TAnomalia, ByRef strZavaznost As Strin
         Case "OPAKOVANE_PRERUSENIE"
             s = "Prerušenie " & a.Cislo & " začaté dvakrát bez návratu - druhé razenie bolo možno návratom do práce, opravte ho v editore"
         Case "ODCHOD_Z_OBEDU"
-            s = "Odchod bez návratu z obeda a deň nemá naplnený fond - ak sa zamestnanec vrátil, v editore doplňte návrat"
+            s = "Odchod bez návratu z obeda a deň nemá naplnený fond - v editore doplňte návrat; ak sa nevrátil, označte Odchod a stlačte Opraviť označené"
         Case "PRERUSENIE_PRED_NADCASOM"
             s = "Prerušenie " & a.Cislo & " trvalo až do nadčasu a deň je nad fondom - v editore skontrolujte jeho koniec"
         Case "DEN_BEZ_RAZENIA"
@@ -933,9 +933,15 @@ End Function
 
 Public Function AO_ZmenRezim() As Boolean
     On Error Resume Next
-    Dim frm As Form
+    Dim frm As Form, iRok As Integer, iMes As Integer, n As Long
     Set frm = Forms!frmHlavnaKonzola
     Call NastavRezim(CLng(Val(Nz(frm!cboAoRezim.Value, 1))))
+    ' režim platí pre nové návrhy, staršie ostávajú na rozhodnutie HR
+    If CLng(Val(Nz(frm!cboAoRezim.Value, 1))) = 2 Then
+        If AO_Obdobie(iRok, iMes) Then n = PocetNavrhov(iRok, iMes, "NAVRH")
+        If n > 0 Then MsgBox "Nové opravy sa odteraz uplatnia samy. Návrhy z obdobia " & iMes & "/" & iRok & ", ktoré už čakajú na schválenie (" & n & "), sa samy neschvália. " & _
+            "Prezrite ich a stlačte Schváliť všetky, aj v iných otvorených mesiacoch.", vbInformation, "Kontrola dochádzky"
+    End If
     AO_ZmenRezim = True
 End Function
 

@@ -1,5 +1,5 @@
 Attribute VB_Name = "kl_08_Samotest"
-'@Verzia 1.1.0
+'@Verzia 1.1.1
 Option Compare Database
 Option Explicit
 
@@ -274,6 +274,8 @@ Private Sub TestStavuDna()
     Call OverOtazku("iné prerušenie počas prerušenia", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN|2026-11-03T10:30:00;2026-11-03T11:30:00;LUNCH;OUT", "DOCTOR", "OUT", "2026-11-03T11:00:00", "")
     Call OverOtazku("to isté prerušenie po návrate", "2026-11-03T08:00:00;2026-11-03T09:00:00;DOCTOR;OUT|2026-11-03T09:00:00;2026-11-03T10:00:00;WORK;IN", "DOCTOR", "OUT", "2026-11-03T12:00:00", "")
     Call Zaznam(kl_05_Razenie.OtazkaPredRazenim("2026-11-03T16:00:00;2026-11-03T17:00:00;PRER3;OUT", "PRER3", "OUT", "2026-11-03T17:00:00", "PRER3") = "", "opakovaný nadčas sa na návrat nepýta")
+    Call Zaznam(kl_05_Razenie.OtazkaPredRazenim("2026-11-07T07:00:00;2026-11-07T08:00:00;PRER3;OUT", "WORK", "OUT", "2026-11-07T11:00:00", "PRER3") = "", "odchod z nadčasu bez príchodu sa nepýta")
+    Call Zaznam(kl_05_Razenie.OtazkaPredRazenim("2026-11-07T07:00:00;2026-11-07T08:00:00;DOCTOR;OUT", "WORK", "OUT", "2026-11-07T11:00:00", "PRER3") = "BEZ_PRICHODU", "odchod po inom prerušení bez príchodu sa pýta")
     Call OverOtazku("hodiny posunuté späť", "2026-11-03T06:31:12;2026-11-03T07:31:12;WORK;IN", "WORK", "IN", "2026-11-03T06:30:00", "OPAKOVANE")
 
     Call Pis("--- razenie: ochrana pred dvojklikom po posune hodín (N5)")

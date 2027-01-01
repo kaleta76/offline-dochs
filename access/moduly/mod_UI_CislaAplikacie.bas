@@ -1,5 +1,5 @@
 Attribute VB_Name = "mod_UI_CislaAplikacie"
-'@Verzia 1.0.0
+'@Verzia 1.0.1
 Option Compare Database
 Option Explicit
 
@@ -153,6 +153,8 @@ Public Function Ca_UlozUI() As Boolean
     strStare = CStr(Nz(Forms(FRM_CA)!lstCisla.Column(3), ""))
     If strC = strStare And Len(strC) > 0 Then Exit Function
     If mod_32_CislaAplikacie.HoleCislo(strC) = mod_32_CislaAplikacie.HoleCislo(strOC) Then MsgBox "Toto je skutočné osobné číslo zamestnanca. Zadajte iné.", vbExclamation, NADPIS: Exit Function
+    strE = mod_32_CislaAplikacie.OverCislo(strOC, strC)
+    If Len(strE) > 0 Then MsgBox strE, vbExclamation, NADPIS: Exit Function
     If Len(strStare) > 0 Then
         If MsgBox("Zmeniť číslo " & strStare & " na " & strC & "?" & vbCrLf & vbCrLf & "Zmeňte ho aj v aplikácii. Čo ešte príde pod starým číslom, sa zamestnancovi nepriradí.", vbQuestion + vbYesNo + vbDefaultButton2, NADPIS) <> vbYes Then Exit Function
     End If

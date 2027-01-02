@@ -1,127 +1,140 @@
 # Dochádzka – hybridný dochádzkový systém
 
-Náhrada starej dochádzkovej aplikácie (Ordata, dáta v DBF, zastaraná knižnica) **hybridným modelom**:
+Náhrada starej dochádzkovej aplikácie (Ordata, dáta v DBF, zastaraná knižnica). Skladá sa z častí, ktoré sa dajú použiť samostatne aj spolu:
 
-* **Terminál** (tento repozitár, webová aplikácia): zbiera razenia v prehliadači na Windows 11 alebo mobile, funguje aj bez siete a **nepozná žiadne osobné údaje**, len osobné čísla SAP.
-* **Dochádzkový systém** (Microsoft Access + VBA, priečinok [`access/`](access/)): beží lokálne, obsahuje mená, pracovné fondy, pravidlá prerušení, výpočet, tlač, podpis a uzávierku mesiaca a vie importovať dáta zo starého systému.
-* Medzi nimi je **malý verzovaný kontrakt** v [`contract/`](contract/): CSV súbor s razeniami (pätička SHA-256, hash reťaz po zamestnancovi).
-  Dochádzkový systém môže zbierať razenia aj snímačmi SKE cez sériový port (bez terminála). Modul na to je zatiaľ **len pre organizáciu vlastníka** a vo verejnom repozitári nie je.
+| Časť | Na čo je | Kde beží |
+|---|---|---|
+| **HR Access** (`access/`) | mená, úväzky, pravidlá, výpočet, kontrola, výkazy na podpis, uzávierka | lokálne, Microsoft Access |
+| **Klient v Accesse** (`access/klient/`) | razenie zamestnanca na počítači, prehľad Môj mesiac | počítač zamestnanca a súborový server |
+| **Terminál** (`src/`) | razenie v prehliadači a na mobile aj bez siete, žiadosti o opravu, schvaľovanie | webová aplikácia, vlastný server alebo Lovable |
+| **Kiosk** (`tools/kiosk/`) | spoločné zariadenie na karty NFC a PIN | počítač s dotykovou obrazovkou |
 
-**Prototyp terminála (skúšobná prevádzka):** <https://offline-dochs.lovable.app> • **Úprava v Lovable:** [editor projektu](https://lovable.dev/projects/4ede2192-c080-47fb-994b-e1c0f41fb77a)
+**Záväzný je vždy HR Access.** Terminál a kiosk nepoznajú mená, len osobné čísla alebo náhradné čísla, ktorých prevod ostáva v HR Accesse.
+
+## Stav (január 2027)
+
+| Časť | Verzia | Stav |
+|---|---|---|
+| HR Access | 2.39.9 | pripravený na skúšobnú prevádzku; overený v skutočnom Accesse vo Windows s vymyslenými údajmi vrátane mesiaca so 100 ľuďmi |
+| Klient v Accesse | 1.2.2 | pripravený na skúšobnú prevádzku spolu s HR Accessom; overený v doméne vrátane výpadku servera a reštartu počítača |
+| Terminál | bez čísla verzie, databáza po migráciu 0053 | prototyp, ďalší vývoj podľa záujmu |
+| Kiosk | bez čísla verzie | prototyp vyskúšaný na jednom zariadení |
+
+**Neoverené:** 32-bitový Access, databáza HR na sieťovom priečinku, dlhšia ostrá prevádzka, nezávislá bezpečnostná kontrola. Nasadenie terminálu alebo kiosku so skutočnými údajmi musí najprv posúdiť organizácia, ktorá ho prevádzkuje.
+
+Pripravuje sa žiadosť o opravu dochádzky priamo v klientovi v Accesse. Zmeny po verziách: [`access/CHANGELOG.md`](access/CHANGELOG.md), [`access/klient/CHANGELOG.md`](access/klient/CHANGELOG.md), [`contract/CHANGELOG.md`](contract/CHANGELOG.md).
+
+**Ukážka prototypu terminálu:** <https://offline-dochs.lovable.app>
 
 ## Ako to funguje
 
 ```
- zamestnanec ──► Terminál (Lovable, Supabase)                  Access + VBA (lokálne)
-                  • razenie aj offline (IndexedDB)               • mená, fondy, pravidlá prerušení
-                  • iba osobné číslo SAP, bez mien               • výpočet dňa a mesiaca, anomálie
-                  • serverový čas a hash reťaz                   • tlač, podpis, uzávierka mesiaca
-                  • overenie zariadenia, schvaľovanie            • import zo starého systému (DBF)
-                          │                                             ▲
-                          └──── punches_RRRRMM.csv  (kontrakt v1) ──────┤
-                          └──── voids_RRRRMM.csv    (kontrakt v1.1) ────┘
-                                (zneplatnené razenia, napr. duplicity)
+ KLIENT V ACCESSE ──► súborový server ─────────────►  HR ACCESS (lokálne)
+  razenie, čaká aj bez servera     razenia             • mená, úväzky, pravidlá
+  Môj mesiac ◄──── prehľad len pre daného človeka ◄──  • výpočet a kontrola
+                                                       • výkaz, podpis, uzávierka
+ TERMINÁL, KIOSK ──► databáza ──► súbory podľa ────►   • záloha
+  razenie aj bez siete             kontraktu
+  opravy, schvaľovanie ◄──── neprítomnosti, príkazy, uzávierky
 ```
+
+Kombinácie: len klient, len terminál alebo kiosk, alebo všetko naraz. Zdroj razení sa nastavuje v HR Accesse vždy od prvého dňa mesiaca.
 
 Zásady:
 
-1. Terminál posiela len **fakty** (kto, aký kód, smer, kedy, z akého zariadenia). Mzdové a fondové výsledky pre Access nepočíta.
-2. Mená neopúšťajú Access. Terminál identifikuje zamestnanca osobným číslom SAP, e-mail sa nezbiera.
-3. Prenos je **idempotentný** (`external_id`) a **overiteľný** (SHA-256 pätička súboru, hash reťaz).
-4. Razenie sa **nemaže**: oprava ide novým razením cez schválenú korekciu, duplicita sa zneplatní schválenou žiadosťou ([`docs/ZNEPLATNENIE-RAZENI.md`](docs/ZNEPLATNENIE-RAZENI.md)).
+1. **Razenie sa nestratí.** Najprv sa uloží v zariadení, odošle sa hneď, ako je spojenie.
+2. **Razenie sa nemaže.** Oprava je nový záznam s tým, kto ju urobil, duplicita sa zneplatní.
+3. **Prenos sa dá zopakovať.** To isté razenie sa nezapočíta dvakrát a súbory majú kontrolný súčet.
+4. **Mená neopúšťajú HR Access**, terminál pracuje len s číslami.
+5. **Uzavretý mesiac sa nemení** bez znovuotvorenia s dôvodom.
 
-## Čo terminál robí
+## Čo jednotlivé časti robia
 
-* Virtuálny terminál (príchod, odchod, lekár, služobná cesta, súkromné prerušenie …) s offline frontou a synchronizáciou po pripojení; PWA.
-* Overenie zariadení (párovací kód, schválenie, zrušenie, záchranný kód, náhrada) a audit.
-* Môj mesiac, Môj tím (korekcie, schvaľovanie, uzávierka), výkaz A4 na podpis, administrácia (nastavenia, číselník, sviatky, hodiny za mesiac .xlsx).
-* Registrácia firiem a zamestnancov bez e-mailu: stály registračný kód od vlastníka, jednorazový PIN od správcu ([`docs/REGISTRACIA.md`](docs/REGISTRACIA.md)).
-* **Export razení pre Access** a **zoznam zneplatnených razení** (Administrácia → Export).
-* **Testovacia prevádzka**: import razení z CSV a stiahnutie sald na porovnanie s Accessom ([`docs/TESTOVANIE-S-ACCESSOM.md`](docs/TESTOVANIE-S-ACCESSOM.md)).
+**HR Access:** zamestnanci a úväzky, pracovné fondy a pravidlá platné od mesiaca, sviatky, príkazy na nadčas a konto voľna, neprítomnosti, denný prenos razení, kontrola dní, návrhy opráv, editor dňa, záznam o dochádzke na podpis, uzávierka a jej kontrola, automatická záloha, doplnenie údajov z Active Directory, import zo starého systému (DBF).
 
-## Čo robí dochádzkový systém (Access)
+**Klient v Accesse:** príchod, odchod, obed, prerušenia a nadčas podľa nastavenia HR, čakanie pri výpadku servera, Môj mesiac, samočinná aktualizácia zo servera. Zamestnanca pozná podľa účtu vo Windows.
 
-Import razení z terminála (overenie pätičky a reťaze, mapovanie kódov na prerušenia, párovanie príchod/odchod), import zneplatnených razení, editor dochádzky, automatické opravy,
-pracovné fondy a pravidlá „platné od mesiaca“, uzávierka mesiaca, synchronizácia zamestnancov z Active Directory, import zo starého systému (DBF) a z predchádzajúcej verzie databázy,
-komunikácia so snímačmi SKE cez sériový port (tento modul nie je vo verejnom repozitári). Inštalácia a obsah: [`access/README.md`](access/README.md).
+**Terminál:** inštalovateľná webová aplikácia (PWA) s razením bez siete, overenie zariadení, Môj mesiac, žiadosti o opravu a zneplatnenie, Môj tím so schvaľovaním a zástupcom, správa organizácie, prenos organizácie na iný server, prenos dávok s HR Accessom vrátane šifrovania.
+
+**Kiosk:** razenie kartou NFC alebo PIN-om aj bez siete, Môj mesiac, žiadosti a schvaľovanie, zamknutý režim.
+
+Modul pre snímače SKE cez sériový port vo verejnom repozitári nie je.
 
 ## Štruktúra repozitára
 
 | Cesta | Obsah |
 |---|---|
-| `src/` | terminál: React + TanStack Start, výpočtový motor `src/lib/engine.ts`, offline fronta, export pre Access |
-| `drizzle/migrations/` | migrácie databázy terminála `0000`–`0006` (aplikuje ich Lovable) |
-| `docs/migracie/` | texty migrácií a záchranné skripty (`0006` zneplatnenie razení je spustená, `0007` zrušenie testovacej organizácie čaká na spustenie) |
-| `docs/zaloha/` | SQL na snapshot databázy pred zásahom, na porovnanie po ňom, `stav_databazy.sql` (dotaz len na čítanie: aktuálny stav databázy pre Claude) a `kontrola_0007.sql` (kontrola práv pred migráciou 0007 a výsledku po nej) |
-| `tools/` | kontroly balíka Access a zálohy databázy, `tools/sql_test/` = lokálny test SQL migrácií na PostgreSQL |
-| `contract/` | **kontrakt terminál ⇄ Access**: popis, zlaté súbory, referenčná implementácia, testy, overovač, testovacie scenáre. Mení sa iba cez PR so schválením vlastníka |
-| `access/` | dochádzkový systém v Accesse: inštalátor, moduly VBA, testy |
-| `docs/` | spolupráca, registrácia, kredity v Lovable, testovanie, zneplatnenie razení |
-| `prompts/`, `AGENTS.md` | pokyny pre agentov (Lovable, Claude) |
-| `.github/` | CI (lint a testy kontraktu, build, kontrola tajných hodnôt) |
+| `access/` | HR Access: inštalátor, moduly VBA, testy |
+| `access/klient/` | klient na razenie, zostavenie a zverejnenie |
+| `src/` | terminál: React a TanStack Start, výpočet `src/lib/engine.ts` |
+| `contract/` | kontrakt terminál ⇄ Access (verzia 1, doplnky do 1.12): popis, vzorové súbory, testy. Mení sa len so súhlasom vlastníka |
+| `docs/migracie/` | migrácie databázy terminálu, kontroly pred a po, návrat. Spúšťa ich vlastník ručne |
+| `drizzle/migrations/` | prvé migrácie 0000 až 0006 z Lovable |
+| `tools/fileserver/` | priečinky a práva na serveri s Windows |
+| `tools/kiosk/`, `tools/citacka/` | inštalácia kiosku, most pre čítačku kariet |
+| `tools/server/` | vlastný server: databáza, aplikácia, zálohy, upozornenia |
+| `tools/davky/` | prenos dávok medzi terminálom a HR Accessom |
+| `docs/` | príručky, architektúra, postupy |
+| `AGENTS.md`, `prompts/` | pravidlá pre agentov (Claude, Lovable) |
 
-## Vývoj a testy terminála
+## Inštalácia
 
-Projekt používa [Bun](https://bun.sh).
+- **HR Access a klient:** [`access/README.md`](access/README.md), [`access/klient/README.md`](access/klient/README.md) a [`tools/fileserver/README.md`](tools/fileserver/README.md). Treba Windows, plnú verziu Accessu a súborový server s Windows. Terminál ani internet na to netreba.
+- **Terminál na vlastnom serveri:** [`tools/server/aplikacia/README.md`](tools/server/aplikacia/README.md).
+- **Kiosk:** [`docs/KIOSK-ZAMKNUTIE.md`](docs/KIOSK-ZAMKNUTIE.md) a [`docs/CITACKA-KARIET.md`](docs/CITACKA-KARIET.md).
+
+## Vývoj a testy
+
+Terminál používa [Bun](https://bun.sh):
 
 ```sh
 bun install
 bun run dev        # vývojový server
-bun run test       # testy (vrátane kontraktových v contract/tests)
+bun run test       # testy vrátane kontraktu
 bun run lint
 bun run build
 ```
 
-CI na GitHube (`.github/workflows/ci.yml`) spúšťa po každom PR a pushi do `main` lint kontraktu, typovú kontrolu súborov registrácie, testy, build, overenie zlatého súboru exportu a kontrolu,
-že v repozitári nie sú tajné hodnoty (`.env` smie obsahovať len verejné kľúče).
+Kontroly na GitHube bežia pri každom PR: kontrakt, testy a zostavenie terminálu, výpočty a balík HR Accessu, migrácie a skripty servera, hľadanie tajných hodnôt. Samotné VBA sa tam spustiť nedá, každá verzia sa preto skúša zvlášť v Accesse.
 
-## Nasadenie a Lovable
-
-* Zmeny v `main` sa synchronizujú do Lovable a po **Publish** sú na živej adrese. História sa neprepisuje (žiadny force-push, rebase ani squash publikovaných commitov).
-* **Migrácie databázy sa spúšťajú cez chat v Lovable (približne 1 kredit), nie z CI.** Migráciu treba spustiť **pred** Publish kódu, ktorý ju používa, inak sa príslušné obrazovky pokazia.
-  Postup a kredity: [`docs/LOVABLE-KREDITY.md`](docs/LOVABLE-KREDITY.md).
-* Kód zmenený mimo Lovable (napríklad cez PR) kredity nespotrebuje.
+Zmeny idú do `main` len cez PR a bežné zlúčenie (merge commit). História sa neprepisuje. Do Lovable sa `main` doručuje samostatným PR do vetvy `lovable` a potom **Publish**, migrácie sa samy nespúšťajú ([`docs/LOVABLE-VETVY.md`](docs/LOVABLE-VETVY.md)).
 
 ## Dokumentácia
 
 | Dokument | O čom |
 |---|---|
-| [`contract/README.md`](contract/README.md) | formát `punches_*.csv` a `voids_*.csv`, hash reťaz, pravidlá importu |
-| [`docs/PRIRUCKA.md`](docs/PRIRUCKA.md) | používateľská príručka so snímkami obrazoviek: zamestnanec (razenie, Môj mesiac, opravy), vedúci (Môj tím), správca (Správa), časté otázky |
-| [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md) | mapa celku: súčasti, hranica terminál / Access, kto vlastní nastavenia výpočtu (návrh), čo je overené, poradie prác |
-| [`docs/SPOLUPRACA.md`](docs/SPOLUPRACA.md) | rozdelenie rolí terminál / Access / vlastník, zistenia, rozhodnutia |
-| [`docs/ZNEPLATNENIE-RAZENI.md`](docs/ZNEPLATNENIE-RAZENI.md) | žiadosť o zneplatnenie duplicity, schválenie, prenos do Accessu, poradie nasadenia |
-| [`docs/TESTOVANIE-S-ACCESSOM.md`](docs/TESTOVANIE-S-ACCESSOM.md) | scenár na celý mesiac a porovnanie sald terminál / Access |
-| [`docs/KONFIGURACIA-Z-ACCESSU.md`](docs/KONFIGURACIA-Z-ACCESSU.md) | konfigurácia, prerušenia a výpočtový plán z Accessu do terminálu: čo chýbalo, rozdiely vo výpočte, rozhodnutia, postup |
-| [`docs/REGISTRACIA.md`](docs/REGISTRACIA.md) | registrácia firiem a zamestnancov bez e-mailu |
-| [`docs/OVERENIE-ZARIADENI.md`](docs/OVERENIE-ZARIADENI.md) | čo overenie zariadenia zaručuje a čo nie, neoverené razenia, záchranný kód, zmeny zariadení |
-| [`docs/LOVABLE-KREDITY.md`](docs/LOVABLE-KREDITY.md) | čo míňa kredity, synchronizácia s GitHubom |
-| [`docs/LOVABLE-VETVY.md`](docs/LOVABLE-VETVY.md) | vetvy `main` a `lovable`, tok zmien medzi nimi, pravidlá |
-| [`docs/ZACHRANA-A-NAVRAT.md`](docs/ZACHRANA-A-NAVRAT.md) | návrat k bezpečnému stavu: kód, databáza, záchranné skripty k migráciám 0006, 0007, 0016, 0020 a 0021 |
-| [`docs/ZALOHA-DATABAZY.md`](docs/ZALOHA-DATABAZY.md) | záloha a návrat databázy v Lovable Cloud: Export, overenie súboru, snapshot pred zásahom, výpis aktuálneho stavu |
-| [`docs/ZRUSENIE-TESTOVACEJ-ORGANIZACIE.md`](docs/ZRUSENIE-TESTOVACEJ-ORGANIZACIE.md) | označenie a zrušenie testovacej organizácie správcom, ručné zrušenie |
-| [`docs/PRENOS-ORGANIZACIE.md`](docs/PRENOS-ORGANIZACIE.md) | prenos celej organizácie na iný server: export po stránkach, zámok razení, kód potvrdenia, zrušenie pôvodnej organizácie (migrácia 0016), import tlačidlom na cieľovom serveri (migrácia 0017), razenia, ktoré ostali v zariadení po presťahovaní (migrácia 0019), vlastná správa a oznam o zrušení bez presunu (migrácia 0020), kontrola zmien od exportu bez párovacích kódov zariadení (migrácia 0021) |
-| [`access/README.md`](access/README.md), [`access/CHANGELOG.md`](access/CHANGELOG.md) | inštalácia a zmeny dochádzkového systému v Accesse |
-| [`docs/excel-saldo/README.md`](docs/excel-saldo/README.md) | Excel na saldo popri dochádzkovom zošite: očistená testovacia kópia (bez makier a metadát), použitie, pravidlá výpočtu, obmedzenia, doplnenie makra |
-| [`roadmap.md`](roadmap.md) | hotové a otvorené úlohy |
+| [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md) | súčasti, hranice a rozhodnutia |
+| [`docs/KLIENT-ACCESS.md`](docs/KLIENT-ACCESS.md), [`access/klient/PRIRUCKA.md`](access/klient/PRIRUCKA.md) | klient v Accesse: návrh a návod pre zamestnanca |
+| [`docs/PRIRUCKA.md`](docs/PRIRUCKA.md) | používateľská príručka terminálu |
+| [`contract/README.md`](contract/README.md) | súbory medzi terminálom a HR Accessom |
+| [`docs/KONFIGURACIA-Z-ACCESSU.md`](docs/KONFIGURACIA-Z-ACCESSU.md), [`docs/VERZIE-NASTAVENI.md`](docs/VERZIE-NASTAVENI.md) | nastavenia výpočtu z HR Accessu a ich platnosť |
+| [`docs/REGISTRACIA.md`](docs/REGISTRACIA.md), [`docs/OVERENIE-ZARIADENI.md`](docs/OVERENIE-ZARIADENI.md) | účty bez e-mailu, overenie zariadení |
+| [`docs/ZNEPLATNENIE-RAZENI.md`](docs/ZNEPLATNENIE-RAZENI.md) | zneplatnenie razenia |
+| [`docs/CITACKA-KARIET.md`](docs/CITACKA-KARIET.md), [`docs/KIOSK-SERVIS.md`](docs/KIOSK-SERVIS.md), [`docs/KIOSK-SIET.md`](docs/KIOSK-SIET.md), [`docs/KIOSK-ZAMKNUTIE.md`](docs/KIOSK-ZAMKNUTIE.md), [`docs/KIOSK-AKTUALIZACIE.md`](docs/KIOSK-AKTUALIZACIE.md), [`docs/KIOSK-ZVUK.md`](docs/KIOSK-ZVUK.md) | kiosk |
+| [`docs/PRENOS-ORGANIZACIE.md`](docs/PRENOS-ORGANIZACIE.md), [`docs/ZRUSENIE-TESTOVACEJ-ORGANIZACIE.md`](docs/ZRUSENIE-TESTOVACEJ-ORGANIZACIE.md) | presun a zrušenie organizácie |
+| [`docs/ZALOHA-DATABAZY.md`](docs/ZALOHA-DATABAZY.md), [`docs/ZACHRANA-A-NAVRAT.md`](docs/ZACHRANA-A-NAVRAT.md) | zálohy, obnova a návrat |
+| [`docs/TESTOVANIE-S-ACCESSOM.md`](docs/TESTOVANIE-S-ACCESSOM.md) | porovnanie výpočtu terminálu a HR Accessu |
+| [`docs/SPOLUPRACA.md`](docs/SPOLUPRACA.md), [`docs/VYDANIA-ACCESS.md`](docs/VYDANIA-ACCESS.md), [`docs/LOVABLE-KREDITY.md`](docs/LOVABLE-KREDITY.md) | pravidlá práce a vydávanie verzií |
+| [`docs/excel-saldo/README.md`](docs/excel-saldo/README.md) | pomocný Excel na saldo |
 
-## Stav a čo nie je overené
-
-Projekt je **prototyp v testovacej prevádzke**. Súčasti, ktoré som neoveril spustením v ostrom prostredí:
-
-* Kód VBA v Accesse sa nedá spustiť mimo Accessu; overené sú iba lint, modely algoritmov a kontrakt na zlatých súboroch.
-* Test, že **terminál a Access vyjdú v saldách rovnako** (scenár október 2026), ešte nebol spustený v živom prostredí.
-* Migrácia `0006` (zneplatnenie razení) je v databáze spustená od 3. 11. 2026. Migrácia `docs/migracie/0007_zrusenie_testovacej_organizacie.sql` (zrušenie testovacej organizácie) je overená lokálne na PostgreSQL, na ostrej databáze ešte nie.
-* Mapovanie niektorých kódov terminála na prerušenia Accessu (služobná cesta, súkromné prerušenie, ošetrenie člena rodiny) čaká na rozhodnutie vlastníka (`contract/code-mapping.csv`).
+Niektoré staršie dokumenty opisujú stav v čase, keď vznikli. Pri rozpore platí kód a zoznamy zmien.
 
 ## Bezpečnosť a súkromie
 
-Repozitár je **verejný**. Nepatria doň mená zamestnancov, e-maily, heslá, tajné serverové kľúče ani databázy `.accdb`. Súbor `.env` obsahuje len verejné hodnoty (adresa a verejný kľúč backendu);
-CI to kontroluje. Testovacie údaje (osobné čísla 9000001 až 9000099) sú vymyslené.
+Repozitár je **verejný**. Nepatria doň mená zamestnancov, e-maily, heslá, súkromné kľúče, databázy `.accdb` ani údaje o skutočných serveroch. Súbor `.env` obsahuje len verejné hodnoty, kontrola to stráži. Testovacie osobné čísla 9000001 až 9000099 sú vymyslené.
+
+Databáza HR, jej zálohy a súbory razení na súborovom serveri nie sú zašifrované, chránia ich práva na priečinky.
+
+Bezpečnostnú chybu nepopisujte verejne. Cez Issues napíšte len to, že ste chybu našli, bez podrobností.
+
+## Práva na použitie
+
+© 2026–2027 kaleta76. **Všetky práva vyhradené.** Zdrojový kód je zverejnený na nahliadnutie. Používať, nasadiť, upravovať alebo ďalej šíriť ho možno len s predchádzajúcim písomným súhlasom autora. Knižnice tretích strán sa riadia vlastnými licenciami.
+
+Softvér je vo vývoji a poskytuje sa bez záruky.
 
 ## Podpora a kontakt
 
-Projekt vzniká bez dotácie a vo voľnom čase. Ak ho chcete podporiť, môžete poslať dar cez [PayPal](https://www.paypal.me/kaleta7) (tlačidlo **Sponsor** v hornej časti repozitára vedie na ten istý odkaz).
-Dar nezakladá nárok na funkcie, podporu ani záruku. Aplikácia je prototyp v testovacej prevádzke.
+Máte záujem o použitie vo svojej organizácii, o spoluprácu alebo ste našli chybu? Napíšte cez [Issues](https://github.com/kaleta76/offline-dochs/issues). Zápis je verejný, neuvádzajte v ňom osobné údaje, skutočné osobné čísla ani prístupové údaje.
 
-Na sponzoring, spoluprácu, nápady alebo chyby napíšte cez [Issues](https://github.com/kaleta76/offline-dochs/issues). Zápis je verejný, preto v ňom neuvádzajte osobné údaje, skutočné osobné čísla ani prístupové údaje.
+Projekt vzniká vo voľnom čase. Podporiť ho môžete cez [PayPal](https://www.paypal.me/kaleta7). Dar nezakladá nárok na použitie, funkcie, podporu ani záruku.
